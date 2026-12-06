@@ -1,0 +1,179 @@
+=== core-basics
+GET /core/hello -> 200
+  body: hello
+  events: head 200 length=5, body 5, end
+HEAD /core/hello -> 200
+  events: head 200 length=5, body 5 dropped, end
+GET /core/static/a/b%20c.css?x=1 -> 200
+  body: relative=/a/b c.css query=x=1
+  events: head 200 length=29, body 29, end
+GET /nothing -> 404
+  events: head 404 length=0, end
+=== core-commit-listeners
+GET / -> 200
+  Content-Type: text/plain
+  X-Order: second-registered
+  X-Order: first-registered
+  body: committed
+  events: head 200 length=9, body 9, end
+  after the commit: IllegalStateException: header 'X-Late' changed after the response started | IllegalStateException: status changed after the response started
+=== core-errors
+GET /throw -> 500
+  events: head 500 length=0, end
+  receiver error: RequestTooBigException
+POST /limit (20 bytes, declared) -> 413
+  events: head 413 length=0, end
+  receiver error: RequestTooBigException
+POST /limit (20 bytes, chunked) -> 413
+  events: head 413 length=0, end
+GET /split -> 200
+  body: illegal character in the value of header 'X-Split'
+  events: head 200 length=50, body 50, end
+  reported: RuntimeException: boom
+=== core-dispatch
+  /later complete before the scheduler ran: false
+  scheduler ran 2 tasks
+GET /later -> 200
+  body: sent in a later turn
+  events: head 200 length=20, body 20, end
+GET /chain -> 200
+  X-First: 1
+  body: second handler, after the first returned
+  events: head 200 length=40, body 40, end
+GET /forgotten -> 200
+  X-Note: handler returned without ending
+  events: head 200 length=0, end
+=== servlet-mapping
+  '' -> root servletPath='' pathInfo='/' match=ContextRoot pattern='' value=''
+  '/' -> root servletPath='' pathInfo='/' match=ContextRoot pattern='' value=''
+  '/foo/bar/index.html' -> servlet1 servletPath='/foo/bar' pathInfo='/index.html' match=Path pattern='/foo/bar/*' value='index.html'
+  '/foo/bar/index.bop' -> servlet1 servletPath='/foo/bar' pathInfo='/index.bop' match=Path pattern='/foo/bar/*' value='index.bop'
+  '/baz' -> servlet2 servletPath='/baz' pathInfo=null match=Path pattern='/baz/*' value=''
+  '/baz/index.html' -> servlet2 servletPath='/baz' pathInfo='/index.html' match=Path pattern='/baz/*' value='index.html'
+  '/catalog' -> servlet3 servletPath='/catalog' pathInfo=null match=Exact pattern='/catalog' value='catalog'
+  '/catalog/index.html' -> default servletPath='/catalog/index.html' pathInfo=null match=Default pattern='/' value=''
+  '/catalog/racecar.bop' -> servlet4 servletPath='/catalog/racecar.bop' pathInfo=null match=Extension pattern='*.bop' value='catalog/racecar'
+  '/index.bop' -> servlet4 servletPath='/index.bop' pathInfo=null match=Extension pattern='*.bop' value='index'
+  '/Catalog' -> default servletPath='/Catalog' pathInfo=null match=Default pattern='/' value=''
+=== servlet-deployment-problems
+  W101 url-pattern '/x' is mapped to servlets a and b (Spec 12.2)
+  W103 servlet b: illegal url-pattern 'a/*'
+  W103 servlet b: illegal url-pattern '*.y/z'
+  W102 filter mapping names an unknown filter ghost
+=== servlet-filters
+GET /f/a.txt -> 200
+  X-Filter: F1
+  X-Filter: F2
+  X-Filter: F3
+  body: F1>F2>F3>servlet<F3<F2<F1
+  events: head 200 length=25, body 25, end
+GET /g -> 200
+  X-Filter: F1
+  body: F1>servlet<F1
+  events: head 200 length=13, body 13, end
+=== servlet-form-and-encoding
+POST /form?q=%E2%82%AC -> 200
+  Content-Type: text/plain; charset=UTF-8
+  body: name=J<fc>rgen M<fc>ller x=1,2 q=<20ac> names=q,name,x encoding=UTF-8
+  events: head 200 length=62, body 62, end
+=== servlet-session
+  listener: created sid-1
+GET /count -> 200
+  Set-Cookie: JSESSIONID=sid-1; Path=/; HttpOnly; SameSite=Lax
+  body: session=sid-1 new=true n=1
+  events: head 200 length=26, body 26, end
+GET /count (cookie sid-1) -> 200
+  body: session=sid-1 new=false n=2
+  events: head 200 length=27, body 27, end
+  listener: id changed sid-1 -> sid-2
+GET /login (cookie sid-1) -> 200
+  Set-Cookie: JSESSIONID=sid-2; Path=/; HttpOnly; SameSite=Lax
+  body: new id=sid-2
+  events: head 200 length=12, body 12, end
+GET /peek (old cookie sid-1) -> 200
+  body: session=none
+  events: head 200 length=12, body 12, end
+GET /count (cookie sid-2) -> 200
+  body: session=sid-2 new=false n=3
+  events: head 200 length=27, body 27, end
+  listener: destroyed sid-2
+GET /logout (cookie sid-2) -> 200
+  body: bye
+  events: head 200 length=3, body 3, end
+GET /peek (cookie sid-2) -> 200
+  body: session=none
+  events: head 200 length=12, body 12, end
+=== servlet-multipart
+POST /upload -> 200
+  body: [title file=- type=- size=7 head=Gr<fc><df>e][file file=letters.txt type=text/plain size=3000 head=abcdefghijkl]
+  events: head 200 length=108, body 108, end
+POST /upload beyond the entity limit (1000 bytes) -> 413
+  events: head 413 length=0, end
+=== servlet-async
+  listener: initialized /async
+  service: startAsync, returning
+  after service: complete=false
+  listener: destroyed /async
+  scheduler ran 1 tasks
+GET /async -> 200
+  body: completed later
+  events: head 200 length=15, body 15, end
+=== servlet-async-not-supported
+  isAsyncSupported=false
+GET /async -> 500
+  Content-Type: text/plain; charset=UTF-8
+  body: Internal Server Error
+  events: head 500 length=21, body 21, end
+  reported: IllegalStateException: startAsync: a filter or the servlet async does not support asynchronous processing
+=== servlet-responses
+GET /error -> 404
+  Content-Type: text/plain; charset=UTF-8
+  body: nothing here
+  events: head 404 length=12, body 12, end
+GET /redirect -> 302
+  Location: /elsewhere
+  events: head 302 length=0, body 0, end
+GET /throw -> 500
+  Content-Type: text/plain; charset=UTF-8
+  body: Internal Server Error
+  events: head 500 length=21, body 21, end
+GET /large -> 200
+  Content-Type: text/plain; charset=UTF-8
+  body: 20000 bytes
+  events: head 200 chunked, body 8192, body 8192, body 3616, end
+GET /bytes -> 200
+  Content-Type: application/octet-stream
+  body: <1><2><3>
+  events: head 200 length=3, body 3, end
+GET /both -> 500
+  Content-Type: text/plain; charset=UTF-8
+  body: Internal Server Error
+  events: head 500 length=21, body 21, end
+  reported: IllegalStateException: servlet failed | IllegalStateException: getOutputStream() was called before getWriter()
+=== servlet-discovery
+  servlet ApiServlet /api/* async=true
+  servlet HelloServlet /hello async=false
+  filter TrailFilter
+GET /hello?name=Node -> 200
+  Content-Type: text/plain; charset=UTF-8
+  body: Hello, Node
+  events: head 200 length=11, body 11, end
+GET /api/orders/7 -> 200
+  Content-Type: application/json; charset=UTF-8
+  body: {"path":"/orders/7","trail":"filtered"}
+  events: head 200 length=39, body 39, end
+=== contracts
+[per-platform]
+POST /echo -> 200
+  body: platform=js buffered=true read='hello'
+  events: 100-continue, head 200 length=38, body 38, end
+  System.lineSeparator: <a>
+=== library-types
+  Charset UTF-8: available
+  Charset ISO-8859-1: available
+  Charset US-ASCII: available
+  Charset UTF-16: available
+  PrintWriter over OutputStreamWriter: 'Gr<fc><df>e 42<a>x-7' (14 bytes)
+  BufferedReader.readLine: 'line one', 'line two', null
+  InputStream.readNBytes(4): 0,1,2,3; readAllBytes: 6; transferTo: 2
+  ByteBuffer.wrap: remaining=3; decode: abc

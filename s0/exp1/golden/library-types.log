@@ -1,0 +1,8 @@
+  Charset UTF-8: available
+  Charset ISO-8859-1: available
+  Charset US-ASCII: available
+  Charset UTF-16: available
+  PrintWriter over OutputStreamWriter: 'Gr<fc><df>e 42<a>x-7' (14 bytes)
+  BufferedReader.readLine: 'line one', 'line two', null
+  InputStream.readNBytes(4): 0,1,2,3; readAllBytes: 6; transferTo: 2
+  ByteBuffer.wrap: remaining=3; decode: abc

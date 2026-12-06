@@ -1,0 +1,16 @@
+GET /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+HEAD /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5]
+POST /echo -> 200 OK [Content-Type: text/plain; Content-Length: 7] body '5:hello'
+POST /blocking-echo chunked, extension, trailer -> 200 OK [Content-Type: text/plain; Content-Length: 14] body '11:hello world'
+GET /stream -> 200 OK [Transfer-Encoding: chunked] body 'one two'
+GET /no-content -> 204 No Content
+GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+GET /nothing -> 404 Not Found [Content-Length: 0]
+GET absolute form -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET dot segments -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET HTTP/1.0 -> 200 OK [Content-Type: text/plain; Content-Length: 5; Connection: close] body 'hello' (closed)
+GET Connection: close -> 200 OK [Content-Type: text/plain; Content-Length: 5; Connection: close] body 'hello' (closed)
+GET /fail-late -> no response | unparsed: EOFException: the connection ended inside a chunk line (closed)
+GET bare LF -> 400 Bad Request [Content-Length: 0; Connection: close] (closed)
+POST /echo with Expect: 100-continue -> 100 Continue | 200 OK [Content-Type: text/plain; Content-Length: 6] body '4:body'
+  reported: IllegalStateException: after the start

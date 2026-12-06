@@ -1,0 +1,2 @@
+GET /upgrade -> 101 Switching Protocols [Upgrade: echo]
+  raw bytes after the 101: sent 'ping', received 'echo:ping'

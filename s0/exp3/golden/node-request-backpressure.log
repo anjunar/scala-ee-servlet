@@ -1,0 +1,2 @@
+POST /slow-reader, 8 MB -> 200 OK [Content-Type: text/plain; Content-Length: 28] body 'received=8388608 paused=true'
+  the client's writes were held back by the server: true

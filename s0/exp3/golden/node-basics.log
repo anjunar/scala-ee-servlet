@@ -1,0 +1,20 @@
+GET /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+HEAD /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5]
+POST /echo -> 200 OK [Content-Type: text/plain; Content-Length: 7] body '5:hello'
+POST /echo chunked, extension, trailer -> 200 OK [Content-Type: text/plain; Content-Length: 14] body '11:hello world'
+GET /stream -> 200 OK [Transfer-Encoding: chunked] body 'one two'
+GET /no-content -> 204 No Content
+GET /blocking -> 200 OK [Content-Type: text/plain; Content-Length: 107] body 'startBlocking: this platform cannot block: use the receiver and the sender, or the buffered contract of 7.3'
+GET /later -> 200 OK [Content-Type: text/plain; Content-Length: 25] body 'completed in a later turn'
+GET /execute -> 200 OK [Content-Type: text/plain; Content-Length: 19] body 'ran through execute'
+GET /nothing -> 404 Not Found [Content-Length: 0]
+GET dot segments -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET path leaving its root -> 400 Bad Request [Content-Length: 0] {Connection: close} (closed)
+GET encoded slash -> 400 Bad Request [Content-Length: 0] {Connection: close} (closed)
+GET HTTP/1.0 -> 200 OK [Content-Type: text/plain; Content-Length: 5] {Connection: close} body 'hello' (closed)
+GET Connection: close -> 200 OK [Content-Type: text/plain; Content-Length: 5] {Connection: close} body 'hello' (closed)
+GET /fail-late -> no response (closed)
+GET bare LF -> 400 Bad Request {Connection: close} (closed)
+POST Content-Length and chunked -> 400 Bad Request {Connection: close} (closed)
+POST /echo with Expect: 100-continue -> 100 Continue | 200 OK [Content-Type: text/plain; Content-Length: 6] body '4:body'
+  reported: IllegalStateException: after the start

@@ -1,0 +1,71 @@
+# E-S3: the owner's decisions
+
+Recorded on 2026-12-06. Each entry gives what was put to the owner, his answer in his own words, and what the
+architecture document made of it.
+
+## 2026-12-06: Q-S1, Q-S2, Q-S3
+
+**What was put to him.** Draft 0.1 of `docs/ARCHITECTURE.md` (17.3) with its three questions, in the project chat
+summarised as follows (the coordinator's words, in German):
+
+> Der Architekturentwurf für scala-ee-servlet steht: ein eigener HTTP-Kern plus Servlet-Container nach
+> Undertow-Vorbild, auf der JVM mit virtuellen Threads, auf Node.js über `node:http`. Drei Entscheidungen liegen bei
+> dir:
+>
+> 1. **Blockierende Servlets auf Node.js:** Empfehlung ist, den Request-Body vorher zu puffern und daneben die
+>    asynchrone API anzubieten. Das gilt dann für ORM und Mapper gleich mit.
+> 2. **JVM-Engine:** Empfehlung ist eine eigene Engine, anfangs nur hinter einem Proxy.
+> 3. **HTTP-Kern als eigenes Artefakt:** Empfehlung ja, wie `scala-ee-json`.
+>
+> Gut zu wissen: anjunar nutzt fast nur JAX-RS, also ersetzt das Undertow, nicht RESTEasy.
+
+**His answer** (2026-12-06, 10:11 UTC, in reply to that summary):
+
+> Ja alles gut so, genauso bauen
+
+**Recorded as.**
+
+| Question | Decision | Sections |
+|---|---|---|
+| Q-S1 | Option (c), as recommended: on Node.js a synchronous servlet runs with its request body buffered (contract B), beside the Servlet API's asynchronous processing (contract C), on every backend; direct style with streaming (contract A) is added on the WebAssembly backend with JSPI, experimental until S0 has verified it | 7.3, 10, 13; ADR-S05 accepted |
+| Q-S2 | Option (a), as recommended: an engine of the project's own on the JDK's sockets and virtual threads, HTTP/1.1 and TLS; `jdk.httpserver` only as a throwaway second engine in S0, for comparison; run behind a proxy until the hardening of S6 | 6.2, 14; ADR-S04 accepted |
+| Q-S3 | Option (a), as recommended: the HTTP core is the public artifact `scala-ee-http`, in this repository | 4.1, 5; ADR-S01 accepted |
+
+**What was not decided with it.**
+
+* The summary's sentence "Das gilt dann für ORM und Mapper gleich mit" goes further than the document: draft 0.1
+  recommended deciding Q-S1 *together with* the ORM's Q-O5 and the mapper's R-J13, not deciding those. They remain
+  open in their own documents, which this project does not change. Option (c) holds under either answer; what
+  follows from theirs is only which contract the guide recommends first on Node.js (17.3.1).
+* Q-S4 to Q-S14 were not shown in the summary. They stay open; the document proceeds on their recommendations as
+  working assumptions.
+* "genauso bauen" is read as the go-ahead for the design. When S0 starts is asked separately, because the owner works
+  on one repository at a time and the JSON mapper's phase J4 is under way.
+
+## 2026-12-06: Q-S15 and the JSPI row, after S0
+
+**What was put to him.** S0's result (`docs/s0/report.md`, draft 0.3 of `docs/ARCHITECTURE.md`), with two points for
+his approval: the new question Q-S15 (17.3.4: sessions in the core, `scala-ee-http`, as in Undertow; recommended yes,
+before S1) and lifting the **[E]** of the JSPI row in section 13, since S0 met the condition the Q-S1 decision set
+(A-S3 and A-S4 verified). The coordinator collected these with points of other projects into one numbered list in the
+project chat and asked for his OK on points 1 to 7.
+
+**His answer** (2026-12-06, 12:23 UTC, in reply to the coordinator's reminder that points 1 to 7 still waited for his
+OK):
+
+> Alle Punkte freigegeben
+
+**Recorded as.**
+
+| Question | Decision | Sections |
+|---|---|---|
+| Q-S15 | Yes, as recommended: the session SPI, the in-memory manager, the cookie configuration and the id generator belong to `scala-ee-http` and are built in S1; the container's `HttpSession`, the session listeners and CDI's session scope sit on top | 5.6, 9, 18.2; ADR-S08 accepted |
+| The JSPI row (Q-S1's condition) | Confirmed: contract A on Node.js linked to WebAssembly with JSPI leaves **[E]** and is a supported addition to the baseline, not a requirement | 7.1, 13, 17.3.1 |
+
+**What was not decided with it.**
+
+* The list itself was the coordinator's, written in its own words; this record relies on the coordinator's statement
+  that its points included these two. The thread did not see the list.
+* When S1 starts is not decided: the owner works on one repository at a time, and starts phases himself.
+* XR-S1 and XR-S2 are requests to CDI, not decisions of this project; CDI's owner is the same person, and they wait for
+  S5.

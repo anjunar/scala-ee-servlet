@@ -1,0 +1,48 @@
+=== node-basics
+GET /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+HEAD /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5]
+POST /echo -> 200 OK [Content-Type: text/plain; Content-Length: 7] body '5:hello'
+POST /echo chunked, extension, trailer -> 200 OK [Content-Type: text/plain; Content-Length: 14] body '11:hello world'
+GET /stream -> 200 OK [Transfer-Encoding: chunked] body 'one two'
+GET /no-content -> 204 No Content
+GET /blocking -> 200 OK [Content-Type: text/plain; Content-Length: 107] body 'startBlocking: this platform cannot block: use the receiver and the sender, or the buffered contract of 7.3'
+GET /later -> 200 OK [Content-Type: text/plain; Content-Length: 25] body 'completed in a later turn'
+GET /execute -> 200 OK [Content-Type: text/plain; Content-Length: 19] body 'ran through execute'
+GET /nothing -> 404 Not Found [Content-Length: 0]
+GET dot segments -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET path leaving its root -> 400 Bad Request [Content-Length: 0] {Connection: close} (closed)
+GET encoded slash -> 400 Bad Request [Content-Length: 0] {Connection: close} (closed)
+GET HTTP/1.0 -> 200 OK [Content-Type: text/plain; Content-Length: 5] {Connection: close} body 'hello' (closed)
+GET Connection: close -> 200 OK [Content-Type: text/plain; Content-Length: 5] {Connection: close} body 'hello' (closed)
+GET /fail-late -> no response (closed)
+GET bare LF -> 400 Bad Request {Connection: close} (closed)
+POST Content-Length and chunked -> 400 Bad Request {Connection: close} (closed)
+POST /echo with Expect: 100-continue -> 100 Continue | 200 OK [Content-Type: text/plain; Content-Length: 6] body '4:body'
+  reported: IllegalStateException: after the start
+=== node-keep-alive
+pipelined: GET /hello, POST /echo, GET /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 5] body '3:abc' | 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+an unread body: POST /hello (10 bytes), GET /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET /later, then GET /hello on one connection -> 200 OK [Content-Type: text/plain; Content-Length: 25] body 'completed in a later turn' | 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+=== node-request-backpressure
+POST /slow-reader, 8 MB -> 200 OK [Content-Type: text/plain; Content-Length: 28] body 'received=8388608 paused=true'
+  the client's writes were held back by the server: true
+=== node-response-backpressure
+GET /big?mb=32, the client reading only after 300 ms -> 200, 33554432 bytes, all 'b': true
+  the handler waited for drain: true
+=== node-upgrade
+GET /upgrade -> 101 Switching Protocols [Upgrade: echo]
+  raw bytes after the 101: sent 'ping', received 'echo:ping'
+=== node-limits
+header section over 400 bytes -> 431 Request Header Fields Too Large {Connection: close} (closed)
+Content-Length 200 over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+chunked 150 bytes over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+slow head: no blank line within 500 ms -> 408 Request Timeout {Connection: close} (closed)
+  answered after 500 ms and before 3000 ms: true
+a kept-alive connection left idle -> 200 (closed), closed after 500 ms and before 3000 ms: true
+  reported: RequestTooBigException: request body exceeds 100 bytes | RequestTooBigException: request body exceeds 100 bytes
+=== node-container
+POST /form -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 26] body 'buffered=true name=J<c3><bc>rgen'
+GET /count -> 200 OK [Set-Cookie: JSESSIONID=sid-1; Path=/; HttpOnly; SameSite=Lax; Content-Length: 17] body 'session=sid-1 n=1'
+GET /count (cookie) -> 200 OK [Content-Length: 17] body 'session=sid-1 n=2'
+GET /async -> 200 OK [Content-Length: 25] body 'completed in a later turn'
+GET /big -> 200 OK [Transfer-Encoding: chunked] body '20000 bytes'

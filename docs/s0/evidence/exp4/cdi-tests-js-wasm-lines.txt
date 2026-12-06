@@ -1,0 +1,270 @@
+S §2.2.1 ok bean types of a case class: its class, supertypes with arguments, AnyRef and Any, no markers: Any,JpaUsers,Object,Repository[String],UserRepository
+S §2.2.1 ok a primitive producer satisfies its box: 42
+S §2.2.2 ok @Typed keeps the listed type: true
+S §2.2.2 ok @Typed removes the others: true
+S §5.2.6 ok qualifier members compared, @Nonbinding ignored: eu
+S §5.2.6 ok another member value: us
+S §5.2.6 ok no bean with that member value: true
+S §2.3.1 ok qualified beans have no @Default: true
+S §2.3.1 ok every bean has @Any: 2
+S §3.9 ok default name of a managed bean: 1
+S §3.9 ok explicit name: 1
+S §2.3.1 ok a bean with only @Named has @Default: true
+S §5.2.2 ok the alternative with the highest priority wins: high
+S §5.1.2 ok an alternative without priority is not available: high,low,standard
+S §5.1.2 ok a disabled alternative does not compete: standard
+S §2.8.1 ok the stereotype's scope: Singleton
+S §2.8.1 ok the stereotype's empty @Named gives the default name: Some(stereotypedService)
+S §2.8.1 ok the stereotype's @Alternative @Priority: mock
+S §3.1.1 ok a secondary @Inject constructor is the bean constructor: Vector(secondary constructor label)
+S §5.5.2 ok fields, then initializers, superclass first; @PostConstruct last, superclass first; an override without the annotation is no callback: Vector(Base.init after field=true, Derived.init after field=true, Base.postConstruct, Derived.postConstruct)
+S §4.1 ok @Singleton (no @Inherited) is not inherited: Dependent
+S §4.1 ok a scope with @Inherited is inherited from the superclass: Pooled
+S §6.4.2 ok the @Dependent receiver of a producer is destroyed after the call: Vector(factory created, factory destroyed)
+S §3.4 ok destroying the user destroys its dependent product through the disposer, with a new receiver: Vector(user destroyed, factory created, disposed resource 1, factory destroyed)
+S §5.5.7 ok InjectionPoint of a dependent bean: member, bean, type: <init> in HasLogger type=Logger
+S §5.5.7 ok InjectionPoint without an injection point: no member, no bean: - in - type=Logger
+S §6.4.2 ok dependents are destroyed after their parent's @PreDestroy: Vector(owner destroyed, logger destroyed: <init> in HasLogger type=Logger)
+S §6.4.2 ok @TransientReference: destroyed when the constructor returns: Vector(constructed with transient, transient destroyed)
+S §5.6.1 ok Instance.get applies alternatives: low
+S §5.6.1 ok Instance iterates every available bean: 2
+S §5.6.1 ok select narrows the type: standard
+S §5.6.1 ok an unsatisfied select: Some(UnsatisfiedResolutionException)
+S §5.6.1 ok handles are lazy: (2,0)
+S §5.6 ok Provider.get creates a dependent instance: Vector(Engine created)
+S §9.5.2 ok observers by priority, then by method; @Default only for unqualified events; EventMetadata: Vector(priority 1: 1, @Default: 1, supertype: Placed(1), metadata qualifiers=Any,Default)
+S §9.3 ok a qualified event reaches observers of a subset of its qualifiers: Vector(priority 1: 2, supertype: Placed(2), @Important: 2, metadata qualifiers=Any,Important)
+S §9.5.1 ok an asynchronous observer: Vector(async: 3)
+S §9.4.4 ok a conditional observer without an instance is not notified: Vector()
+S §9.4.4 ok and is notified once its instance exists: Vector(conditional receiver created, conditional: 2)
+S Interceptors 2.2 §2.4, §2.6 ok @AroundConstruct around the constructor, then @PostConstruct of the interceptor before the target's: Vector(around construct: target before=false, constructor=true, target constructed, around construct: target after=true, interceptor @PostConstruct, member=init, target @PostConstruct)
+S Interceptors 2.2 §2.6 ok @PreDestroy of the interceptor before the target's: Vector(interceptor @PreDestroy, target @PreDestroy)
+S §7.2, Interceptors 2.2 §5 ok an observer call is intercepted: interceptors by priority, shared contextData, proceedWith: Vector(first around on(1 argument(s)), bindings=Invoked, second around on, contextData=first, observed ABC)
+S §7.2 ok a producer method call is intercepted (class-level binding of an object): Vector(first around make(1 argument(s)), bindings=Invoked, second around make, contextData=first)
+S §7.2 ok a disposer method call is intercepted: Vector(first around dispose(1 argument(s)), bindings=Invoked, second around dispose, contextData=first, disposed 2)
+S §9.5 ok a method-level binding with a @Nonbinding member: (made,Vector(audit around make))
+S §11.5 ok lifecycle events in the order of S §24.2: Vector(BeforeBeanDiscovery, ProcessAnnotatedType Kept, ProcessAnnotatedType ShutdownWatcher, ProcessAnnotatedType Vetoed, AfterTypeDiscovery, ProcessBean Kept, ProcessBean ShutdownWatcher, AfterBeanDiscovery, ProcessBean Recorder, AfterDeploymentValidation)
+S §11.5.6 ok a vetoed type is no bean: true
+S §11.5.3 ok a synthetic bean: made by an extension
+S §11.3.1 ok getExtension returns the instance given: true
+S §11.3.1 ok CDI.current is the running container: true
+S §9.6.2, §11.5.5 ok Shutdown, then the contexts, then BeforeShutdown: Vector(Shutdown event, singleton destroyed, BeforeShutdown)
+S §23.3 ok BeanManager resolves from AfterBeanDiscovery on and creates references from AfterDeploymentValidation on: Vector(BeforeBeanDiscovery getBeans IllegalStateException, AfterBeanDiscovery getBeans 1, AfterBeanDiscovery getReference IllegalStateException, AfterBeanDiscovery createInstance IllegalStateException, AfterDeploymentValidation getReference Kept)
+S §25.1 (Weld SE) ok with discovery disabled no extension is discovered (E-C16): Some(IllegalArgumentException)
+S §11.5.6.1 ok a qualifier added to the type: true
+S §11.5.6.1 ok @Inject added to a property: true
+S §11.5.6.1 ok @Named added to a constructor parameter: Good day
+S §11.5.6.1 ok @PostConstruct removed from a method: Vector()
+S §11.5.6 ok @WithAnnotations: on the type, a member, a parameter, as a meta-annotation: Vector(MarkedMember, MarkedParameter, MarkedType, MetaMarked)
+S §11.5.1 ok addQualifier: true
+S §11.5.1 ok addStereotype with its scope and name: (Singleton,Some(serviced))
+S §11.5.1 ok addAnnotatedType with a configured qualifier: true
+S §11.5.3 ok addScope and addContext: the extension's context holds the instance: (true,Vector(conversation bean created),true)
+S §6.5.1 ok an inactive context: ContextNotActiveException
+S §11.5.10 ok ProcessInjectionPoint for one bean class and type; qualifiers replaced: (Vector(<init>),hi)
+S §11.5.9 ok ProcessBeanAttributes: name, qualifier and scope changed: (1,true,true)
+S §11.5.9 ok a vetoed bean takes its producer with it: (true,true)
+S §11.5.12, §11.5.3 ok ProcessObserverMethod: vetoed, reprioritised, notifyWith; a synthetic observer: Vector(synthetic x, replaced x, second x)
+S §11.3.10 ok resolveObserverMethods: synchronous and asynchronous: Vector(false, false, false, false, true)
+S §11.3.13 ok resolveInterceptors by binding, in order of priority: Vector(FirstInvoke, SecondInvoke)
+S §11.3.20 ok createAnnotatedType: Vector(Dependent, Marked)
+S §23.6.8 ok a wrapped injection target: produce, inject, postConstruct through the wrapper: Vector(wrapper produce, Wrapped constructed, wrapper inject, wrapper postConstruct, Wrapped.init engine=true)
+S §23.6.8 ok and preDestroy: Vector(wrapper preDestroy, Wrapped.gone)
+S §23.6.11 ok setProducer: a producer method's producer wrapped, for produce and dispose: (Vector(ticket),10,Vector(wrapper dispose 10, closed ticket 10))
+S §23.6.11.1 ok configureProducer: a producer property's produce and dispose configured: (configured,Vector(configured dispose configured))
+S §24.4.4, §23.6.10 ok events per bean in the order of S §24.4.4, with the subtypes of ProcessBean: Vector(PBA Coupons, PMB Coupons, PP coupon, PBA Coupon, PPF coupon, PIT Engine, PBA Engine, PMB Engine, PIP <init>, PIT OrderedFactory, PBA OrderedFactory, PMB OrderedFactory, PIP made, PP made, PBA Made, PPM made disposed=m, PIP dispose, PIP on, POM Startup, PSB source=true)
+S §23.3.13 ok a non-contextual instance: injected, as configured, with its callbacks: Vector(NonContextual.init engine=true greeting=hi)
+S §23.3.13 ok configure() after createInjectionTarget; an unsatisfied injection point: (Vector(NonContextual.gone),IllegalStateException,IllegalArgumentException)
+S §11.1.12 ok getContexts: the context of @Singleton, none for a scope without one: (1,0)
+S §23.3.13 (Unmanaged) ok produce, inject, postConstruct: an instance of a class that is no bean, injected, with its callback: ((IllegalStateException,IllegalStateException),true,Vector(Engine created, Assembly.init engine=true))
+S §23.3.13 (Unmanaged) ok preDestroy, dispose: the callback, its dependents destroyed; no second produce or dispose: (Vector(Assembly.gone, Part destroyed),IllegalStateException,IllegalStateException)
+S §23.3.13 (Unmanaged) ok of the running container; an unsatisfied injection point fails when it is created: (true,IllegalArgumentException)
+S §3.2 (Q-C8) ok a given is a bean only with @Produces: (true,true)
+S §5.2.4 (Q-C2) ok invariant resolution: Source[Dog] satisfies Source[Dog], not Source[Animal]: (true,true)
+S §5.1.1, §5.2.2 ok an alternative producer method with @Priority wins: test producer
+S §5.1.1 ok a producer of an alternative bean is an alternative with its priority: alternative
+S §4.2 ok observer methods are inherited, producers are not: (Vector(observed by ChildFactory),true)
+S §4.2, 4.8 ok concrete members of a trait: field injection and @PostConstruct: Vector(trait @PostConstruct, engine injected=true)
+S §3.1.1 ok an abstract class is not a bean: true
+S §5.5.8 ok Bean[T] of the bean itself, into a constructor and a field: (Some(orders),OrderProcessor,true)
+S §5.5.8 ok Bean[T] of a producer method, into its parameter: its result type, @Dependent: MetaFactory Dependent Described
+S §5.5.8 ok @Intercepted Bean[?] and Bean[T] in an interceptor: the intercepted bean and its own: Vector(watching WatchedService, interceptor WatchingInterceptor)
+S §6.6.2, §9.6 ok @ApplicationScoped context lifecycle events around Startup and Shutdown: Vector(Initialized(Application):true, Startup:true, Shutdown:true, BeforeDestroyed(Application):true, Destroyed(Application):false)
+S §6.5.2.1, §11.1.12 ok RequestContextController: nested activation, fresh store per request, ContextNotActiveException when inactive: (1,1,(ContextNotActiveException,ContextNotActiveException),(true,false,true,true),(req-1,req-1,req-2),ContextNotActiveException)
+S §6.6.1 ok @RequestScoped lifecycle events and reverse-order destruction per activation: Vector(Initialized(Request):true, BeforeDestroyed(Request):true, destroyed req-1, Destroyed(Request):false, Initialized(Request):true, BeforeDestroyed(Request):true, destroyed req-2, Destroyed(Request):false)
+S §6.5.2.1, §11.3.13 ok @ActivateRequestContext at PlatformBefore + 100 on producer and observer methods, preserving an outer request: (Vector(EarlyPlatformInterceptor, ActivateRequestContext, LateAppInterceptor),1,2,true,Vector(early-50, Initialized(Request):true, app-2000 active=true, produce active=true, BeforeDestroyed(Request):true, Destroyed(Request):false, early-50, Initialized(Request):true, app-2000 active=true, observe active=true n=7, BeforeDestroyed(Request):true, Destroyed(Request):false))
+S §6.6.1 ok request context active during @PostConstruct and @ObservesAsync, destroyed only when created for them: (true,ContextNotActiveException,true,true,Vector(async request active=true:9))
+S 7.5, ADR-C14 ok on one thread (Scala.js) a later task sees the active request; Contexts.snapshot and Contexts.propagating carry it and fail once ended: (shared-req,shared-req,shared-req,shared-req,ContextNotActiveException,ContextNotActiveException)
+S §5.4, §6.5.3 ok a @RequestScoped final class behind a trait: one instance per request through its client proxy, ContextNotActiveException outside: (ContextNotActiveException,hello a from #1,hello b from #1,hello c from #2)
+S §5.4.1, 7.2 ok an @ApplicationScoped class with inert construction: its class proxy, one per bean, toString delegated, identity its own: ((1,2),Counter(2),true,false,true,true)
+S §5.4 ok an @ApplicationScoped case class behind a trait, injected through the trait: 1042
+S §3.10, §5.6.1 ok a normal-scoped bean without client proxy that nothing injects is legal; a lookup is UnproxyableResolutionException: (Vector(Unproxied observed Startup),UnproxyableResolutionException)
+S 6.9, §5.4 ok a cycle through normal-scoped beans resolves: each holds the other's client proxy: tock
+S §3.2, 7.2 ok a @RequestScoped producer of a trait: a client proxy of its result type, one product per request: (user-1,user-1,user-2)
+S §5.6.1 ok Instance.destroy of a client proxy destroys the contextual instance; the next call creates another: ((1,2),Vector(Counter destroyed at 2),1)
+S §2.4.2, §11.5.3 ok a custom normal scope whose context an extension adds: the client proxy follows the context's current store: (ContextNotActiveException,(1,2),1,3)
+S 7.5, §6.5.3 ok a @RequestScoped client proxy in a later task on one thread (Scala.js): the active request's instance, ContextNotActiveException once it ended: (hello m from #1,hello p from #1,hello q from #1,ContextNotActiveException)
+S 7.2, 12.4 ok the deployment report names each normal-scoped bean's client proxy: class proxy where Reflection proves it, else traits: (Vector(),Vector(Counter @ApplicationScoped class proxy [Counter], FinalGreeter @RequestScoped trait proxy [Greeter], Tick @ApplicationScoped class proxy [Tick], Tock @ApplicationScoped class proxy [Tock], Unproxied @ApplicationScoped no client proxy, ZonedClock @ApplicationScoped trait proxy [Clock], session @RequestScoped trait proxy [Session]))
+S Interceptors 2.2 §2.3, §5.2.1, 9.1 ok an application call of an S4 instance runs its interceptors by priority: (7,Vector(outer add(3,4), inner#1 add))
+S 9.5, Q-C15 ok self-invocation on an S4 instance is intercepted, the constructor's own call is not: (Vector(constructed: 2, outer add(2,2), inner#1 add, init 4),10,Vector(outer twice(5), inner#1 twice, outer add(5,5), inner#1 add))
+S 9.1, 9.5 ok a parameterless def is intercepted, a final method is not: (calc,7,Vector(outer label(), inner#1 label))
+S ADR-C17, Interceptors 2.2 §2.2 ok each intercepted instance has interceptor instances of its own: (3,3,Vector(outer add(1,2), inner#2 add, outer add(1,2), inner#1 add))
+S 9.1 ok a final class is intercepted through a delegating proxy over its trait; calls inside it are not: (quote 20,false,Vector(outer quote(2), inner#1 quote))
+S §3.1.1, 9.1, RR-28 ok a bean constructed through an @Inject secondary constructor is its own S4 subclass; self-invocation is intercepted: (Vector(Engine created),till-101/till-102,Vector(outer ringTwice(1), inner#1 ringTwice, outer ring(1), inner#1 ring, outer ring(2), inner#1 ring))
+S Interceptors 2.2 §2.5, 9.1 ok through a client proxy an interceptor proceeds not at all, twice, or with other arguments: (from interceptor,2,4,changed)
+S §2.8.1.3, Interceptors 2.2 §3.2, 9.1 ok a stereotype's binding intercepts application calls; a binding member selects the interceptor: (6,gold:g,s,Vector(outer mul(2,3), inner#1 mul, outer gold(), inner#1 gold, outer silver(), inner#1 silver))
+S §6.5.2.1, 9.1 ok @ActivateRequestContext on a method application code calls: a request per call, none outside: (hello w from #1,hello v from #2,ContextNotActiveException)
+S 9.1, 12.4 ok the deployment report names how each intercepted bean is intercepted: (Vector(),Vector(Calculator intercepted by its subclass, FinalPricing intercepted through a trait proxy [Pricing], Flaky @ApplicationScoped class proxy [Flaky] intercepted by its subclass, Till intercepted by its subclass))
+S §5.2.4 ok a bounded wildcard: the actual argument within its upper bound: List(AnimalCrate, DogCrate)
+S §5.2.4 ok a bounded wildcard: the actual argument within its lower bound: List(AnimalCrate, DogCrate)
+S §5.2.4 ok an unbounded wildcard accepts every argument: 4
+S §2.2.1, 5.3 ok a primitive argument within a Java bound, through its wrapper: IntCrate
+S §5.2.4 ok a generic bean: the actual argument within the variable's bound: (true,true)
+S §5.2.4 ok a generic bean against wildcards: the variable's bound assignable to or from the wildcard's, and from its lower bound: (true,true,true,true)
+S §5.2.4 ok two variables: the required one's bound within the bean's; an actual bean argument never satisfies a variable: AnimalCrates
+S §5.2.4, 5.3 ok a bound that mentions another variable, checked with the bindings substituted: (true,true)
+S §5.2.4, RR-32 ok a generic bean class with an F-bounded variable is a managed bean, its bound checked with the bindings substituted: (RankedRung,true)
+S 5.1, RR-20 ok an opaque type is injected into a constructor, an initializer and a producer method; its underlying type is another type: (jdbc:h2:mem:cdi,jdbc:h2:mem:cdi,label of jdbc:h2:mem:cdi,not a url)
+S 5.3 (E-C30 F3) ok a variable is bound once: Couple[T, T] satisfies Couple[Dog, Dog], not Couple[Dog, Animal]: (true,true)
+S 5.1, 5.3 ok an intersection as required type: a bean with a bean type for every member: Duck
+S §3.2.1, RR-8 (18.2) ok a producer of ArrayBuffer[String] satisfies collection.Seq[String] and Iterable[String], not Seq[String]: (true,true,true)
+S §3.2.1, 5.3 (E-C30 F8) ok a function type a collection extends is a bean type too: bob
+S §3.2, 5.3 ok a generic producer method: the method's variable within its bound: (shelf,true)
+S 5.1 ok a union is satisfied by an equal bean type only: (A1,true)
+S §9.3.1, §9.4.1 ok observer methods with type parameters, and a bounded observed type: Vector(seen Dog, crate of animals DogCrate, crate of dogs DogCrate, crate of animals AnimalCrate)
+S §9.3.1, 5.3 (ADR-C07) ok an event whose delivery is not decidable: fire throws instead of skipping the observer: Some((IllegalArgumentException,true))
+S §20.2, §20.4, 9.4 ok decorators by priority, each delegate calling the next decorator that implements the member, then the bean: (Vector(polite#1 decorates PlainGreeting),HELLO DEAR ANN FROM PLAIN,Vector(shouting ann, polite#1 ann))
+S §20.4, ADR-C09 ok a member the first decorator forwards with export reaches the next decorator that implements it: polite plain
+S §20.4, ADR-C17 ok each decorated instance has decorator instances of its own, destroyed with it: Vector(shouting bob, polite#2 bob, polite#2 destroyed)
+S §11.3.12 ok BeanManager.resolveDecorators lists the decorators that apply, in order: Vector(Shouting, Polite)
+S §20.3, 7.2, 9.4 ok a normal-scoped bean is decorated behind its client proxy, once per contextual instance: (HI DEAR CY,HI DEAR DI,Vector(polite#1 decorates SharedGreeting, shouting cy, polite#1 cy, shouting di, polite#1 di))
+S §20.2, §20.4, 9.4 ok on an S4 instance the interceptors run first, then the decorator, whose delegate reaches the class's own method: (8,Vector(outer count(3), inner#1 count, doubling 3))
+S §20.4, Q-C15 ok self-invocation inside the class's own method is intercepted and decorated again: (18,Vector(outer twice(3), inner#1 twice, outer count(3), inner#1 count, doubling 3, outer count(8), inner#1 count, doubling 8))
+S §20.3.1 ok a decorator applies where its delegate type accepts a bean type: an actual argument only itself, a variable every argument: ([<string a>],<int 1>)
+S §20.3 ok the delegate's qualifiers select the beans a decorator applies to: (HEY x!,hello y from plain)
+S 9.4, 12.4 ok the deployment report names each decorated bean's decorators and how they apply: (Vector(),Vector(PlainGreeting decorated by Shouting, Polite through a trait proxy [Greeting], SharedGreeting @ApplicationScoped trait proxy [Greeting] decorated by Shouting, Polite through a trait proxy [Greeting], TracedCounter intercepted by its subclass decorated by Doubling))
+S §23.8, 9.6 ok a producer wraps an instance it created: configure() adds a binding, each call runs the interceptors, then the instance's member: (6,Vector(one configurator true, a factory per injection point true, second call: IllegalStateException, outer rate(2), inner#1 rate))
+S §23.8, 9.6 ok a binding configure() adds to one member applies to that member only; the instance's own calls are not intercepted: (gold:tariff 9,flat,Vector(outer label(3), inner#1 label, outer zone(), inner#1 zone))
+S §23.8, §6.4.2, ADR-C17 ok a @Dependent product has interceptor instances of its own, destroyed with it: ((5,10,Vector(meter#1 rate on FlatTariff, meter#2 rate on FlatTariff)),Vector(probe#1 destroyed))
+S §23.3.19, 9.6 ok BeanManager.createInterceptionFactory wraps an instance alike, here through the shape a decorator's @Delegate registered: (hello eve from plain,Vector(outer greet(eve), inner#1 greet))
+S §2.4.1, P §13.4.3.2, 7.6 ok a session's requests share its instances apart from other sessions; lifecycle events with the state as payload: (ContextNotActiveException,(1,Vector(apple, fig)),(2,Vector(pear)),(ContextNotActiveException,List(false)),(false,false),Vector(Initialized(Session A):true, Initialized(Session B):true, BeforeDestroyed(Session A):true, cart#1 destroyed with [apple,fig], Destroyed(Session A):false, BeforeDestroyed(Session B):true, cart#2 destroyed with [pear], Destroyed(Session B):false))
+S P §13.4.3.2, 7.6 ok an invalidation during a request destroys the session at the request's end; it cannot be resumed: ((true,IllegalStateException),(false,IllegalStateException,(),IllegalStateException),Vector(Initialized(Session C):true, request of C ends, BeforeDestroyed(Session C):true, cart#3 destroyed with [x,y], Destroyed(Session C):false))
+S P §13.4.3.2, 7.6 ok concurrent requests of one session share its instances; the destruction waits for the last of them: (true,Vector(m, t),false,Vector(Initialized(Session D):true, request 1 of D ends, request 2 of D ends, BeforeDestroyed(Session D):true, cart#4 destroyed with [m,t], Destroyed(Session D):false))
+S 7.5, 7.6 ok Contexts.propagating carries the active session into a Future, with a request context or without: (Vector(e),ContextNotActiveException,(true,true),Vector(e))
+S §6.6.2, 7.6 ok SessionContextController is a built-in bean; the sessions still alive are destroyed at shutdown: Vector(Initialized(Session F):true, BeforeDestroyed(Session F):true, cart#6 destroyed with [f], Destroyed(Session F):false)
+S §10.2 ok an invoker calls the target method on the given instance: Hello Ada!
+S §10.2.1 ok no instance where the invoker looks none up: IllegalArgumentException
+S §10.2.1 ok fewer arguments than parameters: IllegalArgumentException
+S §10.2.1 ok more arguments than parameters: the rest is ignored: Hello Ada!
+S §10.2.1 ok the target method's exception propagates unchanged: IllegalStateException
+S §10.2.1 ok a Unit method returns (): ((),Vector(Concierge.touch))
+S §10.3.1 ok instance and argument lookup; their @Dependent instances are destroyed after the call: (ADA!,Vector(Mark destroyed, Concierge destroyed))
+S §10.3.1 ok a parameterless def is a target method (10.6): (hi,Vector(Concierge destroyed))
+S §10.3.1 ok a Future result: the looked-up @Dependent instances are destroyed when it completes (10.6): (Vector(),Some(done!),Vector(Mark destroyed, Concierge destroyed))
+S §10.3.1 ok instance lookup of a normal-scoped final class: its client proxy, through the trait's declaration (10.6): (1,2)
+S §10.2.1 ok a given client proxy is a permissible instance: 3
+S §10.2 ok a call through an invoker is a business method invocation: intercepted: inspected(hi ada)
+S §10.3.1 ok withArgumentLookup outside the parameters: IllegalArgumentException
+S §10.3.1 ok build() after the deployment was validated (10.6): IllegalStateException
+S §5.5.8 ok an interceptor receives its own metadata, Interceptor[T]: measured by MeasuringInterceptor with Measured: 42
+S §5.5.8 ok a decorator receives its own metadata, Decorator[T]; its @Delegate a val parameter: [plain by Paper]
+S §23.1.2 ok resolveInterceptors returns the interceptors' metadata: Vector((MeasuringInterceptor,Set(Measured),true,false))
+S §23.1.2 ok Interceptor.intercept calls the interceptor method on an instance of the interceptor: measured by MeasuringInterceptor with Measured: 7
+S §23.1.2 ok Interceptor.intercept for a kind of interceptor method the interceptor has not: IllegalArgumentException
+S §23.1.1 ok resolveDecorators returns the decorators' metadata: Vector((FramingDecorator,Set(Paper),Paper,Set(Default)))
+S §23.3.14 ok getProducerFactory: the producer of a method without @Produces, its parameter injected: (emblem with Engine,Set(Engine))
+S §23.3.14 ok a member of a class needs its declaring bean: IllegalArgumentException
+S §23.3.15 ok createInjectionPoint for a property: its type and qualifiers, injectable: (String,Set(Named),AB-123)
+S §23.3.15 ok createInjectionPoint for a parameter, with the parameter's qualifier: (String,accept,AB-123)
+S §23.3.15 ok a definition error is an IllegalArgumentException: @Named without a value on a parameter, C121: (IllegalArgumentException,true)
+S §23.3.15 ok an unsatisfied dependency is no definition error: it fails when a reference is obtained: UnsatisfiedResolutionException
+S §5.5.8 ok through an Instance injected into an observer method: unsatisfied, as injection would be a definition error: Vector(observer lookup unsatisfied: true)
+S §5.5.8 ok Bean[T] through Instance and Provider: the metadata of the bean that holds them: (true,Some(lookups),true,true,1)
+S §5.5.8 ok with another type argument, or @Intercepted outside an interceptor: unsatisfied, with the reason: (true,No bean metadata for Bean[Engine] @Default: the type argument of Bean is the class declaring the injection point, LooksUpItself, not Bean[Engine] (S §5.5.8),true)
+S §5.5.8 ok an Instance that is not injected belongs to no bean: no metadata: true
+S §5.5.8 ok a metadata instance from an Instance is a @Dependent object it destroys: ()
+S §5.5.8 ok Bean[T] through Instance in a producer method: the producer's: Examiners Dependent
+S §5.5.8 ok @Intercepted Bean[?] and Interceptor[T] through Instance in an interceptor: looked at LookedAt by LookingInterceptor: 7
+S §5.5.8 ok @Decorated Bean[?] and Decorator[T] through Instance in a decorator: note signed by SigningDecorator for PlainNote
+S §23.6 ok an event's methods work during the notification of its observer, not in another observer's: Vector(during PAT: ok, PAT in ABD: IllegalStateException)
+S §23.6 ok after its notification every method of an event throws IllegalStateException: Vector(IllegalStateException, IllegalStateException, IllegalStateException, IllegalStateException, IllegalStateException, IllegalStateException)
+S §23.6 ok the exception names the event and the rule; the vetoes that failed left the deployment unchanged: (ProcessBeanAttributes is used outside of the notification of its observer (S §23.6),true)
+N C101 ok two @Inject constructors (S §3.1.1) bootstrap=[C101] validate=[C101] subject=com.anjunar.scalaee.cdi.tests.negative.C101TwoInjectConstructors
+N C102 ok producer with a wildcard in its result type (S §3.2) bootstrap=[C102] validate=[C102] subject=com.anjunar.scalaee.cdi.tests.negative.C102Factory.anything
+N C103 ok @Inject on a val (S §3.6) bootstrap=[C103] validate=[C103] subject=com.anjunar.scalaee.cdi.tests.negative.C103InjectVal.service
+N C104 ok type variable in the result of a producer that is not @Dependent (S §3.2) bootstrap=[C104] validate=[C104] subject=com.anjunar.scalaee.cdi.tests.negative.C104Factory.list
+N C105 ok disposer with two @Disposes parameters (S §3.4) bootstrap=[C105] validate=[C105] subject=com.anjunar.scalaee.cdi.tests.negative.C105Factory.dispose
+N C106 ok disposer without a producer (S §3.4.2) bootstrap=[C106] validate=[C106] subject=com.anjunar.scalaee.cdi.tests.negative.C106Disposer.dispose
+N C107 ok two scopes on one class (S §2.4.3) bootstrap=[C107] validate=[C107] subject=com.anjunar.scalaee.cdi.tests.negative.C107TwoScopes
+N C108 ok object with another scope than @Singleton (4.1) bootstrap=[C108] validate=[C108] subject=com.anjunar.scalaee.cdi.tests.negative.C108DependentObject
+N C109 ok InjectionPoint in a bean that is not @Dependent (S §5.5.7) bootstrap=[C109] validate=[C109] subject=com.anjunar.scalaee.cdi.tests.negative.C109SingletonWithInjectionPoint(ip)
+N C110 ok by-name constructor parameter (6.1) bootstrap=[C110] validate=[C110] subject=com.anjunar.scalaee.cdi.tests.negative.C110ByName(service)
+N C111 ok constructor without a dispatch case: a refinement-typed parameter (Refl. 16.6) bootstrap=[C111] validate=[C111] subject=com.anjunar.scalaee.cdi.tests.negative.C111RefinedParameter
+N C112 ok two @PostConstruct methods in one class (Interceptors 2.2 §2.7) bootstrap=[C112] validate=[C112] subject=com.anjunar.scalaee.cdi.tests.negative.C112TwoPostConstructs
+N C113 ok observer method with two event parameters (S §9.4) bootstrap=[C113] validate=[C113] subject=com.anjunar.scalaee.cdi.tests.negative.C113TwoEventParameters.on
+N C114 ok conditional observer of a @Dependent bean (S §9.4.4) bootstrap=[C114] validate=[C114] subject=com.anjunar.scalaee.cdi.tests.negative.C114ConditionalDependent.on
+N C115 ok no described constructor (6.2) bootstrap=[C115] validate=[C115] subject=com.anjunar.scalaee.cdi.tests.negative.C115PrivateConstructor
+N C116 ok lifecycle callback on an object (4.1) bootstrap=[C116] validate=[C116] subject=com.anjunar.scalaee.cdi.tests.negative.C116ObjectCallback
+N C117 ok generic class that is not @Dependent (S §3.1) bootstrap=[C117] validate=[C117] subject=com.anjunar.scalaee.cdi.tests.negative.C117Generic
+N C118 ok producer method of an object that is also an initializer (S §3.2) bootstrap=[C118] validate=[C118] subject=com.anjunar.scalaee.cdi.tests.negative.C118Factory.text
+N C118 ok producer method of a class that is also an initializer (S §3.2) bootstrap=[C118] validate=[C118] subject=com.anjunar.scalaee.cdi.tests.negative.C118ClassFactory.text
+N C120 ok Instance without an actual type argument (S §5.6) bootstrap=[C120] validate=[C120] subject=com.anjunar.scalaee.cdi.tests.negative.C120RawInstance(all)
+N C121 ok @Named without a value on a constructor parameter (S §3.11) bootstrap=[C121] validate=[C121] subject=com.anjunar.scalaee.cdi.tests.negative.C121NamedParameter(service)
+N C122 ok two disposers for one producer (S §3.4.2) bootstrap=[C122] validate=[C122] subject=com.anjunar.scalaee.cdi.tests.negative.C122Factory.text
+N C123 ok generic initializer method (S §3.7) bootstrap=[C123] validate=[C123] subject=com.anjunar.scalaee.cdi.tests.negative.C123GenericInitializer.init
+N C124 ok @Typed naming a class that is no bean type (S §2.2.2) bootstrap=[C124] validate=[C124] subject=com.anjunar.scalaee.cdi.tests.negative.C124TypedForeign
+N C125 ok interceptor binding on a final method, which no proxy intercepts (9.5) bootstrap=[C125] validate=[C125] subject=com.anjunar.scalaee.cdi.tests.negative.C125BindingOnBusinessMethod.work
+N C125 ok intercepted class Reflection has no proxy for: final, without a trait (9.1) bootstrap=[C125] validate=[C125] subject=com.anjunar.scalaee.cdi.tests.negative.C125NoProxy
+N C125 ok binding on a member no trait declares, the class intercepted through its traits (9.1) bootstrap=[C125] validate=[C125] subject=com.anjunar.scalaee.cdi.tests.negative.C125OffTrait.extra
+N C126 ok interceptor method without an InvocationContext (Interceptors 2.2 §2.5) bootstrap=[C126] validate=[C126] subject=com.anjunar.scalaee.cdi.tests.negative.C126BadSignature.around
+N C127 ok interceptor without a binding (S §9.2) bootstrap=[C127] validate=[C127] subject=com.anjunar.scalaee.cdi.tests.negative.C127NoBinding
+N C128 ok Bean[T] with another type argument than the class declaring the injection point (S §5.5.8) bootstrap=[C128] validate=[C128] subject=com.anjunar.scalaee.cdi.tests.negative.C128WrongTypeArgument(bean)
+N C128 ok @Intercepted Bean injected into a bean that is no interceptor (S §5.5.8) bootstrap=[C128] validate=[C128] subject=com.anjunar.scalaee.cdi.tests.negative.C128InterceptedInBean(bean)
+N C128 ok bean metadata injected into an observer method (S §5.5.8) bootstrap=[C128] validate=[C128] subject=com.anjunar.scalaee.cdi.tests.negative.C128InObserver.on(bean)
+N C128 ok Interceptor[T] injected into a bean that is no interceptor (S §5.5.8) bootstrap=[C128] validate=[C128] subject=com.anjunar.scalaee.cdi.tests.negative.C128InterceptorInBean(metadata)
+N C128 ok Decorator[T] injected into a bean that is no decorator (S §5.5.8) bootstrap=[C128] validate=[C128] subject=com.anjunar.scalaee.cdi.tests.negative.C128DecoratorInBean(metadata)
+N C130 ok injection point whose type is a type variable (S §5.2.3) bootstrap=[C130] validate=[C130] subject=com.anjunar.scalaee.cdi.tests.negative.C130Variable(value)
+N C131 ok decorator without a @Delegate injection point (S §20.1.1) bootstrap=[C131] validate=[C131] subject=com.anjunar.scalaee.cdi.tests.negative.C131NoDelegate
+N C131 ok abstract decorator (ADR-C09) bootstrap=[C131] validate=[C131] subject=com.anjunar.scalaee.cdi.tests.negative.C131AbstractDecorator
+N C131 ok @Delegate on a method parameter, outside the bean constructor (9.4) bootstrap=[C131] validate=[C131] subject=com.anjunar.scalaee.cdi.tests.negative.C131DelegateElsewhere
+N C132 ok InterceptionFactory injected into a bean constructor (S §23.8) bootstrap=[C132] validate=[C132] subject=com.anjunar.scalaee.cdi.tests.negative.C132Constructor(factory)
+N C132 ok InterceptionFactory with a wildcard as its type argument (S §23.8) bootstrap=[C132] validate=[C132] subject=com.anjunar.scalaee.cdi.tests.negative.C132Wildcard.make(factory)
+N C191 ok extension whose class is not described (10.1) bootstrap=[C191] validate=[C191] subject=com.anjunar.scalaee.cdi.tests.NegativeSuite$$anon$1
+N C192 ok lifecycle observer that injects something else than BeanManager (S §11.5) bootstrap=[C192] validate=[C192] subject=com.anjunar.scalaee.cdi.tests.negative.C192InjectingExtension.on(text)
+N C192 ok lifecycle observer that throws (S §11.5) bootstrap=[C192] validate=[C192] subject=com.anjunar.scalaee.cdi.tests.negative.C192ThrowingExtension.on
+N C192 ok @WithAnnotations on an observer of another event than ProcessAnnotatedType (S §11.5.6) bootstrap=[C192] validate=[C192] subject=com.anjunar.scalaee.cdi.tests.negative.C192WithAnnotationsExtension.on
+N C192 ok setProducer after configureProducer in one notification (S §23.6.11) bootstrap=[C192] validate=[C192] subject=com.anjunar.scalaee.cdi.tests.negative.C192ProducerExtension.on
+N C199 ok definition error added by an extension (S §11.5.3) bootstrap=[C199] validate=[C199] subject=com.anjunar.scalaee.cdi.tests.negative.C199Extension
+N C199 ok synthetic observer method without notifyWith (S §11.5.3) bootstrap=[C199] validate=[C199] subject=com.anjunar.scalaee.cdi.tests.negative.C199SyntheticObserverExtension.addObserverMethod[0]
+N C199 ok ProcessBeanAttributes sets an annotation that is not a scope (S §11.5.9) bootstrap=[C199] validate=[C199] subject=com.anjunar.scalaee.cdi.tests.negative.C199Rescoped
+N C199 ok definition error added in ProcessInjectionTarget (S §23.6.8) bootstrap=[C199] validate=[C199] subject=com.anjunar.scalaee.cdi.tests.negative.C199Targeted
+N C201 ok unsatisfied dependency (S §5.2.2) bootstrap=[C201] validate=[C201] subject=com.anjunar.scalaee.cdi.tests.negative.C201Car(engine)
+N C201 ok unsatisfied although the parameter has a default value (Q-C10, 6.1) bootstrap=[C201] validate=[C201] subject=com.anjunar.scalaee.cdi.tests.negative.C201WithDefault(timeout)
+N C202 ok ambiguous dependency (S §5.2.2) bootstrap=[C202] validate=[C202] subject=com.anjunar.scalaee.cdi.tests.negative.C202Axle(wheel)
+N C203 ok cycle of pseudo-scoped beans (6.9) bootstrap=[C203] validate=[C203] subject=com.anjunar.scalaee.cdi.tests.negative.C203Chicken
+N C204 ok bounded wildcard against a refined type argument, which Reflection's conformance cannot decide (5.3) bootstrap=[C204] validate=[C204] subject=com.anjunar.scalaee.cdi.tests.negative.C204BoundedWildcard(box)
+N C205 ok normal-scoped final class injected through its class, its client proxy implements its trait (S §3.10) bootstrap=[C205] validate=[C205] subject=com.anjunar.scalaee.cdi.tests.negative.C205ClassClient(store)
+N C205 ok normal-scoped class with neither a trait nor a class proxy, injected (S §3.10) bootstrap=[C205] validate=[C205] subject=com.anjunar.scalaee.cdi.tests.negative.C205UnproxyableClient(u)
+N C205 ok @Dependent final class intercepted through its trait, injected through its class (9.1) bootstrap=[C205] validate=[C205] subject=com.anjunar.scalaee.cdi.tests.negative.C205WrappedClient(w)
+N C205 ok normal-scoped decorated class without interceptors, injected through its class (9.4, RR-30) bootstrap=[C205] validate=[C205] subject=com.anjunar.scalaee.cdi.tests.negative.C205DecoratedClient(shared)
+N C206 ok decorated method that is final in a class decorated through its intercepted subclass (S §20.3) bootstrap=[C206] validate=[C206] subject=com.anjunar.scalaee.cdi.tests.negative.C206FinalDecorated
+N C207 ok InterceptionFactory of a trait no module registered a proxy for (9.6, RR-33) bootstrap=[C207] validate=[C207] subject=com.anjunar.scalaee.cdi.tests.negative.C207NoShape.make(factory)
+N C208 ok invoker for a constructor (S §10.1) bootstrap=[C208] validate=[C208] subject=com.anjunar.scalaee.cdi.tests.negative.C208Target.<init>
+N C208 ok invoker for a val, which is no method (10.6) bootstrap=[C208] validate=[C208] subject=com.anjunar.scalaee.cdi.tests.negative.C208Target.label
+N C208 ok invoker for equals, a method of Any other than toString (S §10.1) bootstrap=[C208] validate=[C208] subject=com.anjunar.scalaee.cdi.tests.negative.C208Target.equals
+N C208 ok invoker for a method the bean class neither declares nor inherits (S §10.1) bootstrap=[C208] validate=[C208] subject=com.anjunar.scalaee.cdi.tests.negative.C208Target.elsewhere
+N C208 ok invoker whose target bean is an interceptor (S §10.1) bootstrap=[C208] validate=[C208] subject=com.anjunar.scalaee.cdi.tests.negative.BoundInterceptor.around
+N C208 ok instance lookup through a client proxy that implements no declaration of the method (10.6) bootstrap=[C208] validate=[C208] subject=com.anjunar.scalaee.cdi.tests.negative.C208Hidden.hidden
+N C201 ok invoker argument lookup without a bean (S §10.3.1) bootstrap=[C201] validate=[C201] subject=com.anjunar.scalaee.cdi.tests.negative.C208Target.needs(missing)
+N C202 ok invoker argument lookup with two beans (S §10.3.1) bootstrap=[C202] validate=[C202] subject=com.anjunar.scalaee.cdi.tests.negative.C208Target.picks(wheel)
+N C299 ok deployment problem added by an extension (S §11.5.4) bootstrap=[C299] validate=[C299] subject=com.anjunar.scalaee.cdi.tests.negative.C299Extension
+N C301 ok CDI annotation on a trait, warning (4.8) bootstrap=started validate=[C301] subject=com.anjunar.scalaee.cdi.tests.negative.C301AnnotatedTrait
+N C301 ok interceptor binding on a trait method, warning (Q-C9, 4.8) bootstrap=started validate=[C301] subject=com.anjunar.scalaee.cdi.tests.negative.C301TraitMethodBinding.run
+N C303 ok @AroundInvoke bound to an object, whose application calls are not intercepted, warning (4.1, 9.3) bootstrap=started validate=[C303] subject=com.anjunar.scalaee.cdi.tests.negative.C303ObjectBound
+N C304 ok decorator matching an object, which is not decorated, warning (4.1, 9.4) bootstrap=started validate=[C304] subject=com.anjunar.scalaee.cdi.tests.negative.C304DecoratedObject
+K ok CdiTestKit.of deploys exactly the classes given: (100@1,1)
+K ok an alternative selected for one container wins over the application's beans and its @Priority alternatives, there only: (50@1,7@1,50@1)
+K ok a mock replaces the beans of its type and qualifiers, also over a selected alternative; a qualified mock leaves @Default alone: (50@42,3@1,(50@1,9))
+K ok selecting a class that is not an alternative fails before the test runs: IllegalArgumentException
+K ok inRequest and inSession activate the request and the session context for the test's body: (ContextNotActiveException,(1,1),5,ContextNotActiveException)
+T summary conformance=191 failed=0 negative=73 failed=0 testkit=5 failed=0

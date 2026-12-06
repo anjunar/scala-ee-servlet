@@ -1,0 +1,2 @@
+[per-platform]
+  not on this platform: JSPI is the WebAssembly backend's

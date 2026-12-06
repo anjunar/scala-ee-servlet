@@ -1,0 +1,7 @@
+header section over 400 bytes -> 431 Request Header Fields Too Large {Connection: close} (closed)
+Content-Length 200 over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+chunked 150 bytes over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+slow head: no blank line within 500 ms -> 408 Request Timeout {Connection: close} (closed)
+  answered after 500 ms and before 3000 ms: true
+a kept-alive connection left idle -> 200 (closed), closed after 500 ms and before 3000 ms: true
+  reported: RequestTooBigException: request body exceeds 100 bytes | RequestTooBigException: request body exceeds 100 bytes

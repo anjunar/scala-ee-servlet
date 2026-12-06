@@ -1,0 +1,17 @@
+[per-platform]
+storage.run(store, turn): A suspends, B suspends, A resumes, B resumes
+  A: before its suspension, store turn-A
+  the caller, after A suspended: store none
+  B: before its suspension, store turn-B
+  the caller, after B suspended: store none
+  A: after its suspension, store turn-A
+  the caller, after A resumed and ended: store none
+  B: after its suspension, store turn-B
+storage.enterWith(store) inside the turn: C suspends, D suspends, C resumes, D resumes
+  C: before its suspension, store turn-C
+  the caller, after C suspended: store turn-C
+  D: before its suspension, store turn-D
+  the caller, after D suspended: store turn-D
+  C: after its suspension, store turn-C
+  D: after its suspension, store turn-D
+  turns still suspended: 0

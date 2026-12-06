@@ -1,0 +1,8 @@
+  listener: initialized /async
+  service: startAsync, returning
+  after service: complete=false
+  listener: destroyed /async
+  scheduler ran 1 tasks
+GET /async -> 200
+  body: completed later
+  events: head 200 length=15, body 15, end

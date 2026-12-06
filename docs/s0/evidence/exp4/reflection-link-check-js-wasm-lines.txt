@@ -1,0 +1,249 @@
+modules: com_anjunar_s0_reflection_domain (ABI 4), com_anjunar_s0_reflection_link_check (ABI 4)
+get: ada
+set: grace
+invoke: hello grace
+annotatedWith[Entity]: com.acme.domain.User
+subtypesOf[Repository[?]]: com.acme.domain.UserRepository
+proxy shapes: [link.Greeting]
+proxyShape of link.GreetingImpl: [link.Greeting]
+proxyability of com.acme.domain.User: com.acme.domain.User implements no proxyable trait or Java interface: a proxy needs one (11.5); inject the class directly, or let it expose a trait
+isProxy(ada): false
+registry dump:
+module com_anjunar_s0_reflection_domain abi=4 classes=com/acme/domain/Entity#,com/acme/domain/Repository#,com/acme/domain/User#,com/acme/domain/UserRepository#
+module com_anjunar_s0_reflection_link_check abi=4 classes=link/Greeting#,link/GreetingImpl#,link/Main.,link/Service#
+classes 8
+class com/acme/domain/Entity#
+  name=Entity fullName=com.acme.domain.Entity binaryName=com.acme.domain.Entity package=com.acme.domain kind=Class object=false toString=ClassDescriptor(com.acme.domain.Entity)
+  runtimeClass=com.acme.domain.Entity isInstance(null)=false
+  find=Some(com/acme/domain/Entity#) findObject=None bySymbol=Some(com/acme/domain/Entity#) forClass=Some(com/acme/domain/Entity#) same=true
+  tpe Class(com/acme/domain/Entity#)
+  trait=false sealedChildren=[]
+  superType Class(scala/annotation/Annotation#)
+  superType Class(scala/annotation/StaticAnnotation#)
+  baseType Class(com/acme/domain/Entity#)
+  baseType Class(scala/annotation/StaticAnnotation#)
+  baseType Class(scala/annotation/Annotation#)
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf com/acme/domain/Entity# = Some(List())
+  typeArgumentsOf scala/annotation/StaticAnnotation# = Some(List())
+  typeArgumentsOf scala/annotation/Annotation# = Some(List())
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  primaryConstructor=Some(com/acme/domain/Entity#`<init>`().)
+  constructor com/acme/domain/Entity#`<init>`(). name=<init> primary=true declaringClass=com/acme/domain/Entity# toString=com.acme.domain.Entity.<init>(table: String)
+    probe throws ArgumentCountException: com.acme.domain.Entity.<init>(table: String): expected 1 argument(s), got 2
+    parameter 0 table tpe=Class(java/lang/String#) runtimeClass=java.lang.String toString=table: String
+  property com/acme/domain/Entity#table. name=table kind=Val tpe=Class(java/lang/String#) runtimeClass=java.lang.String writable=false declaringClass=com/acme/domain/Entity# toString=property com.acme.domain.Entity.table: String lookup=true
+    constructorParameter=Some(0 table) typed=true
+    probe set throws ReadOnlyPropertyException: property com.acme.domain.Entity.table is read-only
+  fields=1 declared=1
+  field com/acme/domain/Entity#table. name=table tpe=Class(java/lang/String#) mutable=false lazy=false static=false inherited=false visibility=Public declaringClass=com/acme/domain/Entity# toString=field com.acme.domain.Entity.table: String
+class com/acme/domain/Repository#
+  name=Repository fullName=com.acme.domain.Repository binaryName=com.acme.domain.Repository package=com.acme.domain kind=Trait object=false toString=ClassDescriptor(com.acme.domain.Repository)
+  runtimeClass=com.acme.domain.Repository isInstance(null)=false
+  find=Some(com/acme/domain/Repository#) findObject=None bySymbol=Some(com/acme/domain/Repository#) forClass=Some(com/acme/domain/Repository#) same=true
+  tpe Applied(Class(com/acme/domain/Repository#),ArraySeq(Param(com/acme/domain/Repository#,0)))
+  trait=true sealedChildren=[]
+  typeParameter 0 T Invariant lower=Class(scala/Nothing#) upper=Class(scala/Any#) ref=Param(com/acme/domain/Repository#,0)
+  superType Class(java/lang/Object#)
+  baseType Applied(Class(com/acme/domain/Repository#),ArraySeq(Param(com/acme/domain/Repository#,0)))
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf com/acme/domain/Repository# = Some(ArraySeq(Param(com/acme/domain/Repository#,0)))
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  primaryConstructor=None
+  fields=0 declared=0
+  method com/acme/domain/Repository#findById(). name=findById returnType=Applied(Class(scala/Option#),ArraySeq(Param(com/acme/domain/Repository#,0))) declaringClass=com/acme/domain/Repository# toString=com.acme.domain.Repository.findById(id: UUID) lookup=Some(com/acme/domain/Repository#findById().) overloads=1
+    probe throws ArgumentTypeException: com.acme.domain.Repository.findById(id: UUID): target is null
+    parameter 0 id tpe=Class(java/util/UUID#) runtimeClass=java.util.UUID toString=id: UUID
+class com/acme/domain/User#
+  name=User fullName=com.acme.domain.User binaryName=com.acme.domain.User package=com.acme.domain kind=Class object=false toString=ClassDescriptor(com.acme.domain.User)
+  runtimeClass=com.acme.domain.User isInstance(null)=false
+  find=Some(com/acme/domain/User#) findObject=None bySymbol=Some(com/acme/domain/User#) forClass=Some(com/acme/domain/User#) same=true
+  tpe Class(com/acme/domain/User#)
+  trait=false sealedChildren=[]
+  superType Class(java/lang/Object#)
+  baseType Class(com/acme/domain/User#)
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf com/acme/domain/User# = Some(List())
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  annotation com/acme/domain/Entity# values=[table=Str(users)] explicit=[table] instance=ok Some(com.acme.domain.Entity) source=com/acme/domain/User# inherited=false site=Class meta=[]
+  primaryConstructor=Some(com/acme/domain/User#`<init>`().)
+  constructor com/acme/domain/User#`<init>`(). name=<init> primary=true declaringClass=com/acme/domain/User# toString=com.acme.domain.User.<init>(id: UUID, name: String, tags: Map[String, Option[List[String]]])
+    probe throws ArgumentCountException: com.acme.domain.User.<init>(id: UUID, name: String, tags: Map[String, Option[List[String]]]): expected 3 argument(s), got 4
+    parameter 0 id tpe=Class(java/util/UUID#) runtimeClass=java.util.UUID toString=id: UUID
+    parameter 1 name tpe=Class(java/lang/String#) runtimeClass=java.lang.String toString=name: String
+    parameter 2 tags tpe=Applied(Class(scala/collection/immutable/Map#),ArraySeq(Class(java/lang/String#), Applied(Class(scala/Option#),ArraySeq(Applied(Class(scala/collection/immutable/List#),ArraySeq(Class(java/lang/String#))))))) runtimeClass=scala.collection.immutable.Map toString=tags: Map[String, Option[List[String]]]
+  property com/acme/domain/User#id. name=id kind=Val tpe=Class(java/util/UUID#) runtimeClass=java.util.UUID writable=false declaringClass=com/acme/domain/User# toString=property com.acme.domain.User.id: UUID lookup=true
+    constructorParameter=Some(0 id) typed=true
+    probe set throws ReadOnlyPropertyException: property com.acme.domain.User.id is read-only
+  property com/acme/domain/User#name. name=name kind=Var tpe=Class(java/lang/String#) runtimeClass=java.lang.String writable=true declaringClass=com/acme/domain/User# toString=property com.acme.domain.User.name: String lookup=true
+    constructorParameter=Some(1 name) typed=true
+    probe set throws ArgumentTypeException: property com.acme.domain.User.name: target is null
+  property com/acme/domain/User#tags. name=tags kind=Val tpe=Applied(Class(scala/collection/immutable/Map#),ArraySeq(Class(java/lang/String#), Applied(Class(scala/Option#),ArraySeq(Applied(Class(scala/collection/immutable/List#),ArraySeq(Class(java/lang/String#))))))) runtimeClass=scala.collection.immutable.Map writable=false declaringClass=com/acme/domain/User# toString=property com.acme.domain.User.tags: Map[String, Option[List[String]]] lookup=true
+    constructorParameter=Some(2 tags) typed=true
+    probe set throws ReadOnlyPropertyException: property com.acme.domain.User.tags is read-only
+  fields=3 declared=3
+  field com/acme/domain/User#id. name=id tpe=Class(java/util/UUID#) mutable=false lazy=false static=false inherited=false visibility=Public declaringClass=com/acme/domain/User# toString=field com.acme.domain.User.id: UUID
+  field com/acme/domain/User#name. name=name tpe=Class(java/lang/String#) mutable=true lazy=false static=false inherited=false visibility=Public declaringClass=com/acme/domain/User# toString=field com.acme.domain.User.name: String
+  field com/acme/domain/User#tags. name=tags tpe=Applied(Class(scala/collection/immutable/Map#),ArraySeq(Class(java/lang/String#), Applied(Class(scala/Option#),ArraySeq(Applied(Class(scala/collection/immutable/List#),ArraySeq(Class(java/lang/String#))))))) mutable=false lazy=false static=false inherited=false visibility=Public declaringClass=com/acme/domain/User# toString=field com.acme.domain.User.tags: Map[String, Option[List[String]]]
+  method com/acme/domain/User#greet(). name=greet returnType=Class(java/lang/String#) declaringClass=com/acme/domain/User# toString=com.acme.domain.User.greet(prefix: String) lookup=Some(com/acme/domain/User#greet().) overloads=2
+    probe throws ArgumentTypeException: com.acme.domain.User.greet(prefix: String): target is null
+    parameter 0 prefix tpe=Class(java/lang/String#) runtimeClass=java.lang.String toString=prefix: String
+  method com/acme/domain/User#greet(+1). name=greet returnType=Class(java/lang/String#) declaringClass=com/acme/domain/User# toString=com.acme.domain.User.greet(times: Int) lookup=Some(com/acme/domain/User#greet(+1).) overloads=2
+    probe throws ArgumentTypeException: com.acme.domain.User.greet(times: Int): target is null
+    parameter 0 times tpe=Class(scala/Int#) runtimeClass=int toString=times: Int
+class com/acme/domain/UserRepository#
+  name=UserRepository fullName=com.acme.domain.UserRepository binaryName=com.acme.domain.UserRepository package=com.acme.domain kind=Class object=false toString=ClassDescriptor(com.acme.domain.UserRepository)
+  runtimeClass=com.acme.domain.UserRepository isInstance(null)=false
+  find=Some(com/acme/domain/UserRepository#) findObject=None bySymbol=Some(com/acme/domain/UserRepository#) forClass=Some(com/acme/domain/UserRepository#) same=true
+  tpe Class(com/acme/domain/UserRepository#)
+  trait=false sealedChildren=[]
+  superType Class(java/lang/Object#)
+  superType Applied(Class(com/acme/domain/Repository#),ArraySeq(Class(com/acme/domain/User#)))
+  baseType Class(com/acme/domain/UserRepository#)
+  baseType Applied(Class(com/acme/domain/Repository#),ArraySeq(Class(com/acme/domain/User#)))
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf com/acme/domain/UserRepository# = Some(List())
+  typeArgumentsOf com/acme/domain/Repository# = Some(ArraySeq(Class(com/acme/domain/User#)))
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  primaryConstructor=Some(com/acme/domain/UserRepository#`<init>`().)
+  constructor com/acme/domain/UserRepository#`<init>`(). name=<init> primary=true declaringClass=com/acme/domain/UserRepository# toString=com.acme.domain.UserRepository.<init>()
+    probe throws ArgumentCountException: com.acme.domain.UserRepository.<init>(): expected 0 argument(s), got 1
+  fields=0 declared=0
+  method com/acme/domain/Repository#findById(). name=findById returnType=Applied(Class(scala/Option#),ArraySeq(Class(com/acme/domain/User#))) declaringClass=com/acme/domain/Repository# toString=com.acme.domain.UserRepository.findById(id: UUID) (inherited from com.acme.domain.Repository) lookup=Some(com/acme/domain/Repository#findById().) overloads=1
+    probe throws ArgumentTypeException: com.acme.domain.UserRepository.findById: target is null
+    parameter 0 id tpe=Class(java/util/UUID#) runtimeClass=java.util.UUID toString=id: UUID
+class link/Greeting#
+  name=Greeting fullName=link.Greeting binaryName=link.Greeting package=link kind=Trait object=false toString=ClassDescriptor(link.Greeting)
+  runtimeClass=link.Greeting isInstance(null)=false
+  find=Some(link/Greeting#) findObject=None bySymbol=Some(link/Greeting#) forClass=Some(link/Greeting#) same=true
+  tpe Class(link/Greeting#)
+  trait=true sealedChildren=[]
+  superType Class(java/lang/Object#)
+  baseType Class(link/Greeting#)
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf link/Greeting# = Some(List())
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  primaryConstructor=None
+  fields=0 declared=0
+  method link/Greeting#hello(). name=hello returnType=Class(java/lang/String#) declaringClass=link/Greeting# toString=link.Greeting.hello(name: String) lookup=Some(link/Greeting#hello().) overloads=1
+    probe throws ArgumentTypeException: link.Greeting.hello(name: String): target is null
+    parameter 0 name tpe=Class(java/lang/String#) runtimeClass=java.lang.String toString=name: String
+class link/GreetingImpl#
+  name=GreetingImpl fullName=link.GreetingImpl binaryName=link.GreetingImpl package=link kind=Class object=false toString=ClassDescriptor(link.GreetingImpl)
+  runtimeClass=link.GreetingImpl isInstance(null)=false
+  find=Some(link/GreetingImpl#) findObject=None bySymbol=Some(link/GreetingImpl#) forClass=Some(link/GreetingImpl#) same=true
+  tpe Class(link/GreetingImpl#)
+  trait=false sealedChildren=[]
+  superType Class(java/lang/Object#)
+  superType Class(link/Greeting#)
+  baseType Class(link/GreetingImpl#)
+  baseType Class(link/Greeting#)
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf link/GreetingImpl# = Some(List())
+  typeArgumentsOf link/Greeting# = Some(List())
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  annotation link/Service# values=[] explicit=[] instance=ok Some(link.Service) source=link/GreetingImpl# inherited=false site=Class meta=[com/anjunar/scalaee/reflection/annotation/proxied#]
+  primaryConstructor=Some(link/GreetingImpl#`<init>`().)
+  constructor link/GreetingImpl#`<init>`(). name=<init> primary=true declaringClass=link/GreetingImpl# toString=link.GreetingImpl.<init>()
+    probe throws ArgumentCountException: link.GreetingImpl.<init>(): expected 0 argument(s), got 1
+  fields=0 declared=0
+  method link/GreetingImpl#hello(). name=hello returnType=Class(java/lang/String#) declaringClass=link/GreetingImpl# toString=link.GreetingImpl.hello(name: String) lookup=Some(link/GreetingImpl#hello().) overloads=1
+    probe throws ArgumentTypeException: link.GreetingImpl.hello(name: String): target is null
+    parameter 0 name tpe=Class(java/lang/String#) runtimeClass=java.lang.String toString=name: String
+class link/Main.
+  name=Main fullName=link.Main binaryName=link.Main$ package=link kind=Object object=true toString=ClassDescriptor(link.Main)
+  runtimeClass=link.Main$ isInstance(null)=false
+  find=Some(link/Main.) findObject=Some(link/Main.) bySymbol=Some(link/Main.) forClass=Some(link/Main.) same=true
+  tpe Singleton(link/Main.)
+  trait=false sealedChildren=[]
+  superType Class(java/lang/Object#)
+  baseType Singleton(link/Main.)
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf link/Main. = Some(List())
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  instance ok link.Main$
+  primaryConstructor=None
+  fields=0 declared=0
+  method link/Main.main(). name=main returnType=Class(scala/Unit#) declaringClass=link/Main. toString=link.Main.main(args: Array[String]) lookup=Some(link/Main.main().) overloads=1
+    probe throws ArgumentTypeException: link.Main.main(args: Array[String]): target is null
+    parameter 0 args tpe=Applied(Class(scala/Array#),ArraySeq(Class(java/lang/String#))) runtimeClass=[Ljava.lang.String; toString=args: Array[String]
+class link/Service#
+  name=Service fullName=link.Service binaryName=link.Service package=link kind=Class object=false toString=ClassDescriptor(link.Service)
+  runtimeClass=link.Service isInstance(null)=false
+  find=Some(link/Service#) findObject=None bySymbol=Some(link/Service#) forClass=Some(link/Service#) same=true
+  tpe Class(link/Service#)
+  trait=false sealedChildren=[]
+  superType Class(scala/annotation/Annotation#)
+  superType Class(scala/annotation/StaticAnnotation#)
+  baseType Class(link/Service#)
+  baseType Class(scala/annotation/StaticAnnotation#)
+  baseType Class(scala/annotation/Annotation#)
+  baseType Class(java/lang/Object#)
+  baseType Class(scala/Matchable#)
+  baseType Class(scala/Any#)
+  typeArgumentsOf link/Service# = Some(List())
+  typeArgumentsOf scala/annotation/StaticAnnotation# = Some(List())
+  typeArgumentsOf scala/annotation/Annotation# = Some(List())
+  typeArgumentsOf java/lang/Object# = Some(List())
+  typeArgumentsOf scala/Matchable# = Some(List())
+  typeArgumentsOf scala/Any# = Some(List())
+  annotation com/anjunar/scalaee/reflection/annotation/proxied# values=[] explicit=[] instance=ok Some(com.anjunar.scalaee.reflection.annotation.proxied) source=link/Service# inherited=false site=Class meta=[]
+  primaryConstructor=Some(link/Service#`<init>`().)
+  constructor link/Service#`<init>`(). name=<init> primary=true declaringClass=link/Service# toString=link.Service.<init>()
+    probe throws ArgumentCountException: link.Service.<init>(): expected 0 argument(s), got 1
+  fields=0 declared=0
+query annotatedWith com/acme/domain/Entity# = [com/acme/domain/User#]
+query declaredAnnotatedWith com/acme/domain/Entity# = [com/acme/domain/User#]
+query metaAnnotatedWith com/acme/domain/Entity# = [com/acme/domain/User#]
+query annotatedWith com/anjunar/scalaee/reflection/annotation/proxied# = [link/Service#]
+query declaredAnnotatedWith com/anjunar/scalaee/reflection/annotation/proxied# = [link/Service#]
+query metaAnnotatedWith com/anjunar/scalaee/reflection/annotation/proxied# = [link/GreetingImpl#,link/Service#]
+query annotatedWith link/Service# = [link/GreetingImpl#]
+query declaredAnnotatedWith link/Service# = [link/GreetingImpl#]
+query metaAnnotatedWith link/Service# = [link/GreetingImpl#]
+query subtypesOf com/acme/domain/Entity# = []
+query subtypesOf com/acme/domain/Repository# = [com/acme/domain/UserRepository#]
+query subtypesOf com/acme/domain/User# = []
+query subtypesOf com/acme/domain/UserRepository# = []
+query subtypesOf java/lang/Object# = [com/acme/domain/Entity#,com/acme/domain/Repository#,com/acme/domain/User#,com/acme/domain/UserRepository#,link/Greeting#,link/GreetingImpl#,link/Main.,link/Service#]
+query subtypesOf link/Greeting# = [link/GreetingImpl#]
+query subtypesOf link/GreetingImpl# = []
+query subtypesOf link/Main. = []
+query subtypesOf link/Service# = []
+query subtypesOf scala/Any# = [com/acme/domain/Entity#,com/acme/domain/Repository#,com/acme/domain/User#,com/acme/domain/UserRepository#,link/Greeting#,link/GreetingImpl#,link/Main.,link/Service#]
+query subtypesOf scala/Matchable# = [com/acme/domain/Entity#,com/acme/domain/Repository#,com/acme/domain/User#,com/acme/domain/UserRepository#,link/Greeting#,link/GreetingImpl#,link/Main.,link/Service#]
+query subtypesOf scala/annotation/Annotation# = [com/acme/domain/Entity#,link/Service#]
+query subtypesOf scala/annotation/StaticAnnotation# = [com/acme/domain/Entity#,link/Service#]
+query subtypesOf Applied(Class(com/acme/domain/Repository#),ArraySeq(Class(com/acme/domain/User#))) = [com/acme/domain/UserRepository#]
+query subtypesOf Applied(Class(com/acme/domain/Repository#),ArraySeq(Param(com/acme/domain/Repository#,0))) = []
+query packageOf com.acme.domain = [com/acme/domain/Entity#,com/acme/domain/Repository#,com/acme/domain/User#,com/acme/domain/UserRepository#]
+query packageOf link = [link/Greeting#,link/GreetingImpl#,link/Main.,link/Service#]
+query find(unknown) = None

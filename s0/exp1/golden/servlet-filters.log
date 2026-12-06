@@ -1,0 +1,10 @@
+GET /f/a.txt -> 200
+  X-Filter: F1
+  X-Filter: F2
+  X-Filter: F3
+  body: F1>F2>F3>servlet<F3<F2<F1
+  events: head 200 length=25, body 25, end
+GET /g -> 200
+  X-Filter: F1
+  body: F1>servlet<F1
+  events: head 200 length=13, body 13, end

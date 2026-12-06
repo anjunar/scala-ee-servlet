@@ -1,0 +1,6 @@
+S0 experiment 3 (docs/ARCHITECTURE.md 18.1): Node's engine, linked to JavaScript and to WebAssembly, compared with exp3/golden/
+node: v26.4.0
+js-javascript: 7 scenarios (0 with per-platform golden files), 48 lines, identical to the golden files
+js-wasm: 7 scenarios (0 with per-platform golden files), 48 lines, identical to the golden files
+raw output identical to js-javascript's: js-wasm
+result: PASS

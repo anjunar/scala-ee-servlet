@@ -1,0 +1,5 @@
+bean managed bean com.anjunar.scalaee.servlet.s0.exp56.CartBean [CartBean, Cart, Object, Any] @SessionScoped class proxy [com.anjunar.scalaee.servlet.s0.exp56.CartBean]
+bean managed bean com.anjunar.scalaee.servlet.s0.exp56.FriendlyGreeting [FriendlyGreeting, Greeting, Object, Any] @ApplicationScoped class proxy [com.anjunar.scalaee.servlet.s0.exp56.FriendlyGreeting]
+bean managed bean com.anjunar.scalaee.servlet.s0.exp56.RequestInfoBean [RequestInfoBean, RequestInfo, Object, Any] @RequestScoped trait proxy [com.anjunar.scalaee.servlet.s0.exp56.RequestInfo]
+bean managed bean com.anjunar.scalaee.servlet.s0.exp56.SessionEvents [SessionEvents, Object, Any]
+summary level=application beans=4 errors=0 warnings=0

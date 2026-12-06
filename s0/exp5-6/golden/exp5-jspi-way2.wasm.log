@@ -1,0 +1,10 @@
+[per-platform]
+A sends half its body and suspends in its read; B the same; then the rest of A's body, then of B's
+A -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 31] body 'id=A tag-after=A same-bean=true'
+B -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 31] body 'id=B tag-after=B same-bean=true'
+  log: A: read 'aaaaaAAAAA' in blocking style; after the suspension: tag A, the same bean true
+  log: request bean 9 destroyed (tag 'A')
+  log: B: read 'bbbbbBBBBB' in blocking style; after the suspension: tag B, the same bean true
+  log: request bean 10 destroyed (tag 'B')
+  afterwards, outside any turn, a request-scoped bean: ContextNotActiveException
+  turns still suspended: 0

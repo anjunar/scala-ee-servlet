@@ -1,0 +1,8 @@
+S0 experiment 1 (docs/ARCHITECTURE.md 18.1): one program on four targets, its log per scenario compared with exp1/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 16 scenarios (1 with per-platform golden files), 179 lines, identical to the golden files
+js-javascript: 16 scenarios (1 with per-platform golden files), 179 lines, identical to the golden files
+js-wasm: 16 scenarios (1 with per-platform golden files), 179 lines, identical to the golden files
+native-image: 16 scenarios (1 with per-platform golden files), 179 lines, identical to the golden files
+raw output identical to the JVM's: native-image (the [per-platform] scenarios differ by design)
+result: PASS

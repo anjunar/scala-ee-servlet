@@ -1,0 +1,85 @@
+E-S1: how anjunar-stack uses Undertow, the Servlet API and its neighbours today
+==============================================================================
+
+Read and counted on 2026-12-06 in C:\Users\Patrick\IdeaProjects\anjunar\anjunar-stack at 38b80ce8 (2026-12-03).
+Nothing was changed there. Counts are text counts over *.scala and *.java outside target/ and node_modules/; a pattern
+can match a comment, so they are approximate.
+
+1. Dependencies (build.sbt of the backend and of the features)
+
+   io.undertow        % undertow-core        % 2.4.3.Final
+   io.undertow.ee     % undertow-servlet     % 2.0.2.Final     (io.undertow:undertow-servlet is excluded)
+   io.undertow.ee     % undertow-websockets  % 2.0.2.Final
+   org.jboss.resteasy % resteasy-core, -core-spi, -cdi, -undertow, -undertow-cdi % 7.0.5.Final
+   org.jboss.weld.servlet % weld-servlet-core % 6.0.4.Final
+   jakarta.servlet    % jakarta.servlet-api  % 6.1.0
+   com.caoccao.javet  % javet                % 6.0.4           (Node.js inside the JVM, for server-side rendering)
+
+2. Imports, grouped (command: grep -rhoE "import (io\.undertow|jakarta\.servlet|jakarta\.websocket|
+   jakarta\.ws\.rs\.(container|core|ext|sse)|org\.jboss\.weld|org\.xnio)…" | sort | uniq -c)
+
+   jakarta.servlet.http.HttpServletRequest                      37 files, plus 11 with HttpSession, HttpServletResponse or Cookie
+   jakarta.servlet.http.HttpServlet                              3 classes (McpGateway, McpEndpoint, McpBridgeEndpoint)
+   jakarta.servlet.{ReadListener, ServletInputStream}            1 (a test)
+   io.undertow.server.{HttpHandler, HttpServerExchange}          9 files in application/backend/…/http and ApplicationMain
+   io.undertow.Undertow, UndertowOptions                         5 (two configurators, three tests)
+   io.undertow.servlet.Servlets, DeploymentInfo, DeploymentManager, ImmediateInstanceFactory   7
+   io.undertow.server.handlers.resource.{PathResourceManager, ResourceHandler}                 1
+   io.undertow.websockets.jsr.WebSocketDeploymentInfo            1
+   jakarta.websocket.*                                           2 endpoints (@ServerEndpoint), 1 configurator
+   jakarta.ws.rs.*                                               the bulk of the web layer, see 4
+   org.xnio.*                                                    0
+
+3. What is called
+
+   HttpServerExchange (grep -rhoE "exchange\.[a-zA-Z]+"):
+     getResponseHeaders 23, getRequestHeaders 17, setStatusCode 11, getRequestMethod 11, getRequestURI 10,
+     sendResponseHeaders 7 (*), endExchange 7, getResponseBody 6 (*), close 6 (*), getRequestBody 5 (*),
+     getResponseSender 4, setMaxEntitySize 3, getRequestPath 3, getQueryString 3, dispatch 2,
+     addResponseCommitListener 2, setRelativePath 1, putAttachment 1, getAttachment 1, isInIoThread 1,
+     getIoThread 1, getRequestScheme 1, getRelativePath 1, getHostPort 1
+     (*) these names belong to com.sun.net.httpserver.HttpExchange, which tests use as a stub server; not Undertow.
+
+   HttpServletRequest: getSession 29, getHeader 19, getMethod 9, getRequestURI 8, getHeaders 7, getRemoteAddr 6,
+     getInputStream 4, getUserPrincipal 3, getContentType 2, changeSessionId 2, logout 1, getCookies 1,
+     getContentLengthLong 1
+   HttpSession: getAttribute 16, removeAttribute 8, setAttribute 5, setMaxInactiveInterval 1, invalidate 1
+
+   Server set-up (ApplicationMain.scala, 355 lines; OriginTlsConfigurator, MediaBodyLimitConfigurator):
+     UndertowCdiEmbeddedServer of RESTEasy with a DeploymentInfo; addServlet with mappings (3 mappings for one
+     servlet); addInitialHandlerChainWrapper (the application's own handler chain in front of the servlet chain:
+     tenant routing, security headers, sitemap, feed, robots, health, ACME challenge, SSR pages, static assets);
+     addServletContextAttribute for WebSocketDeploymentInfo (dispatch to worker threads, a buffer pool, 2 endpoints);
+     an init parameter for Weld's context mapping (CDI contexts off for /mcp); addHttpsListener; the server option
+     MAX_ENTITY_SIZE; ResourceHandler over a PathResourceManager without directory listing.
+
+4. Counts of annotations and types in main sources (grep -rE … | wc -l over application, platform, features)
+
+   @Path(                    524
+   @ApplicationScoped        417
+   @Context                   31
+   @FormParam or multipart    20
+   @RequestScoped             17
+   ContainerRequestFilter     12
+   StreamingOutput             4
+   extends HttpServlet         3
+   @ServerEndpoint             2
+   @RolesAllowed               0
+   @SessionScoped              0
+   Sse / EventSink             0
+
+5. Findings
+
+   F1  The application's web layer is JAX-RS on RESTEasy (524 @Path). Three servlets are written by hand (MCP).
+       A servlet container alone does not replace the stack; a REST layer above it is the larger part.
+   F2  The application uses Undertow's core directly: nine handler classes on HttpHandler and HttpServerExchange,
+       wrapped around the servlet chain. The core is used as a product of its own.
+   F3  From the exchange it uses headers, status, method, path, query, the sender, attachments, commit listeners,
+       the entity size limit, and dispatch to a worker thread. No XNIO type, no conduit, no channel.
+   F4  From the Servlet API it uses the request's headers, method, URI, remote address, input stream, session and
+       principal, and the session's attributes. No JSP, no web.xml, no declarative security, no RequestDispatcher,
+       no async servlet in main sources.
+   F5  Sessions are used (29 getSession, changeSessionId after login, invalidate, a maximum inactive interval);
+       CDI's session scope is not (0 @SessionScoped).
+   F6  WebSocket: two annotated endpoints, dispatched to worker threads because they reach the database.
+   F7  Server-side rendering runs Node.js inside the JVM through Javet.

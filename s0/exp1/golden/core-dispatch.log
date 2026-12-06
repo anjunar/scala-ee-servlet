@@ -1,0 +1,12 @@
+  /later complete before the scheduler ran: false
+  scheduler ran 2 tasks
+GET /later -> 200
+  body: sent in a later turn
+  events: head 200 length=20, body 20, end
+GET /chain -> 200
+  X-First: 1
+  body: second handler, after the first returned
+  events: head 200 length=40, body 40, end
+GET /forgotten -> 200
+  X-Note: handler returned without ending
+  events: head 200 length=0, end

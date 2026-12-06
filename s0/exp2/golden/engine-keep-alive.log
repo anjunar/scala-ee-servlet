@@ -1,0 +1,4 @@
+pipelined: GET /hello, POST /echo, GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 5] body '3:abc' | 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+an unread body is drained: POST /hello (10 bytes), GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+an unread chunked body is drained: POST /hello, GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+  connections accepted: 3

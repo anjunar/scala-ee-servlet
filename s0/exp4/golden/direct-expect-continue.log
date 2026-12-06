@@ -1,0 +1,2 @@
+POST /upload with Expect: 100-continue -> 100 Continue | 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 30] body 'buffered=false id=E body=body|'
+POST /fast with Expect: 100-continue, the body never read -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 4] {Connection: close} body 'fast'

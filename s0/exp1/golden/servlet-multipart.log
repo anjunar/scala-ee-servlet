@@ -1,0 +1,5 @@
+POST /upload -> 200
+  body: [title file=- type=- size=7 head=Gr<fc><df>e][file file=letters.txt type=text/plain size=3000 head=abcdefghijkl]
+  events: head 200 length=108, body 108, end
+POST /upload beyond the entity limit (1000 bytes) -> 413
+  events: head 413 length=0, end

@@ -1,0 +1,1361 @@
+# Scala EE Servlet — Architecture Document
+
+| | |
+|---|---|
+| Status | Draft 0.4: **the owner approved S0's two open points** (2026-12-06, E-S3): sessions belong to the core, `scala-ee-http`, as in Undertow (Q-S15, 5.6, ADR-S08 accepted), and direct style on Node.js linked to WebAssembly with JSPI leaves **[E]** and is a supported addition to the baseline (13, 17.3.1). Open questions are Q-S4 to Q-S14; the next step is S1, when the owner starts it. Draft 0.3: **S0, the survey and proof of concept, is done** (2026-12-06, `docs/s0/report.md`, E-S4 to E-S10). Its exit criteria are met and no kill criterion was reached: one conformance program gives the same log on HotSpot, in a native image and on Node.js linked to JavaScript and to WebAssembly; the JVM's prototype engine is as strict as Undertow or stricter on a corpus of 98 requests and reaches 0.74 of Undertow's core throughput and 0.96 of its servlet path; `node:http` gives the seam what it needs; direct style with JSPI works, with CDI's and Reflection's own programs identical on WebAssembly; request-scoped beans follow a suspension through the container's suspension primitive with CDI's API as built. Every assumption that named S0 is verified (17.2), the (k) statements are readings now (E-S4), XR-S1 is narrowed and XR-S2 rewritten for the session context (17.4). New: Q-S15 (sessions in the core), the rule that every turn of an exchange runs on the exchange's execution (7.5), budgets B-S1, B-S3, B-S5 (15.2). The open questions Q-S4 to Q-S15 are the owner's; the next step is S1. Draft 0.2: **Q-S1, Q-S2 and Q-S3 decided by the owner** (2026-12-06, as recommended, E-S3): on Node.js a synchronous servlet runs with its request body buffered, beside the Servlet API's asynchronous processing, and direct style on the WebAssembly backend with JSPI is added as an experimental row (7.3, ADR-S05); the JVM's engine is the project's own, on the JDK's sockets and virtual threads, run behind a proxy until it is hardened (6.2, 14, ADR-S04); the HTTP core is the public artifact `scala-ee-http` in this repository (4.1, ADR-S01). The sections that depended on them are revised (Appendix C). The ORM's Q-O5 and the mapper's R-J13, with which Q-S1 was to be weighed, stay open in their documents; the decision holds under either answer (17.3.1). The other eleven questions (Q-S4 to Q-S14) are open, and the body proceeds on their recommendations as working assumptions. Nothing is built yet; the next step is S0 (18.1). Draft 0.1: the first architecture, written on 2026-12-06 at the owner's request. Nothing is built and nothing in this document is decided by the owner beyond his request (marked **[R]**) and what the sibling documents have already fixed (marked **[D]** with the citation). Everything this document adds is a proposal **[P]** until the owner accepts it. Three decisions shape the design and are the owner's: how blocking servlet code runs on Node.js (Q-S1), what the JVM's HTTP engine stands on (Q-S2), and whether the HTTP core below the servlets is a product of its own (Q-S3). The document does not settle them: each is written as a question with its options, a recommendation and what depends on it (17.3), and the sections that depend on one say so. This draft ran no experiment. It rests on a survey of the application's use of Undertow and the Servlet API (E-S1), on readings of the siblings' documents and sources, on public documentation read on the day (E-S2), and on the author's knowledge of Undertow and of the Jakarta Servlet specification, which was **not** re-read for this draft and is marked **(k)** wherever a statement depends on it. The first step of the roadmap replaces every (k) by a reading (18.1). |
+| Project | Scala EE Servlet, a member of the Scala EE family; directory and build name `scala-ee-servlet`, organisation `com.anjunar`; root packages `com.anjunar.scalaee.http` (the HTTP core) and `com.anjunar.scalaee.servlet` (the servlet container), artifacts `scala-ee-http` and `scala-ee-servlet-*` (the public core decided with Q-S3; the names proposed, Q-S13) |
+| Date | 2026-12-06 |
+| Responds to | The owner's request of 2026-12-06, passed on by the project's coordinator and given here in substance, not in his words (cited as "request"): an architecture document for a new `scala-ee-servlet`, a new implementation modelled on Undertow in the way Scala EE CDI is modelled on Weld; the servlet container must also run on Node.js through Scala.js; it integrates with the existing members of the family: Reflection, CDI, Property, Validation and the JSON mapper |
+| Builds on | Scala EE CDI, draft 0.37 ("CDI", cited by section; above all 7.2 to 7.6, 12 and 13) and the sources of its API; Scala EE Reflection 1.0 ("Refl.") and its guide for framework authors; Scala EE JSON Mapper, draft 0.5 ("JM"; 4, 15, 16.5, 17); Scala EE Property, draft 0.19 ("Prop.") and its core's propagation context; Scala EE Validation, draft 0.15 ("Val."); the ORM draft 0.2 ("ORM"; 10.1 and Q-O5). The system it replaces, read on 2026-12-06: Undertow 2.4.3.Final with `io.undertow.ee:undertow-servlet` 2.0.2.Final as `anjunar-stack` (`38b80ce8`, "the application") uses them |
+| Scope | The HTTP core (exchange, handlers, listeners, the engines of the JVM and of Node.js), the servlet container on it (deployment, mapping, filters, listeners, sessions, dispatch, asynchronous processing, non-blocking I/O, multipart), the public API in Scala types, the execution model on every platform, the integration with Reflection, CDI, the JSON layer and mapper, Validation, Property and the ORM, the modules, the decisions, risks and questions, the proof of concept and the roadmap |
+| Not in scope | An implementation; a REST layer (the successor of JAX-RS and RESTEasy), which is its own project above this one (2.4); Jakarta WebSocket beyond the upgrade it needs (Q-S6); security beyond a seam (Q-S7); server-side rendering; the migration of the application |
+
+## How to read this document
+
+Every non-trivial statement carries one of these markers, as in the sibling documents. Section 17 collects the risks, assumptions and questions.
+
+| Marker | Meaning |
+|---|---|
+| **[R]** | Requirement: the owner's request, or a rule of the family. |
+| **[D]** | Decided: the owner's decision, recorded in E-S3 and cited by its question (Q-S*n*), or a decision recorded in a sibling document, cited. This document decides nothing itself. |
+| **[P]** | Proposal of this document. It becomes a decision when the owner accepts it; the larger ones have a decision record (ADR-S*nn*, section 16), all in the state *Proposed*. Later sections build on proposals as working assumptions. |
+| **[V]** | Verified: this project's evidence (Appendix A) or a sibling's, cited by its id (`E-C…` CDI, `E-J…` JSON mapper, `E-P…` Property, `E-V…` Validation, `E-O…` ORM). |
+| **(src)** | Read in source code on 2026-12-06; **(doc)** read in a sibling document or in public documentation (E-S2). A reading is not an experiment. |
+| **(spec)** | Read in the text of the Jakarta Servlet 6.1 specification or the sources of its API (E-S4). |
+| **(k)** | The author's knowledge, not re-read. Drafts 0.1 and 0.2 used it for Undertow's sources and the specification; since draft 0.3 every such statement is a reading, **(src)** or **(spec)**, or corrected, with E-S4 (`docs/MATERIAL.md`) as the evidence and its number (K1 to K35) where it helps. |
+| **[A]** | Assumption: designed for, not yet verified. Each names the phase that verifies it (17.2). |
+| **[Q-Sn]** | Question for the owner, with options and a recommendation (17.3). |
+| **[E]** | Experimental: may ship behind an explicit opt-in, may be removed. |
+| **[U]** | Explicitly unsupported in 1.0. |
+
+Identifiers carry the letter S for this project: ADR-S*nn*, Q-S*n*, A-S*n*, R-S*n* (risks), E-S*n* (evidence), B-S*n* (budgets), XR-S*n* (requirements on the sibling projects), RR-S*n* (requirements on Reflection). The phases are S0 to S7. "Spec" is the Jakarta Servlet specification 6.1, cited by chapter.
+
+**Names used throughout.** The *core* is the HTTP server without servlets: listeners, the exchange and handlers. An *exchange* is one request with its response. A *handler* is code that processes an exchange. An *engine* is the platform's part of the core that accepts connections, reads requests and writes responses. The *container* is the servlet container: it is a set of handlers on the core. A *deployment* is one web application: its servlets, filters, listeners and their configuration under one context path. A *request execution* is whatever a platform runs one request on: a virtual thread on the JVM, one or several turns of the event loop on Node.js. *Direct style* is code that blocks where it waits, as opposed to code that returns a `Future` or registers a callback.
+
+## Contents
+
+1. [Executive summary](#1-executive-summary)
+2. [Starting point](#2-starting-point)
+3. [Goals, non-goals, and the assumptions of Undertow and of servlets challenged](#3-goals-non-goals-and-the-assumptions-of-undertow-and-of-servlets-challenged)
+4. [Module architecture](#4-module-architecture)
+5. [The HTTP core](#5-the-http-core)
+6. [The engines](#6-the-engines)
+7. [The execution model](#7-the-execution-model)
+8. [The servlet container](#8-the-servlet-container)
+9. [Sessions](#9-sessions)
+10. [Asynchronous processing and non-blocking I/O](#10-asynchronous-processing-and-non-blocking-io)
+11. [Public API: the Servlet API in Scala types](#11-public-api-the-servlet-api-in-scala-types)
+12. [Integration](#12-integration)
+13. [Platforms](#13-platforms)
+14. [Security of the server itself](#14-security-of-the-server-itself)
+15. [Performance and budgets](#15-performance-and-budgets)
+16. [Decision records](#16-decision-records)
+17. [Risks, assumptions and open questions](#17-risks-assumptions-and-open-questions)
+18. [Roadmap and acceptance criteria](#18-roadmap-and-acceptance-criteria)
+
+Appendices: [A — Evidence](#appendix-a--evidence), [B — Sources](#appendix-b--sources), [C — Change log](#appendix-c--change-log)
+
+---
+
+## 1. Executive summary
+
+Scala EE Servlet is a servlet container for Scala 3 with the concepts, names and semantics of Jakarta Servlet 6.1, the Servlet of Jakarta EE 11, built the way Undertow is built **[R]**: a small non-blocking HTTP core of listeners, exchanges and handlers, and the servlet container as handlers on that core. It differs from Undertow in what the family's rules and the second platform require:
+
+| Undertow | Scala EE Servlet |
+|---|---|
+| Stands on XNIO: channels, conduits, pooled byte buffers, I/O threads and a worker pool **(src)** (200 of its core's 666 source files import `org.xnio`, E-S4 K1) | No I/O framework. On the JVM an engine of its own on the JDK's sockets, one virtual thread per connection; on Node.js the platform's `node:http` **[D]** (6, Q-S2) |
+| I/O threads must not block; blocking work is dispatched to the worker pool (doc, E-S2) | One request, one execution: a virtual thread on the JVM, the event loop on Node.js. The split into I/O threads and workers disappears from the API **[P]** (7) |
+| The Servlet API is Java: `null`, `Enumeration`, `Locale`, `Principal`, blocking streams | The Servlet API in Scala types, same names in the same roles, as CDI did with its API **[R]** (11) |
+| Servlets block; that is what the worker pool is for | On the JVM they block a virtual thread. On Node.js nothing can block: the container buffers the request body before it calls a synchronous servlet, and offers the Servlet API's own asynchronous processing; with the WebAssembly backend and JSPI the same servlet blocks in direct style **[D]** (7.3, Q-S1) |
+| Deploys programmatically, through `DeploymentInfo`; archives, `web.xml`, annotation scanning and class loaders are what WildFly's subsystem adds around it **(src)** (E-S4 K2) | A closed world: programmatic deployment as with Undertow's `DeploymentInfo`, and `@WebServlet`, `@WebFilter`, `@WebListener` found in Reflection's registry. No `web.xml`, no WAR, no class loader **[P]** (8.2) |
+| Instances are created by reflection or by an `InstanceFactory`; Weld Servlet hooks in through listeners | Instances come from Reflection's dispatchers, or from Scala EE CDI through the same kind of factory; CDI's request and session contexts are driven through the web SPI CDI already has **[D]** (CDI 7.6) **[P]** (12.2) |
+| JSP, declarative security, session replication, AJP | None of them (3.3) |
+
+**What the foundations already fix.** The request names the model, and the siblings fix the rest: no run-time reflection, no bytecode generation, only Scala annotations, the JVM, a native image without metadata files and Scala.js from one source, the smallest coherent foundation, MIT. CDI has built its side of this project in advance: the session scope "through a web SPI that the web module of Scala EE calls" (`SessionContextController`, CDI 7.6) **[D]** **[V]** (E-C35), the request context's controller, and the explicit propagation of contexts across executions (`Contexts.snapshot`, CDI 7.5).
+
+**What this document proposes [P].**
+
+1. **Two layers, two artifacts** (4, 5, 8): `scala-ee-http`, the core, depends on the Scala library only and is usable alone; the application writes nine handlers against Undertow's core today **[V]** (E-S1, F2). `scala-ee-servlet` is the container on it.
+2. **Undertow's exchange and handler model, kept** (5): `HttpServerExchange`, `HttpHandler`, handler wrappers, attachments, commit and completion listeners, the sender and the receiver, the rule that an exchange ends when its handler returns without having dispatched it. An Undertow user finds his way.
+3. **An engine per platform behind one seam** (6): the JVM's engine reads and writes HTTP/1.1 itself, over plain and TLS sockets, on virtual threads; Node's engine adapts `node:http` and `node:https`, which bring the parser, keep-alive and chunking. A third engine in memory runs exchanges without a socket, the same on every platform: it carries the conformance suite and the test kit.
+4. **One request, one execution** (7): no I/O threads, no worker pool, no `isInIoThread`. What remains of `dispatch` is its other meaning: the exchange stays open after the handler returns.
+5. **The Servlet API in Scala types** (11): `Servlet`, `HttpServlet`, `Filter`, `HttpServletRequest`, `HttpSession`, `AsyncContext`, `@WebServlet` and the rest by their names; `Option` for `null`, Scala collections, `Future` for completion, no `java.util.Locale` and no `java.security.Principal` in signatures.
+6. **Three ways to write a servlet, one contract** (7.3, 10): blocking, on every platform, with the body buffered where the platform cannot block; asynchronous with `startAsync` and the read and write listeners, on every platform; and blocking with streaming on Node.js where the program is linked for WebAssembly with JSPI.
+7. **Deployment in a closed world** (8.2): Undertow's programmatic deployment, plus discovery through Reflection's registry. The deployment is validated when it is deployed; with CDI the same checks become deployment problems and so fail the application's build through `cdiValidate` (12.2).
+8. **Sessions in memory behind an SPI, in the core** (5.6, 9): as in Undertow, so that handlers have them without servlets (Q-S15, decided); cookie tracking only, no passivation, no replication; a `SessionManager` SPI for stores of the application's.
+9. **CDI integration as a module** (12.2): servlets, filters and listeners are created through CDI; the request context is active for the whole request, the session context for the requests of a session; request, session and servlet context are injectable; the server starts on CDI's `Startup` event.
+10. **Conformance by logs, comparison with Undertow** (18.3): programs whose output is compared on HotSpot, in a native image and on Node.js, and the same requests sent to Undertow, with every difference recorded.
+
+**What is missing in the family** (12, 17.4). Request-bound state is the weak point on Node.js. CDI's Scala.js platform has one active request context at a time **[D]** (CDI 13.3), and Property's propagation context is one per thread, which on Scala.js is one for the program **(src)**. Both are sound as long as a request runs in one synchronous turn. They are not once a request can suspend in the middle of a servlet, which is exactly what direct style on Node.js does. That is a requirement on CDI (XR-S1) and a rule or a guard in Property (XR-S3), and it concerns the ORM's plan for Node.js in the same way (ORM 10.1). S0 showed the failure and the cure **[V]** (E-S9): wrapped in an empty snapshot of CDI's, the container's one suspension primitive keeps every request's beans its own, with CDI's API as built, so XR-S1 shrinks to naming that device and to suspensions outside the container. S0 also showed that the request context needs no SPI of its own, because the container ends every request on the request's own execution, while the session context does need two additions (XR-S2). And the application's web layer is JAX-RS: 524 resource paths against three servlets **[V]** (E-S1, F1). This project is the floor under a REST layer, not its replacement.
+
+**The three decisions that shaped the design**, taken by the owner on 2026-12-06 as recommended **[D]** (17.3, E-S3):
+
+| | Question | Decision | Mainly affects |
+|---|---|---|---|
+| Q-S1 | How does blocking servlet code run on Node.js, where nothing can block? | The buffered synchronous servlet and the asynchronous API work on every backend and are the baseline; direct style with streaming is added on the WebAssembly backend with JSPI, experimental until S0 has verified it. The ORM's Q-O5 and the mapper's R-J13 stay open in their documents; this decision holds under either answer | 7, 10, 13; CDI and Property on Scala.js (XR-S1, XR-S3); the ORM |
+| Q-S2 | What does the JVM's engine stand on? | An engine of its own on the JDK's sockets and virtual threads, HTTP/1.1 and TLS, behind a proxy until it is hardened; the JDK's `jdk.httpserver` only as a throwaway second engine in S0, for comparison | 6, 14, 15; the size of S1; R-S1 |
+| Q-S3 | Is the HTTP core a product of its own, `scala-ee-http`, as `scala-ee-json` is beside the mapper? | Yes, public, in this repository: the application uses Undertow's core directly, and a REST layer and a WebSocket module stand on the core, not on servlets | 4, 5; names; what is published |
+
+**The largest risks** (17.1): an HTTP/1.1 parser of our own faces the internet (R-S1); direct style on Node.js rests on a backend none of the family's suites has run on (R-S2); request-bound state in the siblings assumes that a request does not suspend (R-S3); and the API could be frozen before its main consumer, the REST layer, exists (R-S8).
+
+**S0 is done** (18.1, `docs/s0/report.md`): the survey turned every (k) into a reading (E-S4), and six experiments verified A-S1 to A-S7 (17.2) without reaching a kill criterion. **Next step:** S1, the core with its sessions (18.2; Q-S15 decided, E-S3). When it starts is the owner's call, since he works on one repository at a time.
+
+---
+
+## 2. Starting point
+
+### 2.1 Undertow
+
+Undertow is the web server of WildFly. Its documentation describes a server as "three things": XNIO workers, listeners and a handler chain (doc, E-S2). What matters for this design, read in Undertow 2.4.3's sources unless marked **(src)** (E-S4, K1 to K23):
+
+* **The core.** A listener (HTTP/1.1, HTTPS, HTTP/2, AJP) reads a request on an I/O thread and, once it is parsed, creates an `HttpServerExchange` and hands it to the root `HttpHandler` (doc). A handler is one method, `handleRequest(exchange)`. Handlers are composed by wrapping: a handler holds the next one. Per-request state travels on the exchange as typed attachments. The request body and the response body are read and written through channels, or through the simpler `Receiver` and `Sender`, or, after `startBlocking()`, through streams.
+* **Threads.** Handlers run on I/O threads and must not block there; `exchange.dispatch()` moves the exchange to the worker pool, or keeps it open for a later completion (doc). When a handler returns and the exchange was neither dispatched nor had its reads or writes resumed, the exchange is ended; a dispatch the worker pool rejects is answered with 503 (`Connectors.java`, K4). `dispatch()` without arguments is deprecated as "hard to use safely" in favour of `dispatch(SameThreadExecutor.INSTANCE, task)` (K5).
+* **The servlet layer** is a separate module, since Undertow 2.4 even a separate project, `undertow-ee` (doc, E-S2). A `DeploymentInfo` describes one web application programmatically; a `DeploymentManager` deploys it and returns an `HttpHandler`. Inside, an initial handler matches the path to a servlet and its filters, dispatches to a worker, sets up the thread, and runs the filter chain and the servlet. Instances come from an `InstanceFactory`. Extensions (`ServletExtension`) and handler-chain wrappers at three places (initial, outer, inner) let an integrator add handlers around the servlet chain.
+* **Sessions** are a `SessionManager` (in memory by default) with a `SessionConfig` that reads and writes the cookie, and all of it lives in Undertow's **core**, `io.undertow.server.session`, not in the servlet layer (K12). This project does the same (Q-S15, decided; 5.6).
+
+The parallel with Weld holds: as Weld is a container one can read and follow, Undertow is a server whose layering is the design. The request is to keep that design and replace what the family's rules forbid.
+
+### 2.2 How the application uses it
+
+Counted and read in `anjunar-stack` **[V]** (E-S1):
+
+| Layer | Use |
+|---|---|
+| Undertow's core | Nine handler classes on `HttpHandler` and `HttpServerExchange`, wrapped around the servlet chain: tenant routing by host, security headers, sitemap, feed, robots, health, the ACME challenge, server-rendered pages, static assets. From the exchange: headers, status, method, path, query, the sender, attachments, commit listeners, the entity size limit, `dispatch` |
+| Servers | `addHttpsListener`, the option `MAX_ENTITY_SIZE`, a `ResourceHandler` over a directory. No XNIO type anywhere |
+| Servlets | Three, written by hand, all for MCP: they read the body with `getInputStream.readNBytes(limit + 1)` and write with the writer or the output stream. `HttpServletRequest` is imported in 37 files, mostly for the session, headers and the remote address |
+| Sessions | 29 `getSession`, attributes, `changeSessionId` after login, `invalidate`, a maximum inactive interval |
+| Deployment | `DeploymentInfo` with `addServlet`, mappings, `addInitialHandlerChainWrapper`, an `ImmediateInstanceFactory` |
+| JAX-RS on RESTEasy | 524 `@Path`, 12 request filters, 31 `@Context`; this is the web layer |
+| WebSocket | Two annotated endpoints, dispatched to worker threads |
+| Not used | JSP, `web.xml`, declarative security, `RequestDispatcher`, asynchronous servlets in main sources, CDI's session scope |
+
+Two findings shape the scope. The core is used directly, so it has to be a public layer and not an internal one (Q-S3). And what the application needs from the Servlet API is a small part of the specification; the rest is in scope because a REST layer and other consumers will need it, not because the application does.
+
+### 2.3 What the sibling projects fix
+
+| Sibling | What it fixes for this project |
+|---|---|
+| Reflection 1.0 | Discovery (`annotatedWith`, `subtypesOf`), annotations as typed instances, constructors and members through generated dispatchers, on every platform **[D]** (Refl. guide 2, 3). No generator extension point (Refl. Q-6) |
+| CDI | `RequestContextController`; `SessionContextController` with `begin`, `run(state)(body)`, `invalidate`, written for "the web module of Scala EE" **[D]** **[V]** (CDI 7.6, E-C35); `Contexts.snapshot` and `Contexts.propagating` (CDI 7.5); `Unmanaged[T]` for objects the container injects but does not own (CDI 11.5, E-C45); portable extensions; `cdiValidate`. On Scala.js the per-thread seam is a single variable (CDI 7.5, 13.3) |
+| JSON mapper | `scala-ee-json` reads and writes text and has no dependency (JM 4.1). The mapper "takes and gives trees"; a glue converts bytes at its edge (JM 15.1). Its glue for JAX-RS stays in the application (JM 16.5). Request-bound beans are reached through client proxies and need an active request context (JM 16.3, A-J9) |
+| Property | A propagation context per thread, "empty between operations" (Prop. ADR-P09); a model belongs to one thread (Prop. 16) |
+| ORM draft 0.2 | "A virtual thread per request" on the JVM; direct style on Node.js through WebAssembly and JSPI, with a `Future` facade as the fallback (ORM 10.1, Q-O5, undecided) |
+
+### 2.4 The request, challenged
+
+The request says "servlet", modelled on Undertow, running on Node.js. Three observations before the design:
+
+1. **Servlets are a blocking API, and Node.js cannot block.** This is the one point where the two halves of the request pull against each other. The Servlet API itself has had the answer since 3.0 and 3.1: asynchronous processing and non-blocking I/O. Undertow's core is non-blocking throughout. So the design is possible without leaving the model; what is open is how much comfort the blocking form keeps on Node.js (Q-S1).
+2. **A servlet container is not the application's web layer.** The application has three servlets and 524 resource paths (2.2). This project replaces Undertow and its servlet module. RESTEasy, the JAX-RS glue of the mapper and Weld Servlet's role are replaced by, respectively, a REST project that does not exist yet, glue in that project, and the CDI module of this one. The document designs the container so that a REST layer can stand on it (12.7) and does not design that layer.
+3. **Half of Undertow's code serves what the family's rules remove or the platforms provide.** XNIO, conduits and buffer pools exist because Undertow predates virtual threads; AJP, the proxy and JSP support serve application servers. What is left after that is small enough to build, which is the point of 3.3.
+
+---
+
+## 3. Goals, non-goals, and the assumptions of Undertow and of servlets challenged
+
+### 3.1 Goals
+
+| Id | Goal |
+|---|---|
+| G-S1 | **Servlet 6.1 concepts and names**, so that an experienced Java EE developer finds his way **[R]**; Undertow's names in the core, so that an Undertow user does |
+| G-S2 | **One source for the JVM, a native image and Node.js**: the core but its engine, and the whole container, are shared code **[R]** |
+| G-S3 | **A Scala-first API**: Scala types only, no `null`, no JVM-only type in a signature (11.1) |
+| G-S4 | **Native image first**: no class-path scanning, no reflective instantiation, no metadata file |
+| G-S5 | **A closed world**: every servlet, filter and listener class was described by Reflection at build time |
+| G-S6 | **The same observable behaviour on every platform**, shown by one conformance suite; where a platform cannot behave the same (blocking on Node.js), the difference is a documented mode, never an accident |
+| G-S7 | **Use the platform, build only what is missing** (family rule): the JDK's sockets, TLS and virtual threads; Node's HTTP parser, TLS and streams |
+| G-S8 | **Safe facing the network**: strict parsing, limits on everything a client controls, timeouts, with defaults that need no tuning (14) |
+| G-S9 | **Small.** No dependency in the core beyond the Scala library; no feature an SPI or a handler can carry |
+
+### 3.2 Non-goals
+
+| Id | Non-goal |
+|---|---|
+| N-S1 | Jakarta API compatibility: `jakarta.servlet.*` is neither implemented nor recognised (family rule). A Java servlet does not run here |
+| N-S2 | Passing the Servlet TCK, which is Java code against `jakarta.*`; conformance is shown by a suite organised by chapter of the specification (18.3) |
+| N-S3 | A REST layer, JAX-RS annotations, content negotiation, entity providers (2.4) |
+| N-S4 | An application server: WARs, EARs, class loaders per deployment, hot redeployment, cross-context dispatch |
+| N-S5 | JSP, Expression Language, tag libraries, server-side templating |
+| N-S6 | A reverse proxy, a load balancer, AJP, `mod_cluster` |
+| N-S7 | Session replication and passivation (9.4) |
+| N-S8 | A client. An HTTP client is a different product |
+| N-S9 | The browser. Scala.js here means Node.js; nothing of the server links for a browser, and nothing needs to **[U]** |
+
+### 3.3 The assumptions, challenged
+
+What Undertow and the Servlet specification take for granted, measured against Scala 3, a closed world, virtual threads and a second platform.
+
+| Assumption | Assessment | Consequence |
+|---|---|---|
+| A fast server needs an I/O framework: selectors, I/O threads, a worker pool, pooled buffers (Undertow on XNIO, src) | True before virtual threads. JDK 25 schedules a blocked virtual thread off its carrier, and since JDK 24 also inside `synchronized`; a connection can simply own a thread. Node.js has the event loop built in | No XNIO, no selector code, no buffer pool. An engine per platform (6); its cost measured in S0: 0.74 of Undertow's core, 0.96 of its servlet path **[V]** (A-S1, E-S6) |
+| Handlers must know which kind of thread they are on (`isInIoThread`, `dispatch(this)`) | An artefact of the two pools | Removed from the API. A handler is told whether it may block (`canBlock`), which is always true on the JVM (7.2) |
+| Servlets block, one thread per request (Spec ch. 2) | Sound on the JVM, with virtual threads cheap. Impossible on Node.js without a suspension mechanism | The buffered mode and the asynchronous API everywhere; direct style where the backend can suspend (7.3, Q-S1) |
+| A web application is an archive with a descriptor, scanned and loaded by its own class loader (Spec ch. 8, 10, 14) | An application-server mechanism. Reflection's registry already knows every described class and its annotations | Programmatic deployment plus discovery by registry query (8.2). No `web.xml`, no fragments, no ordering of fragments |
+| Components are instantiated by reflection through a no-argument constructor | Forbidden by the family's rules | Reflection's constructor dispatcher, or an `InstanceFactory` (8.3) |
+| Annotations are Java annotations found by scanning | Scala annotations, `@reflect`, found in the index (Refl. guide 2) | 11.2 |
+| Request-bound state lives in thread-locals (`ServletRequestContext.current()` in Undertow, **(src)** K11; Weld's contexts) | Sound where a request has a thread. On Node.js requests interleave on one thread | The exchange is passed explicitly inside the container; what siblings bind per thread needs care on Node.js (7.4, XR-S1, XR-S3) |
+| The API returns `null`, `Enumeration`, `Locale`, `Principal`, takes `Runnable` | Java types, some missing on Scala.js: neither `java.util.Locale` nor `java.security.Principal` is in Scala.js 1.23's library **[V]** (E-V12, E-S5) | The type mapping of 11.1 |
+| Sessions are serialisable and may be passivated or replicated (Spec ch. 7) | Java serialisation is forbidden in framework code (Refl. ADR-007); CDI dropped passivation for the same reason (CDI 7.6) | In memory, behind an SPI; replication is infrastructure (9.4) |
+| Session tracking by cookie, URL rewriting or TLS session (Spec ch. 7) | URL rewriting leaks session ids into logs and referrers, as the specification itself warns; nobody should start with it | Cookies only (9.2). A departure from a MUST: the specification requires sessions for clients that refuse cookies (7.1.4) **(spec)** (K35) |
+| Security is declared in the descriptor or by `@ServletSecurity` and enforced by the container (Spec ch. 13) | The application uses none of it (E-S1, F4); the family has no security module yet | A seam, not a feature (Q-S7) |
+| The container validates a deployment when it starts | Late for a closed world | With CDI, at build time through `cdiValidate` (12.2); without, at deployment |
+| HTTP/2, and soon HTTP/3, belong in the server | They belong where TLS ends. The application sits behind an edge and speaks HTTP/1.1 to it **(src)** | HTTP/1.1 in 1.0; HTTP/2 is a question (Q-S5) |
+
+---
+
+## 4. Module architecture
+
+### 4.1 Modules
+
+| Module | Platforms | Depends on | Content |
+|---|---|---|---|
+| `scala-ee-http` | JVM, Scala.js (Node.js) | the Scala library | The core (5): `HttpServerExchange`, `HttpHandler`, headers, cookies, sessions (5.6, Q-S15), the server builder, the built-in handlers, the engine SPI, the in-memory engine. In its platform sources: the JVM's engine and Node's engine (6) |
+| `scala-ee-servlet-api` | JVM, Scala.js | `scala-ee-reflection-api` | The Servlet API in Scala types (11): traits, `HttpServlet`, the annotations with `@reflect`, the exceptions. No implementation |
+| `scala-ee-servlet` | JVM, Scala.js | `scala-ee-servlet-api`, `scala-ee-http`, `scala-ee-reflection-api` | The container (8 to 10): deployment, discovery, mapping, filter chains, listeners, dispatch, `HttpSession` over the core's sessions, asynchronous processing, multipart, error pages |
+| `scala-ee-servlet-cdi` | JVM, Scala.js | `scala-ee-servlet`, `scala-ee-cdi-api` | Instances through CDI, the request and session contexts, the built-in beans, the server as part of the container's lifecycle, deployment checks as CDI problems (12.2) |
+| `scala-ee-servlet-json` | JVM, Scala.js | `scala-ee-http`, `scala-ee-servlet-api`, `scala-ee-json` | Reading a body as a `Json` and writing one, problem documents (RFC 9457), the mapper's exceptions as responses (12.3) |
+| `scala-ee-servlet-testkit` | JVM, Scala.js | `scala-ee-servlet` | A deployment run on the in-memory engine: requests as values, responses as values, no socket, no test framework |
+| `…-tests`, `…-cdi-tests`, `…-bench`, `spikes/undertow-compare` | | | Conformance programs, suites, benchmarks, the comparison with Undertow; not published |
+
+**[P]** Notes:
+
+* **Two products in one repository**, as `scala-ee-json` and the mapper (JM 4.1). The core is useful without servlets: to the application's handlers, to a REST layer that may prefer the exchange to the servlet request, to a WebSocket module. It is public **[D]** (Q-S3).
+* **The engines live in the core's platform sources**, not in modules of their own. A module per engine would make sense once there are two engines for one platform; the in-memory engine is shared code and needs no platform at all.
+* **No sbt plugin in 1.0.** Reflection's plugin describes the classes; with CDI its plugin validates (12.2). A `servletValidate` for builds without CDI is a candidate for later **[E]**.
+* **No Jakarta artifact, no Undertow, no XNIO, no Netty** in any published module. `spikes/undertow-compare` depends on Undertow and is never published.
+* **Node's engine is facades over `node:` modules** and uses no npm package (G-S9). It does not enable Reflection's plugin: the generator stopped on a facade call in the mapper's proof of concept (JM RR-J3), and nothing in an engine needs a descriptor.
+* **Scala Native** has no rows in 1.0 **[U]**; shared code uses nothing that would prevent them, and its engine would be the JVM's design on Scala Native's sockets and threads.
+
+### 4.2 Dependency directions
+
+```text
+                          scala-library
+                                ▲
+              scala-ee-http ────┘            scala-ee-reflection-api
+               ▲    ▲    ▲                        ▲          ▲
+               │    │    │                        │          │
+               │    │    └──── scala-ee-servlet ──┴──▶ scala-ee-servlet-api
+               │    │             ▲        ▲
+               │    │             │        │
+               │  scala-ee-servlet-json    scala-ee-servlet-cdi ──▶ scala-ee-cdi-api
+               │    └──▶ scala-ee-json     scala-ee-servlet-testkit
+               │
+     the application's handlers, a REST layer, a WebSocket module
+```
+
+**[P]** Rules, in the family's manner:
+
+* The core knows nothing of servlets, Reflection, CDI or JSON. The container knows nothing of CDI, JSON, the mapper, Validation, Property or the ORM. Each meets the container through an SPI the container defines, in a module that depends on both sides.
+* Application code compiles against `scala-ee-servlet-api` and, where it writes handlers, `scala-ee-http`.
+* Shared code uses no `java.lang.reflect`, no `java.io.File`, no `java.nio.channels`, no thread and no `synchronized` that an engine does not hide; a scan of the class files checks it, as in the siblings.
+* No `lazy val` in library code (CDI 13.1).
+
+### 4.3 Packages
+
+| Package | Content |
+|---|---|
+| `com.anjunar.scalaee.http` | `HttpServer`, `HttpServerExchange`, `HttpHandler`, `HandlerWrapper`, `HeaderMap`, `Headers`, `Methods`, `StatusCodes`, `Cookie`, `AttachmentKey`, `Sender`, `Receiver`, `ServerOptions` |
+| `com.anjunar.scalaee.http.handlers` | `PathHandler`, `RoutingHandler`, `ResourceHandler` and `ResourceManager`, `RedirectHandler`, `ResponseCodeHandler`, `EncodingHandler`, `ProxyPeerAddressHandler`, `GracefulShutdownHandler` |
+| `com.anjunar.scalaee.http.session` | `Session`, `SessionManager`, `InMemorySessionManager`, `SessionConfig`, `SessionIdGenerator`, `SessionListener`, `SessionHandler`, `Sessions` (5.6) |
+| `com.anjunar.scalaee.http.spi` | `Engine`, `Connection`, `Scheduler`: what a platform implements |
+| `com.anjunar.scalaee.http.testing` | The in-memory engine |
+| `com.anjunar.scalaee.servlet`, `.servlet.http`, `.servlet.annotation` | The API, mirroring Jakarta's packages as CDI's mirror its (CDI 11.2) |
+| `com.anjunar.scalaee.servlet.container` | `Servlets`, `DeploymentInfo`, `DeploymentManager`, `ServletInfo`, `FilterInfo`, `ListenerInfo`, `InstanceFactory`, `ServletExtension` |
+| `…internal` in each | Not API |
+
+### 4.4 Build
+
+As the siblings **[R]**: sbt 2.1, Scala 3.9.0 LTS with 3.10.1 as Next, JDK 25, Scala.js 1.23, Node.js 26, a `projectMatrix` with rows for the JVM and Scala.js; the siblings' artifacts are consumed as published, from the local Ivy repository until the family is on Maven Central. The Scala.js rows are linked twice where direct style is tested: for JavaScript and for WebAssembly with JSPI (13). Conformance programs are `main` programs whose logs are compared with golden files on HotSpot, in a native image built with `--exact-reachability-metadata` and no metadata file, and on Node.js.
+
+---
+
+## 5. The HTTP core
+
+All of this section is **[P]**. Signatures show the shape; details are settled in the phase that builds them.
+
+### 5.1 The exchange
+
+```scala
+package com.anjunar.scalaee.http
+
+trait HttpHandler:
+  def handleRequest(exchange: HttpServerExchange): Unit
+
+trait HttpServerExchange:
+  // the request
+  def requestMethod: String                      // Methods.Get, …
+  def requestScheme: String
+  def requestURI: String                         // as sent
+  def requestPath: String                        // decoded, normalised
+  def relativePath: String                       // what is left for the next handler; settable
+  def queryString: String
+  def queryParameters: Map[String, Seq[String]]
+  def requestHeaders: HeaderMap
+  def protocol: String                           // "HTTP/1.1"
+  def sourceAddress: SocketAddress               // the peer, or what a trusted proxy reported
+  def destinationAddress: SocketAddress
+  def requestContentLength: Option[Long]
+
+  // the response
+  def statusCode: Int
+  def statusCode_=(code: Int): Unit
+  def responseHeaders: HeaderMap
+  def isResponseStarted: Boolean                 // the head is on the wire: status and headers are final
+
+  // bodies, without blocking (5.3)
+  def requestReceiver: Receiver
+  def responseSender: Sender
+
+  // bodies, blocking (7.2)
+  def canBlock: Boolean
+  def startBlocking(): BlockingExchange          // inputStream, outputStream; throws where canBlock is false
+
+  // control
+  def dispatch(): Unit                           // the exchange stays open when the handler returns
+  def dispatch(handler: HttpHandler): Unit       // run this handler after the current one has returned
+  def execute(body: => Unit): Unit               // run body later on the exchange's execution (K5, F10; 7.5)
+  def executionContext: ExecutionContext        // the same, for a Future's callbacks (7.5)
+  def scheduler: Scheduler                       // the engine's clock and timers (6.1)
+  def endExchange(): Unit
+  def isComplete: Boolean
+  def upgrade(protocol: String)(listener: Connection => Unit): Unit
+
+  // listeners and state
+  def addResponseCommitListener(listener: HttpServerExchange => Unit): Unit
+  def addExchangeCompleteListener(listener: HttpServerExchange => Unit): Unit
+  def getAttachment[T](key: AttachmentKey[T]): Option[T]
+  def putAttachment[T](key: AttachmentKey[T], value: T): Option[T]
+  def removeAttachment[T](key: AttachmentKey[T]): Option[T]
+  def maxEntitySize: Long
+  def maxEntitySize_=(bytes: Long): Unit
+```
+
+Rules, Undertow's where not said otherwise **(src)** (E-S4, K13 to K17):
+
+1. **An exchange ends when its handler returns**, unless the handler dispatched it, or resumed reads or writes on it, as in Undertow. Ending means: the rest of the request body is drained or the connection is closed, a response without a body is sent if none was started, and the completion listeners run. The completion listeners run however the exchange ends: ended, aborted after the response started, or upgraded (S1 found an abort that skipped them, `docs/s1/report.md`). A handler never has to remember to close. A hand-over that cannot be accepted is answered with 503, as Undertow answers a rejected dispatch.
+2. **A dispatched exchange is ended by its owner**: by `endExchange()`, or by a sender that finishes (5.3). An exchange nobody ends is ended by the request timeout (14).
+3. **Headers are final once the response has started.** A change after that throws `IllegalStateException`. Undertow throws for the status code but silently drops a header set after the start; throwing for headers too is this design's deliberate difference (K15). Commit listeners run just before, in reverse order of registration, and may still change headers.
+4. **An exchange belongs to one execution at a time.** It is not thread-safe; passing it on is a hand-over, as `dispatch` is. Code that holds the exchange on another execution (a callback of a `Future`, another thread) continues on the exchange's own through `execute(body)` (7.5). Undertow's practice, not stated in its Javadoc (K16).
+5. **An exception out of a handler** is answered with 500 if the response has not started, 413 if it is the entity limit's (`RequestTooBigException`), and closes the connection otherwise. It is reported to the server's error listener, never swallowed.
+
+Undertow deprecates `dispatch()` without arguments, because a completion on another thread can race the handler's return (K5). Here `dispatch()` and `dispatch(handler)` stay: the core owns the race, as S1's does with three atomic flags (started, committing, complete) changed by compare-and-set, so that a completion on another thread and the handler's return agree on who ends it (E-S5, E-S6), and `execute` is the way back onto the exchange's execution that the application's `SsrPageHandler` needs today (`getIoThread.execute`, E-S4 F10).
+
+What is not taken over: `getIoThread` (replaced by `execute`), `isInIoThread`, `dispatch(executor, …)`, `getRequestChannel` and `getResponseChannel`, conduits and `addRequestWrapper` / `addResponseWrapper`. They expose XNIO. Body transformations (compression) are handlers that wrap the sender (5.4).
+
+### 5.2 Headers, methods, status, cookies
+
+* `HeaderMap` maps header names to one or more values, compares names without case, keeps insertion order, and writes names as they were first given. It is mutable and belongs to its exchange. Names are plain strings: Undertow's `HttpString` exists to avoid decoding bytes, which is the engine's business here. `Headers`, `Methods` and `StatusCodes` hold the constants under Undertow's names (`Headers.ContentType`, in the family's capitalisation of constants).
+* A value is checked when it is set: a carriage return, a line feed or a NUL in a header name or value throws. Response splitting is refused at this one place (14).
+* `Cookie` is an immutable value with the attributes of RFC 6265 and its successors, `SameSite` and `Partitioned` among them, and a map for attributes yet unknown, as Servlet 6.0 added **(spec)** (K24). Parsing and rendering are shared code.
+* The response's cookies are a collection that commit listeners can read and replace: the application sets `HttpOnly`, `SameSite` and `Secure` on the session cookie in a commit listener today (E-S4 F9). With the defaults of `SessionConfig` (9.2) it no longer needs to.
+* Dates in headers (`Date`, `Expires`, `Last-Modified`) are written and read by a formatter of the core's own for the one fixed format of RFC 9110. `java.time` is not used: it needs a further library on Scala.js (JM 17).
+
+### 5.3 The receiver and the sender
+
+The exchange's two body interfaces never block, so they work on every platform, and they are the only ones a handler needs:
+
+```scala
+trait Receiver:
+  def receiveFullBytes(callback: Array[Byte] => Unit, error: Throwable => Unit): Unit
+  def receiveFullString(callback: String => Unit, error: Throwable => Unit, charset: Charset = UTF_8): Unit
+  def receivePartialBytes(callback: (Array[Byte], Boolean) => Unit, error: Throwable => Unit): Unit
+  def pause(): Unit                              // backpressure for partial reads
+  def resume(): Unit
+
+trait Sender:
+  def send(text: String, charset: Charset = UTF_8): Unit           // sends and ends the exchange
+  def send(bytes: Array[Byte]): Unit
+  def send(bytes: Array[Byte], whenWritten: () => Unit, error: Throwable => Unit): Unit    // a part; the caller ends
+  def send(resource: Resource): Unit             // a file: the platform's fastest path (6.4)
+  def close(): Unit
+```
+
+* `receiveFull…` fails with status 413 when the body exceeds `maxEntitySize`, before it buffers more than the limit.
+* The core has these as callbacks, as Undertow has **(src)** (K18), and adds `Future`-returning forms beside them (`receiveFullBytes(): Future[Array[Byte]]`). A callback runs on the exchange's execution.
+* A body is an `Array[Byte]` in the API, where Undertow's sender takes `ByteBuffer` and `String` (K18): one body type on every platform, deliberately. On Node.js that costs one copy between a JavaScript buffer and a Scala array per chunk, measured in S0 **[V]** (B-S3, E-S7): 0.4 µs per kB linked to JavaScript, about 3.7 µs per kB linked to WebAssembly. Reading a 10 MB body whole cost 134 ms on JavaScript in S0, where a bare handler that counts the bytes takes 8 ms; the copy is not the cause, the receiver's path per chunk is, and S1 profiles it. Static files do not pay it: `send(resource)` hands the file to the platform.
+
+### 5.4 Built-in handlers
+
+Only what the application uses today or the container needs itself:
+
+| Handler | Does |
+|---|---|
+| `PathHandler` | Longest prefix or exact path to a handler; sets `relativePath`. Mounts deployments under their context paths |
+| `RoutingHandler` | Method and path template to a handler, with path parameters as an attachment. For small services without servlets |
+| `ResourceHandler`, `ResourceManager` | Static files with `ETag`, `Last-Modified`, conditional requests, ranges, content types, no directory listing by default. The manager is an SPI: a directory on the JVM (`java.nio.file`) and on Node.js (`node:fs`), and one over resources of the class path on the JVM |
+| `RedirectHandler`, `ResponseCodeHandler` | As their names say |
+| `EncodingHandler` | Response compression (gzip) by content type and size, through the platform's deflater: `java.util.zip` or `node:zlib` |
+| `ProxyPeerAddressHandler` | `Forwarded` and `X-Forwarded-*` from a trusted proxy into `sourceAddress` and `requestScheme`; trusting is explicit and by address |
+| `GracefulShutdownHandler` | Refuses new exchanges with 503 while the server stops, and completes a `Future` when the running ones have ended |
+
+Not built: the predicate language and its text syntax, access logs with a format language, the reverse proxy, rate limiting, the many handlers of `io.undertow.server.handlers`. Each is a handler an application can write in a few lines against 5.1; none belongs to "the smallest coherent foundation".
+
+### 5.5 The server
+
+```scala
+val server = HttpServer.builder
+  .addHttpListener(8080, "0.0.0.0")
+  .addHttpsListener(8443, "0.0.0.0", tls)          // TlsConfiguration: platform-neutral, PEM files or the JVM's SSLContext
+  .setHandler(root)
+  .setOption(ServerOptions.MaxEntitySize, 10L * 1024 * 1024)
+  .onError((exchange, error) => log.error("request failed", error))
+  .build()
+
+val bound: Future[Seq[ListenerInfo]] = server.start()    // completes when every listener accepts
+val stopped: Future[Unit]            = server.stop()     // graceful: within ServerOptions.ShutdownTimeout
+```
+
+* The builder follows Undertow's `Undertow.builder()` **(src)** (K19). Undertow's `start()` binds synchronously and returns nothing; here `start` and `stop` return futures, because binding is asynchronous on Node.js; on the JVM `start` returns a completed one.
+* Port 0 binds a free port; `ListenerInfo` tells which, for tests.
+* The engine is chosen by the platform; `HttpServer.builder.engine(Engine.inMemory)` chooses another (6.3).
+* On the JVM the listener's accepting thread is a platform thread, so that a program whose `main` returns keeps running while the server does; on Node.js the listening socket keeps the process alive. The same `main` works on both.
+
+### 5.6 Sessions
+
+Sessions are part of the core, as in Undertow, where `io.undertow.server.session` is in `undertow-core` **(src)** (K12). Decided by the owner with Q-S15 **[D]** (E-S3), so that a handler without servlets has sessions and the container's sessions are a view of the core's.
+
+| Undertow **(src)** (`undertow-core` 2.4.3, `io.undertow.server.session`) | Scala EE (`com.anjunar.scalaee.http.session`) **[P]** |
+|---|---|
+| `SessionManager`: `createSession(exchange, config)`, `getSession(exchange, config)`, `getSession(id)`, listeners, `setDefaultSessionTimeout`, `start`, `stop`, statistics | `SessionManager`, the SPI: `create(exchange, config)`, `find(exchange, config): Option[Session]`, `find(id)`, `changeId` (through the session), the ids and the count of sessions, listeners, the default timeout, `start` and `stop` returning futures (5.5). Statistics later |
+| `InMemorySessionManager` | `InMemorySessionManager`: expiry checked exactly when a request names a session, and by a sweep every few seconds on the engine's scheduler for sessions nobody asks for (Undertow's own approach is a timer per session); a cap on the number of sessions, beyond which the oldest inactive session is evicted or creation fails with 503, by configuration (9.3) |
+| `Session`: id, creation and last-access time, maximum inactive interval, attributes, `invalidate(exchange)`, `changeSessionId(exchange, config)`, `requestDone(exchange)` | `Session`: the same members in Scala types (`Option` for an absent attribute); `requestDone` is how the manager counts the requests of a session that are still running, which XR-S2's first point needs (9.5) |
+| `SessionConfig` with `SessionCookieConfig`, `PathParameterSessionConfig`, `SslSessionConfig`; `rewriteUrl` | `SessionConfig`: where the id is found and written. One implementation, the cookie (9.2); no path parameter, no TLS session, no `rewriteUrl` (K35, 18.3) |
+| `SessionIdGenerator`, `SecureRandomSessionIdGenerator` | `SessionIdGenerator`: 128 bits from the platform's cryptographic generator behind the engine's seam (9.2) |
+| `SessionListener`: created, destroyed with a reason, attribute added, updated, removed, id changed | `SessionListener`, the same events, with the reason as a Scala enum (timeout, invalidated, undeployed, and evicted for the cap) |
+| `SessionAttachmentHandler` puts the manager and the config on the exchange as attachments | `SessionHandler`, the same role; `Sessions.find(exchange)` and `Sessions.getOrCreate(exchange)` read them |
+
+The container (9) uses the core's manager for its deployment: `HttpSession` is a view of a core `Session` that adds the servlet context, `isNew` and the servlet listeners, which are fed from `SessionListener`. CDI's `SessionState` is kept with the core session (9.5). A program that deploys servlets and also has handlers in front of them sees one session in both, through one manager.
+
+---
+
+## 6. The engines
+
+### 6.1 The seam
+
+**[P]** An engine turns the platform's connections into exchanges and back. The shared core holds everything that can be shared: the exchange's state machine, the header map, the rules of 5.1, limits, the sender and the receiver's buffering. What an engine implements is narrow:
+
+| The engine | Does |
+|---|---|
+| Listens | binds addresses, accepts connections, plain or TLS |
+| Reads | gives the core a request head (method, target, version, headers) and then the body in chunks, on demand |
+| Writes | takes a response head and body chunks; reports when a write has left; knows how to send a file |
+| Schedules | timers for timeouts; "run this later on this exchange's execution" |
+| Upgrades | hands the raw connection over after a 101 |
+| Ends | closes or reuses the connection as the core decides |
+
+The seam is internal in 1.0 (`http.spi` is public for the family's own modules, not a compatibility promise) **[E]**. It becomes API when a second engine for one platform exists.
+
+### 6.2 The JVM's engine
+
+**[D]** (Q-S2, E-S3) An engine of the project's own, on `java.net.ServerSocket` and `Socket`, with a virtual thread per connection. Until the hardening of S6 it is documented to run behind a proxy that normalises requests (14). The design of its parts below is **[P]**:
+
+* **Reading and writing block.** The connection's virtual thread reads the request head, runs the handler chain, writes the response and loops for the next request of a kept-alive connection. There is no selector, no state machine spread over callbacks and no buffer pool: the stack is the state.
+* **HTTP/1.1 as RFC 9112 defines it**, strictly (14): request line, headers, `Content-Length` and chunked bodies, `Expect: 100-continue`, keep-alive, `Connection: close`, `HEAD`, upgrade. Pipelined requests are answered in order, one after the other. HTTP/1.0 requests are answered and the connection closed.
+* **TLS** through `SSLSocket` from an `SSLContext`, with ALPN offering `http/1.1`. The JDK does the protocol.
+* **A dispatched exchange** leaves its connection's thread parked until the exchange ends; whoever completes the exchange (another virtual thread, an executor) wakes it. An asynchronous servlet therefore costs a parked virtual thread, not a pool thread.
+* **In a native image** virtual threads and `SSLSocket` work with GraalVM 25, `--exact-reachability-metadata` and no metadata file **[V]** (A-S2, E-S6: 5,000 requests on 200 kept-alive connections, each on a virtual thread; TLSv1.3 with ALPN); nothing in the engine uses reflection or resources.
+* **Measured in S0** **[V]** (E-S6): as strict as Undertow or stricter on all 98 requests of the malformed-request corpus, refusing 17 that Undertow accepts; 0.74 of Undertow's core throughput and 0.96 of its servlet path for a small response at 64 kept-alive connections, with a lower p99 (B-S1).
+
+Why not what exists (the alternatives of Q-S2, weighed in 17.3.2): the JDK's `jdk.httpserver` reads HTTP/1.1 and would save the parser, but it has no upgrade, so no WebSocket, and leaves limits, timeouts and `100-continue` to its own judgement; Undertow's core or Netty as the engine would be a wrapper, not the new implementation the request asks for, and would bring XNIO or Netty's own threading into a native image. The proof of concept builds a `jdk.httpserver` engine in a hundred lines anyway, to have a baseline to measure against (18.1).
+
+### 6.3 Node's engine
+
+**[P]** Facades over `node:http` and `node:https`:
+
+* `http.createServer` gives a request and a response object per exchange. Node has parsed the head with its own parser, and handles keep-alive, chunked encoding, `100-continue` and pipelining. The engine maps them to the seam: the request's `data` and `end` events feed the receiver, with `pause()` and `resume()` as backpressure; writes go to the response, with `drain` as "the write has left".
+* TLS is `https.createServer` with PEM material. Upgrade is the server's `upgrade` event, which hands over the socket.
+* Timeouts use Node's own (`headersTimeout`, `requestTimeout`, `keepAliveTimeout`), set from the same `ServerOptions`.
+* A handler runs inside the event's callback. What it may do there is the subject of section 7.
+
+The engine trusts Node's parser for what only the parser sees, and checks the rest itself. S0 measured the difference **[V]** (E-S7): `node:http` accepts ten malformed requests of the corpus that the JVM's engine refuses (two spaces in the request line, versions 2.0 and 0.9, a second `Host`, a `Host` with a space or user information, 300 headers, `Transfer-Encoding: gzip, chunked`, `Transfer-Encoding` in HTTP/1.0, a 10 kB chunk extension) and refuses the valid `HTTP/1.2`. Seven of the ten are visible in what `IncomingMessage` exposes (`httpVersion`, `rawHeaders`), so the core applies the JVM engine's head checks after Node's parser too **[P]**; what remains differs only where Node's parser decides first, and is recorded by the wire tests, not hidden (G-S6, R-S4, 18.3).
+
+Two details S0 found on the way: after `response.end()` Node emits no `drain` for writes that were waiting, and `close` follows; the engine therefore listens to `drain`, `finish` and `close` once per response and releases every waiting write. And A-S7 holds **[V]** (E-S7, E-S8): backpressure in both directions through `pause`, `resume`, `write`'s result and `drain`; `100-continue` through `checkContinue`; upgrade with the raw socket; timeouts through `headersTimeout`, `requestTimeout` and `keepAliveTimeout`.
+
+### 6.4 The in-memory engine
+
+**[P]** `Engine.inMemory` accepts requests as values and gives responses as values, without a socket, on the caller's execution or on a scheduler it is given. It is shared code. It serves three purposes: the conformance programs of the core and of the container run on it and so are byte-identical on every platform by construction; the test kit is built on it (4.1); and a REST layer's tests need no port. It is also where the container's own code is exercised on Node.js with deterministic interleaving: the scheduler of a test decides in which order two requests' continuations run.
+
+### 6.5 Files
+
+`Sender.send(resource)` is the engine's: `FileChannel.transferTo` on the JVM, a piped read stream on Node.js. The bytes of a static file never become a Scala array.
+
+---
+
+## 7. The execution model
+
+### 7.1 One request, one execution
+
+**[P]** (ADR-S03) Undertow's two kinds of thread are replaced by one notion: a request has an execution, and the platform says what that is.
+
+| Platform | A request runs on | May a handler block? | What a suspended request costs |
+|---|---|---|---|
+| JVM, native image | The connection's virtual thread | Yes, always | A parked virtual thread |
+| Node.js, JavaScript backend | The event loop, in one or more turns | No | A closure |
+| Node.js, WebAssembly backend with JSPI | The event loop; each request inside its own `js.async` block | Yes, where it waits on a promise: it suspends, and the event loop goes on | A suspended WebAssembly stack |
+
+The third row is what makes direct style on Node.js possible. Scala.js's WebAssembly backend is stable since 1.22; with JSPI, `js.await` may suspend anywhere below a `js.async` block, as long as no JavaScript frame lies between the two; it needs an ES module, a single module, no `@JSExport`, and Node.js 25 or later (doc, E-S2; ORM E-O9). The container calls each handler chain from inside a `js.async` block, so a servlet's blocking read is a `js.await` on the next chunk. S0 verified it with the family's stack **[V]** (A-S3, E-S8, E-S9): blocking reads and flushes with backpressure, 50 requests suspended at once, `100-continue` on the first read, failures after a suspension; CDI's test program and Reflection's link check print on WebAssembly exactly what they print on JavaScript; the container with CDI runs there. A turn per request costs 12 % of throughput on a small response, a suspension 2 % more (B-S5). One pitfall: Scala.js 1.23's compiler crashes when `js.async` is given a by-name parameter directly; the primitive passes a block that calls a closure.
+
+**Every turn of an exchange runs on the exchange's execution** **[P]** (S0, E-S9). A later turn of a request, whatever starts it (`AsyncContext.start`, a completion from a pool thread, a `Future`'s callback through `completeWith`, a listener), is queued with `execute` (5.1) and runs where the exchange runs: on the JVM on the connection's virtual thread, which is idle while the request is asynchronous; on Node.js in a later turn of the event loop, inside its own `js.async` block under JSPI. So a request begins and ends on the same execution, and an integration's per-request state (CDI's request context) is activated and destroyed in the same place.
+
+### 7.2 What a handler may assume
+
+* `exchange.canBlock` says whether blocking calls are possible: `true` on the JVM and under JSPI, `false` on the JavaScript backend.
+* `startBlocking()` gives streams. Where `canBlock` is false it throws `IllegalStateException` with a message that names the two ways out (the receiver, or the buffered mode of 7.3). It never deadlocks and never busy-waits.
+* A handler that only uses the receiver and the sender is correct on every platform. The built-in handlers are written that way.
+* `dispatch()` has one meaning left: the exchange outlives the handler's return. On the JVM the engine parks; on Node.js nothing needs to happen at all.
+
+### 7.3 Servlets on a platform that cannot block
+
+The Servlet API's `service(request, response)` is synchronous: when it returns, the response is complete unless the servlet started asynchronous processing (Spec ch. 2). The container offers a servlet three contracts and chooses by platform and by what the servlet does **[D]** (ADR-S05, Q-S1, E-S3):
+
+| | Contract | JVM | Node.js, JavaScript | Node.js, WebAssembly with JSPI |
+|---|---|---|---|---|
+| A | **Blocking, streaming.** `getInputStream.read` waits for the client; `flush` waits for the socket | Yes | No | Yes |
+| B | **Blocking, buffered.** The container has read the whole request body, up to the limit, before it calls `service`; the streams and `getParameter`, `getParts` read from memory. Output is written through without waiting for the socket; Node buffers what the client has not taken | Not needed; available per servlet as an option | Yes: the default for every synchronous servlet | Available |
+| C | **Asynchronous.** `startAsync`, `ReadListener`, `WriteListener`, completion by `complete()` or a `Future` (10) | Yes | Yes | Yes |
+
+What follows from contract B:
+
+* **A synchronous servlet written for the JVM runs on Node.js unchanged** as long as its request fits the entity limit and it does not rely on talking to the client while it reads, which a request-response servlet does not. All three of the application's servlets read their body as a whole with a limit **(src)** (2.2).
+* **Uploads larger than memory allows need contract A or C.** The limit is `maxEntitySize`, per server, per deployment or per servlet (`@MultipartConfig` carries one already).
+* **A long response is not held back**: output goes to the socket as it is written. What is lost is backpressure: a servlet that writes faster than the client reads fills Node's buffer instead of waiting. The container counts what is pending and fails the request beyond a limit, rather than letting the process grow (14).
+* **Anything else that would block is not solved by B.** A servlet that calls a database through an API that returns a `Future` on Node.js cannot wait for it in `service`; it uses contract C, or the program is linked for WebAssembly, where the ORM's direct style and contract A are the same mechanism (ORM 10.1). This is why Q-S1 was weighed with the ORM's Q-O5, which stays open in the ORM's document: the three contracts hold under either answer.
+
+The mode is visible: `request.isBodyBuffered`, and the deployment report lists the contract each servlet runs under on the platform it was built for. It is never chosen silently against a declaration: a servlet marked `@Streaming` (11.2) fails deployment on a platform that cannot give it contract A.
+
+### 7.4 Request-bound state
+
+Inside the core and the container the exchange is passed as an argument. Nothing in them reads "the current request" from a thread-local **[P]**. `ServletRequestContext.current()`, Undertow's way **(src)** (K11), is not offered.
+
+The siblings do bind state to the thread, for good reasons, and on Scala.js "the thread" is the whole program:
+
+| Sibling | State | On the JVM | On Node.js, one synchronous turn per request | On Node.js, a request that suspends |
+|---|---|---|---|---|
+| CDI | The active request and session context, behind an internal seam: a `ThreadLocal` on the JVM, a single variable on Scala.js **[D]** (CDI 7.5) | Per virtual thread: correct | Correct: bound when the turn starts, unbound when it ends | Wrong without help, reproduced **[V]** (E-S9): a second request binds its context while the first is suspended; the first resumes into the second's bean, the second finds no context, no bean is destroyed, and the last context stays bound after both |
+| Property | The propagation context, one per thread, "empty between operations" **[D]** (Prop. ADR-P09) **(src)** | Correct | Correct | Correct only if no suspension happens inside a batch or a delivery |
+| The mapper | A call, a prepared change and a tracked model belong to one thread (JM 17) | Correct | Correct | As Property |
+
+So contract B and the callbacks of contract C are safe with the siblings as they are: the container binds CDI's contexts around every turn it starts, through `Contexts.Snapshot.run`, which exists for exactly this (CDI 7.5). S0 verified this for contract B and C on all four targets **[V]** (A-S5, E-S9): three asynchronous requests of one session, interleaved and completed three ways (`AsyncContext.start`, plain code inside a snapshot, a `Future` on `Contexts.propagating`), each saw its own request bean, each bean was destroyed once, and code outside every turn found no context. Contract A on Node.js is not safe without help: a suspension happens inside the servlet, where the container has no turn to wrap. S0 tried the three ways **[V]** (A-S4, E-S9):
+
+1. CDI's seam on Scala.js reads from Node's `AsyncLocalStorage`, entered by the container per request. The platform half works: a store entered with `run` survives a JSPI suspension, each turn sees its own, and the caller sees none afterwards. `enterWith` leaks the store to the caller. CDI's seam would have to change, and every suspension in the process would pay for Node's async hooks.
+2. The family's one suspension primitive saves the bound contexts before and restores them after. With CDI as built this needs no change in CDI: the primitive takes an empty snapshot where nothing is active (`Contexts.snapshot()` between turns) and runs every `js.await` inside it, so a suspended turn unbinds its contexts and gets them back when it resumes, because `Snapshot.run` restores what was bound before. Both interleaved requests saw their own bean, both beans were destroyed, nothing stayed bound, and no suspension was left pending.
+3. Direct style on Node.js without request-scoped beans. Not needed.
+
+**Way 2 is chosen** **[P]**. It is this project's to build in its engine and container (5.1, 7.1); what is left for CDI is narrower than draft 0.2 said (XR-S1): a named empty snapshot instead of one taken by convention, and the same rule for siblings that suspend on their own (the ORM). For Property the rule "no suspension inside a batch" may simply be stated, or guarded by an assertion (XR-S3); S0 did not exercise it.
+
+### 7.5 Concurrency inside the container
+
+* On the JVM, requests run in parallel. The container's shared structures (the deployment's tables after start, the session store) are immutable or concurrent; an exchange, a request and a response belong to one execution at a time (5.1, rule 4).
+* A servlet instance serves all its requests, concurrently on the JVM, as the specification says (Spec ch. 2). Its fields are shared state on the JVM and effectively so on Node.js once a request can suspend.
+* Requests of one session run concurrently and share the session (9.3).
+* The container starts no thread of its own on the JVM beyond what the engine does, and uses no executor. `AsyncContext.start` runs its body as a turn on the exchange's execution: on the JVM the connection's virtual thread, which is idle while the request is asynchronous; on Node.js a later turn (7.1, 10.2). S0 verified the effect on HotSpot and in a native image **[V]** (E-S9): 30 asynchronous requests completed from pool threads all ended on their connection's virtual thread, never on a pool thread.
+* `AsyncContext.complete()` or `dispatch` from outside a turn of the request hands the rest to the exchange's execution with `execute` (5.1, rule 4) **[P]**. A servlet may therefore complete from any thread, as the specification allows, and the request still ends where it began.
+
+---
+
+## 8. The servlet container
+
+All of this section is **[P]**. Where it says "as the specification", the chapter is named and the wording was read **(spec)** (E-S4).
+
+### 8.1 The container as handlers
+
+As in Undertow **(src)** (K6, K7), a deployed web application is an `HttpHandler`. S0's prototype of this section passed the same checks on HotSpot, in a native image and on Node.js with both backends (E-S6 to E-S9). What it is made of:
+
+```text
+engine ─▶ the application's handlers ─▶ PathHandler (context paths)
+                                              │
+        ┌─────────────────────────────────────┘
+        ▼
+  initial wrappers                       addInitialHandlerChainWrapper
+        ▼
+  ServletInitialHandler                  match the path (8.4); build the request and response;
+        │                                bind the request for integrations (thread set-up actions)
+        ▼
+  outer wrappers                         addOuterHandlerChainWrapper
+        ▼
+  request listeners, session touch       ServletRequestListener.requestInitialized
+        ▼
+  inner wrappers                         addInnerHandlerChainWrapper
+        ▼
+  filter chain ─▶ servlet                for this dispatcher type (8.5)
+        ▼
+  completion                             error pages (8.7); flush; requestDestroyed; unless asynchronous (10)
+```
+
+The three wrapper points and their names are Undertow's **(src)** (K8). The application uses the first one today to put its own handlers in front of the servlets (E-S1); with the core public, it can equally compose them outside with a `PathHandler`.
+
+*Thread set-up actions* keep their role under a neutral name, `RequestSetupAction`: an integration wraps "the rest of the request" to bind and unbind what it needs. The CDI module is one (12.2). An action is told whether the request ends inside its wrap or continues asynchronously, and is called again around every later turn of an asynchronous request (10.3).
+
+### 8.2 Deployment
+
+Two sources describe a deployment, and they combine:
+
+**Programmatic**, as Undertow's `DeploymentInfo` **(src)** (K20):
+
+```scala
+import com.anjunar.scalaee.servlet.container.*
+
+val info = Servlets.deployment
+  .setDeploymentName("stack")
+  .setContextPath("/")
+  .addServlet(Servlets.servlet("mcp", Reflection.of[McpGateway]).addMapping("/mcp").addMapping("/.well-known/oauth-protected-resource"))
+  .addFilter(Servlets.filter("tenant", Reflection.of[TenantFilter]))
+  .addFilterUrlMapping("tenant", "/*", DispatcherType.Request)
+  .addListener(Servlets.listener(Reflection.of[Startup]))
+  .addInitialHandlerChainWrapper(next => new SecurityHeadersHandler(next))
+  .setSessionConfig(SessionConfig.cookie.withName("SID").withSameSite(SameSite.Lax).withSecure(true))
+  .setDefaultSessionTimeout(30.minutes)
+  .setResourceManager(ResourceManager.directory(staticPath))
+
+val manager = Servlets.defaultContainer.addDeployment(info)
+manager.deploy()
+val handler: HttpHandler = manager.start()
+```
+
+Classes are named by Reflection's `ClassDescriptor`, where Undertow takes a `Class` (CDI 11.1 has the same mapping).
+
+**Discovered.** `info.discover()` adds every class of Reflection's registry that carries `@WebServlet`, `@WebFilter` or `@WebListener` (`registry.annotatedWith`, Refl. guide 3), and runs every `ServletContainerInitializer` (`registry.subtypesOf`), giving each the classes its `@HandlesTypes` names, from the same queries. `discover(packages*)` limits it. Discovery is a call, not a default: a program that deploys two applications decides which classes belong to which.
+
+What is gone and why: `web.xml`, `web-fragment.xml`, fragment ordering and `metadata-complete` (there is one closed world and one place that describes it); `ServletContext.addServlet(String className)` by class name (no class is loaded by name; the forms that take a descriptor or an instance remain); JSP configuration.
+
+**Lifecycle.** `deploy()` builds and validates: every mapping is legal and unique (two servlets on one pattern fail, as Spec ch. 12 requires), every filter mapping names a servlet that exists, every class has a described public constructor or an instance factory, every `@Streaming` servlet can stream on this platform. Problems are collected and thrown together, each with a stable code (`W101` …), as CDI's are. `start()` runs the initializers, creates the listeners, fires `contextInitialized`, creates filters and the servlets with `loadOnStartup`, and returns the handler. `stop()` and `undeploy()` reverse it: `destroy` on servlets and filters, `contextDestroyed`, sessions invalidated.
+
+### 8.3 Instances
+
+`InstanceFactory[T]` creates and releases one servlet, filter or listener, as in Undertow **(src)** (K10: a factory returns a handle, and the handle releases):
+
+| Factory | When |
+|---|---|
+| Reflection's constructor dispatcher on the public no-argument constructor | The default without CDI |
+| `InstanceFactory.immediate(instance)` | The application built the object itself, as it does today with `ImmediateInstanceFactory` (E-S1) |
+| CDI's | Set for the whole deployment by `scala-ee-servlet-cdi` (12.2) |
+
+A class without a described constructor is a deployment problem, with Reflection's reason.
+
+### 8.4 Mapping requests to servlets
+
+The rules of Spec ch. 12, unchanged: exact match, then the longest path prefix (`/a/*`), then the extension (`*.x`), then the default servlet (`/`); the empty pattern is the context root. The request gets `servletPath`, `pathInfo` and an `HttpServletMapping` that says which rule matched. The match is computed once per path and cached, bounded in size (a cache keyed by what a client sends must not grow without limit).
+
+The default servlet serves the deployment's `ResourceManager` through the core's `ResourceHandler` (5.4) and answers 404 without one. Welcome files are a list of names tried on a directory path.
+
+### 8.5 Filters
+
+`Filter.doFilter(request, response, chain)` as the specification (Spec ch. 6): a chain is built per servlet and dispatcher type (`Request`, `Forward`, `Include`, `Error`, `Async`) from the URL mappings and the servlet-name mappings, in declaration order, once, and reused. A filter may wrap the request and the response (`HttpServletRequestWrapper`, `HttpServletResponseWrapper`), end the chain, or act after it. A filter that takes part in an asynchronous request must declare `asyncSupported`, as must the servlet.
+
+### 8.6 Listeners and the servlet context
+
+`ServletContextListener`, `ServletContextAttributeListener`, `ServletRequestListener`, `ServletRequestAttributeListener`, `HttpSessionListener`, `HttpSessionAttributeListener`, `HttpSessionIdListener` (Spec ch. 11). Listeners are called in declaration order on the way in and in reverse on the way out.
+
+`ServletContext` carries the context path, init parameters, attributes, the programmatic registration of servlets, filters and listeners while the context initialises, `getRequestDispatcher`, `getNamedDispatcher`, the session configuration and the MIME types. Removed: `getRealPath`, `getResource` and `getResourceAsStream` in their class-loader meaning (`resourceManager` takes their place), `getContext(path)` for other applications, `log`, the JSP methods, `getClassLoader`.
+
+### 8.7 Dispatching and errors
+
+* `RequestDispatcher.forward` and `include` (Spec ch. 9), with the path attributes they set, and the filter chain of their dispatcher type.
+* Error pages: a status or an exception type maps to a location; `sendError` and an uncaught exception dispatch there with the `Error` type and the request attributes of the specification. Without a matching page the container writes a short plain answer, never a stack trace.
+* `sendRedirect`, with Servlet 6.1's wider forms: a status and whether to clear the buffer **(spec)** (K25).
+
+### 8.8 Request and response
+
+The request reads from the exchange and adds what the specification defines: parameters from the query and from a form body (`application/x-www-form-urlencoded`), decoded once, on first use; parts from `multipart/form-data` for servlets with a multipart configuration, parsed by a shared parser into memory up to a threshold and into temporary files beyond it (on Node.js the buffered contract keeps them in memory, within the entity limit); attributes; the character encoding with the deployment's default (UTF-8, where the specification's default is ISO-8859-1, and US-ASCII with `%nn` read as ISO-8859-1 for a form body **(spec)** (K34): a deliberate difference, recorded in 18.3; `characterEncoding` is `None` when the client sent no charset, as the specification's `null`, and the default applies only to decoding); cookies; the session (9); `getReader` and `getInputStream`, of which a request gives one.
+
+The response buffers up to its buffer size, commits when the buffer overflows, on `flushBuffer` or at the end; `getWriter` and `getOutputStream`, of which a response gives one; `reset` and `resetBuffer` before the commit; a `Content-Length` when the whole body fits the buffer, chunked encoding otherwise; trailers.
+
+---
+
+## 9. Sessions
+
+All of this section is **[P]**, on the core's sessions (5.6), which the owner decided with Q-S15 **[D]**.
+
+### 9.1 The model
+
+`HttpSession` is a view of the core's `Session` (5.6), as the specification describes it (Spec ch. 7): an id, attributes, a creation time, a last-access time, a maximum inactive interval, `invalidate`, `isNew`. `request.getSession(create)` returns an `Option` in its non-creating form (11.1). `changeSessionId()` gives a new id to the same session, for use after a login (the application does, E-S1).
+
+### 9.2 Tracking
+
+By cookie only. The core's `SessionConfig` (5.6) names the cookie and its attributes; the deployment configures it; the defaults are `HttpOnly`, `SameSite=Lax`, `Secure` when the request was secure, the path of the deployment, and the name `JSESSIONID` the specification standardises. URL rewriting is not implemented; `encodeURL` and `encodeRedirectURL` do not exist (3.3). That is **a departure from a MUST** **(spec)** (K35): the specification requires a container to keep sessions for clients that refuse cookies, which in practice means URL rewriting. It is recorded in 18.3; an id in the URL leaks into logs, referrers and bookmarks, and the application does not want it. Session ids are 128 bits from the platform's cryptographic generator: `SecureRandom` on the JVM, `crypto.randomBytes` on Node.js, behind the engine's seam.
+
+### 9.3 The store
+
+The store is the core's `SessionManager` SPI (5.6), in Undertow's role and place **(src)** (K12): create, find, change the id, remove, and report expiry. A deployment has one manager, the in-memory one by default, or the application's. The built-in manager keeps sessions in memory, expires them by a periodic sweep on the engine's scheduler and exactly when a request names one, and may cap their number (a server that creates a session for every anonymous request must not be an easy way to exhaust memory; beyond the cap, the oldest inactive session is evicted, or creation fails, by configuration).
+
+Requests of one session run concurrently and see the same attributes. The built-in session's attribute map is concurrent on the JVM; what is stored in it is the application's to keep safe, as always. A Scala EE Property model stored in a session belongs to one thread (Prop. 16): two concurrent requests of one session must not both write it, which the guide says and nothing enforces.
+
+### 9.4 What is not there
+
+No passivation, no activation listeners, no `distributable`, no replication: session attributes need not be serialisable (CDI 7.6 took the same decision for session-scoped beans, for the same reason). An application that needs sessions to survive a restart or to be shared between nodes implements `SessionManager` over its store and decides its own encoding, for which `scala-ee-json` and the mapper are at hand. A sticky edge, or stateless tokens, is the more common answer.
+
+### 9.5 CDI's session scope
+
+The core session keeps CDI's `SessionState` beside its attributes when the CDI module is present, and drives `SessionContextController` (12.2). The servlet session's timeout and invalidation are the only source of the scope's end.
+
+S0 found two gaps with CDI as built **[V]** (E-S9), both written as XR-S2: an asynchronous request of a session, between its turns, does not hold the session open, so invalidating the session destroys its beans while the request is still running; and a session created in the middle of a request cannot become active for the rest of that request, so a login that stores the user in a session-scoped bean in the request that creates the session fails. Until CDI closes them, the module documents both.
+
+---
+
+## 10. Asynchronous processing and non-blocking I/O
+
+All of this section is **[P]**. It is the specification's own model (Spec ch. 2 and 3, since Servlet 3.0 and 3.1) and the part that makes the container whole on Node.js, so it is a first-class citizen here and not an afterthought.
+
+### 10.1 `AsyncContext`
+
+`request.startAsync()` puts the request into asynchronous mode: `service` may return and the response stays open until `complete()` or a `dispatch`. The container:
+
+* calls `exchange.dispatch()`, so that the exchange stays open after the handler returns (7.2);
+* leaves `requestDestroyed`, the request context's end and the exchange's end for the completion, which runs as a turn on the exchange's execution wherever `complete()` was called (7.5);
+* arms the timeout (`setTimeout`, default 30 seconds as the specification; on expiry the listeners' `onTimeout`, then an error dispatch with 500 if none completed it);
+* notifies `AsyncListener`s of `onComplete`, `onTimeout`, `onError`, `onStartAsync`.
+
+`dispatch()` and `dispatch(path)` send the request through the container again with the `Async` dispatcher type.
+
+Two additions in Scala types, both small:
+
+```scala
+trait AsyncContext:
+  …
+  def complete(): Unit
+  def completeWith(result: Future[Unit]): Unit      // complete() on success; onError and an error dispatch on failure
+  def start(body: => Unit): Unit                    // the specification's start(Runnable)
+```
+
+`completeWith` is how a servlet whose work is a `Future` ends its request on every platform:
+
+```scala
+override def doGet(request: HttpServletRequest, response: HttpServletResponse): Unit =
+  val async = request.startAsync()
+  async.completeWith:
+    orders.find(id).map: order =>
+      response.contentType = "application/json"
+      response.writer.write(render(order))
+```
+
+### 10.2 `start`
+
+`AsyncContext.start(body)` runs `body` as a turn on the exchange's execution, with the request's set-up actions around it (8.1): on the JVM on the connection's virtual thread, idle while the request is asynchronous; on Node.js in a later turn of the event loop. Draft 0.2 said "a new virtual thread"; S0 showed why not **[V]** (E-S9): CDI's request context is meant for one thread, and a body on its own thread would activate and destroy it elsewhere. It is not a way to get parallelism on either platform, and the documentation says so; work that needs a thread of its own runs on the application's `ExecutionContext` and comes back with `completeWith`.
+
+### 10.3 Read and write listeners
+
+`ServletInputStream.setReadListener` and `ServletOutputStream.setWriteListener`, in asynchronous mode only: `onDataAvailable` when `isReady` turned true after having been false, `onAllDataRead`, `onWritePossible`, `onError`. `read` after `isReady` returned true does not block, on any platform; `read` when `isReady` is false throws `IllegalStateException`, as the specification requires. On the engines this is the receiver's partial read with `pause` and `resume`, and the sender's part-wise `send` (5.3).
+
+Every listener call is one turn of the request: the container runs the set-up actions around it, so that an integration's state (CDI's contexts) is bound inside the callback and unbound after it.
+
+### 10.4 Server-sent events and long responses
+
+A response that stays open and is written to over time is an asynchronous request that writes and flushes when it has something. Nothing more is built for it in 1.0; an event-stream helper is a few lines above `AsyncContext` and belongs to the REST layer or the application.
+
+### 10.5 Upgrade
+
+`request.upgrade(handler)` with an `HttpUpgradeHandler`, as the specification: after the 101 the handler owns the connection through a `WebConnection` with its two streams. It is the hook a WebSocket module stands on (Q-S6). On the core it is `exchange.upgrade` (5.1), available without servlets.
+
+---
+
+## 11. Public API: the Servlet API in Scala types
+
+All of this section is **[P]**. The rule is CDI's (CDI 11): same names in the same roles, Scala types, legacy removed.
+
+### 11.1 Type mapping
+
+| Jakarta Servlet (Java) | Scala EE Servlet | Reason |
+|---|---|---|
+| `null` for "absent" (`getHeader`, `getParameter`, `getAttribute`, `getSession(false)`, `getPathInfo`) | `Option` | No nulls in the API |
+| `Enumeration<String>`, `Collection<String>`, `Map<String, String[]>` | `Seq[String]`, `Map[String, Seq[String]]` | Scala collections |
+| Getters without parameters: `getMethod()`, `getRequestURI()`, `getId()` | Members: `method`, `requestURI`, `id` | As CDI's API did (`Bean.scope`, `Bean.beanClass`) **(src)**; Q-S8 |
+| Getters with parameters: `getHeader(name)`, `getParameter(name)`, `getAttribute(name)`, `getSession(create)` | Kept by name | They are operations, and the names are what a servlet developer types |
+| Setters: `setStatus(int)`, `setContentType(String)` | Assignable members: `status = 404`, `contentType = "…"`; `setHeader(name, value)` and `setAttribute(name, value)` kept | Q-S8 |
+| `java.util.Locale` (`getLocale`, `setLocale`) | `LanguageTag`, a small value of the API's own for BCP 47 tags, with `acceptLanguages: Seq[LanguageTag]` in the order of preference | `Locale` does not link on Scala.js without a further library **[V]** (E-V12) |
+| `java.security.Principal` (`getUserPrincipal`) | `UserPrincipal`, a trait of the API with `name` | Not in Scala.js's library **[V]** (A-S6, E-S5); see Q-S7 |
+| `Runnable`, `Executor` | by-name bodies, `ExecutionContext` | Scala's types |
+| Completion by callback only | Callback forms kept; `Future` forms added (`completeWith`) | 10.1 |
+| `java.io.InputStream`, `OutputStream`, `BufferedReader`, `PrintWriter` | Kept: `ServletInputStream`, `ServletOutputStream` extend them; `reader`, `writer` | They exist on Scala.js, with the methods the API needs **[V]** (A-S6, E-S5) |
+| `java.nio.charset.Charset` | Kept; UTF-8, ISO-8859-1, US-ASCII and UTF-16 are the guaranteed set on every platform | What Scala.js provides **[V]** (A-S6, E-S5) |
+| `Class<? extends Servlet>` | `ClassDescriptor[? <: Servlet]` | As CDI 11.1 |
+| Java annotations with arrays (`urlPatterns = {"/a", "/b"}`) | Scala annotations with a repeated parameter: `@WebServlet("/a", "/b")` | Reflection's annotation model (Refl. guide 2) |
+| `ServletException`, `IOException` as checked exceptions | `ServletException` kept as an unchecked class; I/O failures are `java.io.IOException` | Scala has no checked exceptions |
+| `jakarta.servlet.http.Cookie` (mutable bean) | The core's immutable `Cookie` (5.2) | One cookie type in both layers |
+
+### 11.2 Annotations
+
+`@WebServlet(urlPatterns*)` with `name`, `loadOnStartup`, `asyncSupported`, `initParams`; `@WebFilter` with `urlPatterns`, `servletNames`, `dispatcherTypes`, `asyncSupported`; `@WebListener`; `@WebInitParam`; `@MultipartConfig`; `@HandlesTypes`. All are Scala annotation classes with `@reflect`, so that their carriers are roots under `reflectionScope := Annotated` (Refl. guide 2).
+
+One annotation is new: `@Streaming` on a servlet declares that it needs contract A of 7.3, so that a platform that cannot give it refuses the deployment instead of buffering silently.
+
+Not taken over: `@ServletSecurity`, `@HttpConstraint`, `@HttpMethodConstraint` (Q-S7).
+
+### 11.3 Traits and classes
+
+| Name | Role | Notes |
+|---|---|---|
+| `Servlet`, `GenericServlet`, `HttpServlet` | As the specification. `HttpServlet` dispatches to `doGet`, `doPost`, `doPut`, `doDelete`, `doPatch`, `doHead`, `doOptions` | `doPatch` is `@since` 6.1 in the API; the specification's change log lists PATCH among 6.0's changes **(spec)** (K26). `init` and `destroy` as there |
+| `ServletConfig`, `ServletContext` | 8.6 | |
+| `ServletRequest`, `HttpServletRequest`, the wrappers | 8.8 | Traits, so that CDI can put the request behind a client proxy (12.2) |
+| `ServletResponse`, `HttpServletResponse`, the wrappers | 8.8 | |
+| `Filter`, `HttpFilter`, `FilterChain`, `FilterConfig` | 8.5 | |
+| `HttpSession` and the listeners | 9, 8.6 | |
+| `RequestDispatcher`, `DispatcherType` (a Scala enum) | 8.7 | |
+| `AsyncContext`, `AsyncListener`, `AsyncEvent`, `ReadListener`, `WriteListener` | 10 | |
+| `Part`, `HttpServletMapping`, `HttpUpgradeHandler`, `WebConnection` | 8.8, 8.4, 10.5 | |
+| `ServletConnection` | The connection a request came on: id, protocol, whether it is secure (Servlet 6.0) | From the exchange's connection (5.1) |
+| `ServletContainerInitializer` | 8.2 | Found as Reflection's subtypes, not through `META-INF/services` |
+
+### 11.4 Legacy removed
+
+| Not in Scala EE Servlet | Why |
+|---|---|
+| `web.xml`, fragments, `metadata-complete`, registration by class name | A closed world described in code (8.2) |
+| JSP, `jsp-config`, `JspPropertyGroupDescriptor`, tag libraries | N-S5 |
+| URL rewriting, `encodeURL`, `SessionTrackingMode.URL` and `.SSL` | 9.2; a departure from a MUST **(spec)** (K35), recorded in 18.3 |
+| Declarative security, `login`, `authenticate`, `isUserInRole`, `@ServletSecurity` | Q-S7 |
+| `PushBuilder` | HTTP/2 server push; browsers removed it, and 6.1 deprecates it "in favor of 103 early hints" **(spec)** (K27) |
+| `HttpSessionActivationListener`, `distributable` | 9.4 |
+| `HttpSessionBindingListener` | A listener interface on the stored value; `HttpSessionAttributeListener` covers it |
+| `getRealPath`, class-loader resources, `getContext(path)`, `ServletContext.log` | 8.6 |
+| `SingleThreadModel`, `HttpUtils`, `HttpSessionContext` | Already removed in Servlet 6.0 **(spec)** (K28) |
+| `getLocalName`, `getRemoteHost` by reverse DNS | A blocking lookup on a request path; the addresses are there |
+
+### 11.5 An example from end to end
+
+```scala
+import com.anjunar.scalaee.servlet.*, http.*, annotation.*
+
+@WebServlet("/hello")
+final class Hello extends HttpServlet:
+  override def doGet(request: HttpServletRequest, response: HttpServletResponse): Unit =
+    val name = request.getParameter("name").getOrElse("world")
+    response.contentType = "text/plain; charset=UTF-8"
+    response.writer.write(s"Hello, $name")
+
+object Main:
+  def main(args: Array[String]): Unit =
+    val manager = Servlets.defaultContainer.addDeployment(Servlets.deployment.setContextPath("/").discover())
+    manager.deploy()
+    HttpServer.builder.addHttpListener(8080, "0.0.0.0").setHandler(manager.start()).build().start()
+```
+
+This program is the same source on the JVM, in a native image and on Node.js. On the JVM `doGet` runs on a virtual thread; on Node.js in the turn in which the request arrived.
+
+### 11.6 Exceptions
+
+`ServletException`; `UnavailableException`; `IllegalStateException` for the specification's state errors (a second `getWriter` after `getOutputStream`, a header after the commit, `startAsync` without `asyncSupported`); `DeploymentException` with the collected problems of 8.2.
+
+---
+
+## 12. Integration
+
+What this project does in this section is **[P]**; what the siblings fix is cited.
+
+### 12.1 Reflection
+
+| The container | Uses |
+|---|---|
+| Finds components | `registry.annotatedWith[WebServlet]`, `[WebFilter]`, `[WebListener]`; `registry.subtypesOf[ServletContainerInitializer]` and the queries for `@HandlesTypes` (Refl. guide 3) |
+| Reads their configuration | The annotations as typed instances |
+| Creates them | The constructor dispatcher of the class descriptor (8.3) |
+| Makes its API usable under `Annotated` | `@reflect` on its annotation classes, in `scala-ee-servlet-api`, which describes those and nothing else, as `scala-ee-cdi-api` does (CDI 12.3) |
+| Never | `java.lang.reflect`, class loading by name, `ServiceLoader` |
+
+The container needs no proxy. The CDI module needs proxy shapes for three API traits (12.2). **RR-S1**: none known. One limit is inherited: Reflection's generator stopped on a source that calls a JavaScript facade (JM RR-J3); Node's engine is all facades and is therefore kept out of described modules (4.1).
+
+### 12.2 CDI
+
+`scala-ee-servlet-cdi` has the role of Weld Servlet. CDI has prepared it: "a web SPI that the web module of Scala EE calls" **[D]** (CDI 7.6).
+
+**Instances.** The module sets the deployment's `InstanceFactory`:
+
+| A servlet, filter or listener class | Is created |
+|---|---|
+| is a bean (it has a scope, typically `@ApplicationScoped` or `@Singleton`) | As that bean, through `Instance`. A normal-scoped one is reached through its client proxy; the container holds the reference |
+| is not a bean | Through `Unmanaged[T]` (CDI 11.5): constructor and member injection and the lifecycle callbacks, one instance per registration, released on `destroy` |
+
+So `@Inject` works in every web component, as Jakarta requires of a servlet container, and the primary constructor is the injection point (CDI 6).
+
+**Contexts.** A `RequestSetupAction` (8.1):
+
+| Moment | The module |
+|---|---|
+| A request enters the deployment | activates the request context (`RequestContextController.activate`), and, if the request has a session, runs the rest inside `SessionContextController.run(state)` |
+| A session is created | `SessionContextController.begin(id)`; the state is kept with the session (9.5) |
+| A session ends | `SessionContextController.invalidate(state)` |
+| A request becomes asynchronous | takes `Contexts.snapshot()` and runs every later turn of the request (a listener call, `AsyncContext.start`, a dispatch, the completion) inside `snapshot.run` |
+| A request ends | destroys the request context, in a turn on the request's own execution (7.5), where it was activated |
+| A turn suspends (direct style on WebAssembly) | the engine's suspension primitive runs the `js.await` inside an empty snapshot, so the turn's contexts are unbound while it waits and bound again when it resumes (7.4, way 2) |
+
+S0 built this with CDI as it is and checked it on all four targets **[V]** (E-S9). What it found, and what is asked of CDI:
+
+* **The request context needs nothing new.** `RequestContextController` is "meant for use on one thread" **(src)**; the container ends every request in a turn of its own execution, so activation and destruction happen in the same place (on the JVM the connection's virtual thread). Draft 0.2's request SPI (the first half of XR-S2) is withdrawn.
+* **XR-S2, the session context**, two additive requests with reproductions (17.4): an asynchronous request between its turns does not count as a running request of its session, so `invalidate` destroys the session's beans under it; and a session created in the middle of a request cannot become active for the rest of that request. Needed by S5 only; until then the module documents both (9.5).
+* **XR-S1, narrowed.** On Scala.js one request context is active at a time (CDI 13.3), which is right for a turn and wrong across a suspension (7.4). Way 2 needs no change in CDI. Asked: a documented name for the empty snapshot (`Contexts.unbound(body)`), and, if a sibling such as the ORM suspends outside the shared primitive, the choice between sharing the primitive and backing CDI's Scala.js seam by `AsyncLocalStorage` (way 1). Needed only for direct style on Node.js (Q-S1).
+* `SessionState.id` and `changeSessionId`: XR-S4, below.
+
+**Built-in beans.** `HttpServletRequest` (request-scoped), `HttpSession` (request-scoped, the current request's session) and `ServletContext` (application-scoped), contributed by the module's extension as synthetic beans. The application injects the request in 37 files today (E-S1). They are traits, and their proxy shapes are registered through `cdiProxyShapes` by the module's build (CDI 12.4).
+
+**The server in the container's lifecycle.** The module's extension observes `Startup` and `Shutdown`:
+
+```scala
+object Main:
+  def main(args: Array[String]): Unit =
+    SeContainerInitializer.newInstance().initialize()     // deploys, binds and serves; returns
+```
+
+It builds the deployment from discovery, lets `DeploymentCustomizer` and `HttpServerCustomizer` beans change the deployment and the server builder (as Validation's `ValidatorFactoryCustomizer` beans do, Val. 9.4), deploys, and starts listening. An application that wants to build its server by hand declares `@Produces HttpServer` or switches the automatic start off; the instance factory and the contexts work either way. Because the server starts at `Startup`, after `AfterDeploymentValidation`, the opt-in bootstrap at image build time (CDI ADR-C18) stays possible: no socket is opened in the image builder.
+
+**Validation at build time.** The extension runs the deployment's checks of 8.2 at `AfterDeploymentValidation` and adds each problem as a CDI deployment problem. `cdiValidate` runs the bootstrap in a forked JVM at build time (CDI 12.5), so a duplicate mapping fails the build of the application, with no build task of this project's own. A deployment changed by a customizer that depends on the environment is validated as far as the customizer is deterministic, which CDI already demands of extensions.
+
+**Events.** CDI fires `@Initialized`, `@BeforeDestroyed` and `@Destroyed` for the request and session scopes itself. The payload stays CDI's (the `SessionState`); an observer that wants the servlet objects injects them.
+
+**XR-S4** (small): `SessionState.id` is fixed when the session begins; `changeSessionId` leaves it behind. Either the state's id is documented as the initial id, or it follows.
+
+### 12.3 The JSON layer and the mapper
+
+The container does not depend on either. `scala-ee-servlet-json` depends on `scala-ee-json` only and is small:
+
+| Helper | Does |
+|---|---|
+| `exchange.receiveJson(): Future[Json]`, `request.json: Json` (blocking contracts) | Reads the body within the entity limit, decodes UTF-8, `Json.parse`; a syntax error becomes a 400 problem |
+| `exchange.sendJson(json)`, `response.writeJson(json)` | `json.render`, with `Content-Type: application/json` |
+| `Problem.respond(exchange, status, type, detail)` | An RFC 9457 problem document; the application builds such answers by hand today **(src)** |
+| An error mapping for `JsonSyntaxException` and `JsonMappingException` | 400 with `problems.toJson` (JM 14.3, 16.5), if the mapper is on the class path: a second, tiny module `…-json-mapper`, or the REST layer's (Q-S9) |
+
+What the mapper needs from a web layer, and where it comes from:
+
+| The mapper (JM) | From this project |
+|---|---|
+| Text in, text out, "a glue that streams bytes converts at its edge" (15.1) | The helpers above. Documents are trees in memory (JM ADR-J04), so a JSON request is read whole in any case: contract B costs a JSON endpoint nothing |
+| A request-scoped `EntityResolver` and `AccessControl` behind client proxies (16.3, A-J9) | An active request context for the whole request, asynchronous turns included (12.2) |
+| A synchronous resolver on Node.js (R-J13) | The same question as Q-S1: with direct style the resolver may wait for a database; without, `prepare` needs its asynchronous entry point (A-J10) and the servlet contract C |
+| `MessageBodyReader` and `Writer`, parameter converters, the exception mapper (16.5) | Not here: they are JAX-RS glue and belong to the REST layer (12.7) |
+
+**XR-S5** to the mapper: none. `scala-ee-json` reads a `String`; whether it should also read bytes directly, to save the decoding copy on large bodies, is a measurement of S5, not a request yet.
+
+### 12.4 Validation
+
+Validation has no part in the container, and this document proposes none. The meeting points are above it: a violation becomes a response in the mapper's problem form (JM 14.3), and method validation of resource parameters is a REST layer's feature. The container validates its own deployment by hand-written checks (8.2); pulling Validation in to check a handful of configuration values would make every servlet program carry its engine (JM 4.1 measured that cost for the browser). **XR-S6**: none.
+
+### 12.5 Property
+
+No dependency and no meeting point in the container. Two rules reach across:
+
+* A model in a session is shared by the session's concurrent requests and belongs to one thread (9.3; Prop. 16).
+* **XR-S3.** On Node.js with direct style, a `Property.batch`, a delivery or a mapper's phase 2 must not contain a suspension point: the propagation context is one per program there **(src)**, and a second request would enter it half-way. A database call inside a batch is the case to exclude. Proposed to Property: state the rule in its guide, and, if cheap, detect a context that is entered while another request's batch is open.
+
+### 12.6 The ORM
+
+The ORM is undecided (drafts 0.1 and 0.2). What meets it:
+
+* **The same execution model.** The ORM plans "a virtual thread per request" on the JVM and direct style on Node.js through JSPI (ORM 10.1). Section 7 is built so that one request execution carries both: a session or transaction opened in a filter is open for the servlet on the same execution.
+* **A unit of work per request** is a filter or a `RequestSetupAction` in the ORM's integration, not a feature of the container.
+* **Q-O5 and Q-S1 meet.** Q-S1 is decided for this project (contracts B and C as the baseline, A in addition) so that it holds under either answer to Q-O5, which is open in the ORM's document. If the ORM's Node.js target requires WebAssembly with JSPI, every program that uses it is linked that way, and the container must run there. If the ORM falls back to a `Future` facade, servlets that use it on Node.js are asynchronous servlets.
+
+### 12.7 A REST layer
+
+Not designed here (N-S3), but the container must carry it. What a JAX-RS implementation takes from a servlet container, and where it is:
+
+| A REST layer needs | Here |
+|---|---|
+| One servlet or filter mapped to a prefix, receiving every request below it | 8.4, 8.5 |
+| The raw path, the headers, the body as a stream or as a whole | 8.8, 5.3 |
+| Asynchronous responses (`AsyncResponse`, `CompletionStage` results) | 10.1, `completeWith` |
+| Injection of the request and of request-scoped objects | 12.2 |
+| Programmatic registration from an initializer | 8.2 |
+| An in-process way to test | 6.4, the test kit |
+
+A REST layer could also stand on the core alone, as RESTEasy's Undertow integration stands on the servlet layer but Vert.x-based ones do not. That choice is its architecture's; both floors are public (Q-S3).
+
+### 12.8 The application
+
+The migration is out of scope. For orientation, what each part of today's stack becomes:
+
+| Today **(src)** | With Scala EE |
+|---|---|
+| Undertow's core, nine handlers | `scala-ee-http`; the handlers change imports and a few names (5.1); `Handlers.onWorkerThread` disappears (7.1) |
+| `undertow-servlet`, three MCP servlets | `scala-ee-servlet`; the servlets change imports and null checks |
+| Weld Servlet, the init parameter that keeps CDI contexts off `/mcp` | `scala-ee-servlet-cdi`; a path predicate on the set-up action |
+| RESTEasy, 524 resource paths, the mapper's JAX-RS glue | A REST layer that does not exist yet |
+| `undertow-websockets`, two endpoints | Q-S6 |
+| Javet, Node.js inside the JVM for server-side rendering | Unchanged on the JVM. On Node.js the server *is* a Node.js program, and rendering could run in the same process; an observation, not a plan |
+
+---
+
+## 13. Platforms
+
+| Platform | State in 1.0 | Notes |
+|---|---|---|
+| JVM (JDK 25) | supported | The engine of 6.2; contracts A, B, C |
+| Native image | supported, tested first | `--exact-reachability-metadata`, no metadata file: components are found and created through Reflection, the engine uses sockets and virtual threads only **[V]** (A-S2, E-S5, E-S6, E-S9: virtual threads, TLS 1.3 with ALPN and CDI ran there in S0) |
+| Node.js, Scala.js linked to JavaScript | supported | The engine of 6.3; contracts B and C. Works with every sibling as built; the container with CDI verified in S0 **[V]** (E-S9) |
+| Node.js, Scala.js linked to WebAssembly with JSPI | supported in addition to the baseline, not a requirement **[D]** (Q-S1; E-S3). Draft 0.2 held it at **[E]** until S0; S0 verified it **[V]** (A-S3, A-S4, B-S5), and the owner confirmed lifting the **[E]** on 2026-12-06 | Contract A as well. Needs Node.js 25 or later, an ES module, a single module, no `@JSExport` (doc). Request-scoped beans across a suspension work through the engine's suspension primitive (7.4, way 2); a sibling that suspends on its own needs XR-S1. A turn per request costs 12 % on a small response (B-S5) |
+| Browser | **[U]** | N-S9 |
+| Scala Native | **[U]** | No rows in 1.0; nothing in the shared code prevents them (4.1) |
+| Deno, Bun | **[U]**, untested | They implement `node:http` to a degree; nothing is done for or against them |
+
+What the shared code must not rely on **[P]**:
+
+* **Threads.** No `Thread`, no `ThreadLocal`, no `synchronized`, no `java.util.concurrent` beyond what Scala.js provides, outside the JVM's platform sources. Concurrent structures come from a platform object, as in CDI's runtime (CDI 13.3) **(src)**.
+* **Time.** `System.nanoTime` and `System.currentTimeMillis` for measuring and stamping; no `java.time`; HTTP dates by the core's own formatter (5.2).
+* **Randomness.** Session ids from the engine's generator (9.2), never `scala.util.Random`.
+* **Files.** Only through `ResourceManager` and the multipart parser's temporary store, both platform SPIs.
+* **Text.** Bytes to text through `Charset` with the guaranteed set (11.1). Percent-decoding, form decoding, cookie and header parsing are the core's own code, so that they are identical everywhere, rather than `java.net.URLDecoder` on one platform and `decodeURIComponent` on the other.
+* **Order.** Header maps, parameter maps and attribute names iterate in insertion order, so that logs compare.
+* **Regular expressions, reflection, class loading, services, resources**: none.
+
+---
+
+## 14. Security of the server itself
+
+A server parses what strangers send. This section is about the server's own safety **[P]**; authentication and authorisation are Q-S7.
+
+| Concern | Rule |
+|---|---|
+| Request smuggling | The JVM's parser is strict where RFC 9112 lets a recipient be: a request with both `Content-Length` and `Transfer-Encoding` is refused; duplicate or malformed `Content-Length` is refused; bare line feeds, spaces before the colon, obsolete line folding and control characters in names or values are refused; chunk sizes and extensions are bounded. Refused means 400 and the connection closed |
+| Limits, all with defaults | The request line, the header section, the number of headers, the entity size, the number of parameters, the number and size of parts, the depth nothing has (JSON's limits are the JSON layer's, JM 5.2), the number of sessions, the response bytes pending in the buffered contract (7.3) |
+| Timeouts, all with defaults | Reading the head (slow loris), reading the body, an idle kept-alive connection, a request as a whole, an asynchronous request (10.1), shutdown |
+| Response splitting | Header names and values are checked when set (5.2) |
+| Paths | `requestPath` is decoded once and normalised; a path that leaves its root after normalisation, an encoded slash or backslash, a NUL, are refused before any handler sees them. The resource handler resolves against its root and checks the result is inside it, symbolic links included by option |
+| Errors | No stack trace, class name or version in a response by default; the server header is absent |
+| Sessions | Ids from a cryptographic generator, never accepted from a client unless they exist; `changeSessionId` for fixation; cookie defaults of 9.2 |
+| Proxies | Forwarded headers are ignored unless the peer is a configured proxy (5.4) |
+| TLS | The platform's defaults; no protocol or cipher list of the project's own |
+
+Node's engine inherits Node's parser and its limits; the table's first row is then Node's responsibility, and the limits are set on Node's server from the same options (6.3). The wire tests of 18.3 send the same malformed requests to both engines. S0 sent them **[V]** (E-S6, E-S7): Undertow's core accepted 17 of the corpus's malformed requests that the prototype refuses, Node accepted ten, of which seven can be refused by the core from what `IncomingMessage` exposes (6.3).
+
+The JVM's parser is the one piece of this project that is new code on an attack surface (R-S1). Until it has been through the comparison with Undertow, a fuzzing run and a review, the documented way to run the JVM's engine on the internet is behind a proxy that normalises requests, which is how the application runs today **(src)**.
+
+---
+
+## 15. Performance and budgets
+
+### 15.1 Concept
+
+**[P]** Everything that depends on the deployment is computed at deployment: the mapping tables, the filter chains per servlet and dispatcher type, the listener lists. A request allocates its exchange, its request and response facades, its header maps, and what the application asks for (parameters and cookies are parsed on first use). The path match is cached (8.4). No cache grows with what clients send.
+
+The engines are measured against what they replace, not against records: the JVM's against Undertow with its servlet module on the same machine, Node's against a bare `node:http` handler.
+
+### 15.2 Budgets
+
+All are set after their first measurement, as the siblings do; until then they are directions. S0 measured three of them on one machine (28 processors, Windows, load generator on the same machine; `docs/s0/report.md` 3 and 6), and draft 0.3 proposes budgets from them **[P]**. A budget is a floor the phase's benchmark must keep; falling below it is a finding to explain, not an automatic failure.
+
+| | What | Measured in S0 | Budget (proposed) | Phase |
+|---|---|---|---|---|
+| B-S1 | Requests per second and tail latency of a small servlet response on the JVM, keep-alive, against Undertow 2.4 with `undertow-servlet` | 0.74 of Undertow's core (301,644 against 409,197 req/s at 64 connections), 0.96 of its servlet path (294,839 against 307,404), p99 better in both (E-S6) | The core at least 0.7 of Undertow's core, the servlet path at least 0.9 of Undertow's, p99 no worse than Undertow's. The kill criterion stays a factor of three (18.1) | S1, S2, S6 |
+| B-S2 | Start to first response in a native image, for a deployment of 50 servlets, CDI excluded | Not measured | Information, then a budget | S2 |
+| B-S3 | Node's engine against a bare `node:http` handler: time per request, and the cost of copying bodies between JavaScript buffers and Scala arrays at 1 kB, 100 kB and 10 MB | Core 0.79, servlet 0.69 of `node:http` linked to JavaScript; 0.72 and 0.66 on WebAssembly. A 10 MB upload read whole: 134 ms on JavaScript, 156 to 241 ms on WebAssembly, against 8 ms in a bare handler (E-S7, E-S8) | The servlet path at least 0.65 of `node:http` on either backend. A 10 MB body read whole within 50 ms on JavaScript after S1's profiling of the receiver (the copy itself takes 1.4 ms on JavaScript and 36 ms on WebAssembly, so the rest is the receiver's own) | S1, S3 |
+| B-S4 | Allocation per request in the container beyond the core's exchange, for a servlet without a session | Not measured | A fixed number of objects, independent of the deployment's size | S2 |
+| B-S5 | The same on the WebAssembly backend with JSPI, with one suspension per request | A turn per request costs 12 % of throughput and 12 µs at the median, a suspension 2 % and 3 µs more; large uploads cost the same either way (E-S8) | The turn and one suspension together at most 15 % below contract B | S4 |
+| B-S6 | 10,000 idle kept-alive connections on the JVM: memory | Not measured | Information | S6 |
+
+The numbers are from one machine with the load generator on it, the first round of each run (later rounds were disturbed); S6 repeats B-S1 on two machines before any budget is final.
+
+Benchmarks live in `…-bench`, are run on demand and are not part of the build's verification.
+
+---
+
+## 16. Decision records
+
+Each record states the decision and the alternatives that lost. Every record is in the state *Proposed* unless it says *Accepted*: ADR-S01, ADR-S04 and ADR-S05 were accepted with Q-S3, Q-S2 and Q-S1, ADR-S08 with Q-S15 (E-S3).
+
+**ADR-S01 — A new implementation after Undertow's design: a core of exchanges and handlers, the servlet container as handlers on it.** *Accepted* (Q-S3, the owner, 2026-12-06, E-S3).
+
+* **Decision.** Sections 5 and 8. Undertow's layering, names and rules are kept where they do not expose XNIO; its code is not ported.
+* **Rejected:**
+  * Wrapping Undertow, with a Scala API over it. JVM only; XNIO and reflection in a native image; not what the request asks for.
+  * A servlet container without a public core. The application uses the core directly (E-S1, F2), and Node's engine needs the seam anyway.
+  * A new design that owes nothing to Undertow (a functional HTTP library with servlets as an adapter). It would cost the familiarity the request wants, as a CDI that ignored Weld would have.
+
+**ADR-S02 — The Servlet 6.1 API in Scala types, legacy removed.** *Proposed;* Q-S4, Q-S8.
+
+* **Decision.** Section 11.
+* **Rejected:**
+  * Implementing `jakarta.servlet`. A Java API with `Locale`, `Principal` and Java annotations; it cannot link on Scala.js and contradicts the family's rule.
+  * A new API with other names. No experienced developer would find his way.
+
+**ADR-S03 — One request, one execution; no I/O threads and no worker pool.** *Proposed.*
+
+* **Decision.** Section 7.1: a virtual thread per connection on the JVM, the event loop on Node.js.
+* **Rejected:**
+  * Undertow's two pools on the JVM. They exist to avoid blocking platform threads; virtual threads remove the reason, and Node.js has no second pool to map them to.
+  * An asynchronous-only core on the JVM too, for symmetry with Node.js. It would give up the simplest correct engine and the direct style the ORM plans for.
+
+**ADR-S04 — An engine per platform behind one seam; on the JVM an engine of the project's own, on Node.js the platform's server.** *Accepted* (Q-S2, the owner, 2026-12-06, E-S3).
+
+* **Decision.** Section 6.
+* **Rejected:** see Q-S2: `jdk.httpserver` as the product's engine (no upgrade, little control); Undertow's core or Netty as the engine; a parser of the project's own on Node.js as well (identical behaviour, at the price of ignoring a hardened parser the platform brings).
+
+**ADR-S05 — Three servlet contracts: blocking with streaming, blocking with a buffered body, asynchronous.** *Accepted* (Q-S1, the owner, 2026-12-06, E-S3).
+
+* **Decision.** Section 7.3.
+* **Rejected:**
+  * An asynchronous-only servlet API, `service` returning a `Future`. It is no longer the Servlet API, and it taxes the JVM for Node's limit.
+  * Requiring WebAssembly with JSPI on Node.js. It would make the whole platform depend on an assumption nobody has verified (A-S3).
+  * Refusing synchronous servlets on Node.js. Contract B makes most of them work at the price of a limit they already have.
+
+**ADR-S06 — Deployment in a closed world: programmatic, plus discovery through Reflection's registry.** *Proposed.*
+
+* **Decision.** Section 8.2.
+* **Rejected:** `web.xml`; scanning; discovery as an implicit default that a program cannot scope.
+
+**ADR-S07 — Instances through an `InstanceFactory`; CDI is one factory, in a module of its own.** *Proposed.*
+
+* **Decision.** 8.3, 12.2.
+* **Rejected:**
+  * CDI as a dependency of the container. A servlet program without injection would carry a container.
+  * Making every web component a bean by a bean-defining annotation. A servlet without a scope has the container's lifecycle, which `Unmanaged` models exactly.
+
+**ADR-S08 — Sessions in memory behind an SPI, in the core; cookies only; no passivation.** *Accepted* (Q-S15, the owner, 2026-12-06, E-S3).
+
+* **Decision.** Sections 5.6 and 9: the SPI, the in-memory manager, the cookie configuration and the id generator are in `scala-ee-http`, as in Undertow (K12); the container's `HttpSession` is a view of the core's session.
+* **Rejected:** sessions in the container only (drafts 0.1 to 0.3), which would leave the application's handlers without sessions; serialisable sessions (Refl. ADR-007); URL rewriting, which departs from a MUST of the specification (K35, 18.3); a replicated store in the product.
+
+**ADR-S09 — An in-memory engine; conformance by logs on every platform; every difference from Undertow recorded.** *Proposed.*
+
+* **Decision.** 6.4, 18.3.
+* **Rejected:** the TCK (N-S2); testing through sockets only, which makes logs depend on timing and ports.
+
+**ADR-S10 — No request-bound state in thread-locals of the container's own.** *Proposed.*
+
+* **Decision.** 7.4: the exchange is an argument.
+* **Rejected:** a `currentRequest` accessor. It would be one more piece of state that breaks across a suspension, and CDI's injection of the request already serves the need.
+
+**ADR-S11 — Every turn of a request on the exchange's own execution; a suspension unbinds the request's contexts.** *Proposed* (new in draft 0.3, from S0, E-S9).
+
+* **Decision.** 5.1 (`execute`), 7.1, 7.4 (way 2), 7.5, 10.2: `AsyncContext.start`, listener calls and the completion run as turns on the exchange's execution, handed over with `execute` when they are triggered from elsewhere; the engine's one suspension primitive awaits inside an empty CDI snapshot.
+* **Rejected:**
+  * A new virtual thread for `AsyncContext.start` (draft 0.2). CDI's request context is meant for one thread; activation and destruction would happen on different threads.
+  * A request SPI in CDI so that a request may end anywhere (draft 0.2's XR-S2, request half). Not needed once the request ends where it began.
+  * `AsyncLocalStorage` behind CDI's Scala.js seam (way 1) as the first answer. It works with `run`, but changes CDI and makes every suspension in the process pay for Node's async hooks; it stays the answer for siblings that suspend on their own (XR-S1).
+
+---
+
+## 17. Risks, assumptions and open questions
+
+### 17.1 Risks
+
+| Id | Risk | Likelihood, impact | Mitigation |
+|---|---|---|---|
+| R-S1 | The JVM's HTTP/1.1 parser is new code facing the internet: smuggling, slow requests, resource exhaustion | Medium, high | Strictness and limits by design (14); a corpus of malformed requests as tests, sent to Undertow as well; fuzzing in S6; behind a proxy until then, as decided with Q-S2 |
+| R-S2 | Direct style on Node.js rests on the WebAssembly backend and JSPI; Reflection's generated code, CDI's proxies or the mapper may not link or may be slow there | Low since S0, high for the direct-style row | S0 ran CDI's and Reflection's programs and the container with CDI on that backend, with the same results as on JavaScript, and measured it at 0.66 of `node:http` (E-S8, E-S9). The mapper's suite has not run there; S4 runs it. Contracts B and C do not depend on it (ADR-S05) |
+| R-S3 | Request-bound state in CDI and Property assumes a request does not suspend (7.4); on Node.js with direct style two requests could see each other's request-scoped beans | Reproduced in S0 without help (E-S9); low with the engine's primitive, high | Way 2 of 7.4 in the engine's suspension primitive, verified in S0; an interleaving test in the conformance suite (18.3); XR-S1 for siblings that suspend on their own; XR-S3 for Property, not exercised in S0 |
+| R-S4 | The two engines differ in what they accept and how they answer malformed requests | Confirmed in S0: Node accepts ten of the corpus's malformed requests (E-S7), low | Recorded by the wire tests, documented as differences (6.3); the core repeats the seven head checks it can make from what Node exposes; the container's behaviour above the engine is shared code |
+| R-S5 | The buffered contract hides a memory risk: large bodies and slow readers on Node.js | Medium, medium | The entity limit and the pending-output limit, both with defaults (7.3, 14); `@Streaming` for servlets that must not be buffered |
+| R-S6 | The project is larger than it looks: HTTP/1.1, TLS, the whole Servlet API, two engines | High, medium | The scope cuts of 3.3 and 11.4; the phases deliver a usable core first (S1); what the application does not use is built last |
+| R-S7 | Performance on the JVM behind Undertow by more than the application tolerates | Low, medium | Measured in S0: 0.74 of Undertow's core and 0.96 of its servlet path, with better tails (E-S6); budgets in 15.2; the engine is small enough to optimise; `jdk.httpserver` as a baseline |
+| R-S8 | The API is frozen before the REST layer, its main consumer, exists | Medium, high | No freeze before a REST spike has run on it (S7); the seam of 6.1 stays internal |
+| R-S9 | CDI's contexts for asynchronous requests are designed for propagation between threads, not for a request whose lifetime the web module owns | Low for the request context, medium for the session context, medium | S0 against CDI as built (E-S9): the request context works when every request ends on its own execution (ADR-S11); the session context does not follow an asynchronous request or a session created mid-request, XR-S2 |
+| R-S10 | Java library types the API keeps (`InputStream`, `PrintWriter`, `Charset`) are incomplete on Scala.js | Low, medium | Checked in S0 (A-S6, E-S5): they link with the methods the API uses; `Principal` and `Locale` do not exist there and are replaced by the API's own types |
+| R-S11 | Names collide: `Cookie`, `HttpHandler`, `Headers` exist in the JDK's `jdk.httpserver` and in Undertow, which the application still imports during a migration | Medium, low | Different packages; Q-S13 |
+
+### 17.2 Assumptions
+
+| Id | Assumption | Verified in | Verdict (draft 0.3) |
+|---|---|---|---|
+| A-S1 | A blocking engine on virtual threads, one per connection, is within the budget of B-S1 against Undertow | S0 | **Verified**: 0.74 of Undertow's core, 0.96 of its servlet path, better p99 (E-S6) |
+| A-S2 | Virtual threads, `ServerSocket` and `SSLSocket` work in a GraalVM 25 native image built with `--exact-reachability-metadata` and no metadata file | S0 | **Verified**: experiments 1, 2 and 5 ran in native images, TLS 1.3 with ALPN included (E-S5, E-S6, E-S9) |
+| A-S3 | Scala.js's WebAssembly backend with JSPI runs the container, Reflection's registry and CDI on Node.js 26, with a `js.await` below a servlet's blocking read and no JavaScript frame in between | S0 | **Verified** (E-S8, E-S9), with two findings: the compiler crash of 7.1 and the copy cost of 15.2 |
+| A-S4 | Request-bound state can follow a JSPI suspension, by one of the three ways of 7.4 | S0, with CDI | **Verified** for way 2 with CDI as built, and for the platform's half of way 1 (E-S9) |
+| A-S5 | `Contexts.snapshot` and the controllers as built carry an asynchronous request that ends on another execution; if not, XR-S2 is a precondition | S0 | **Verified** for the request context, given ADR-S11; **refuted** for the session context, where XR-S2 is a precondition (E-S9) |
+| A-S6 | The Java library types of 11.1 link on Scala.js with the methods the API uses; `java.security.Principal` does not exist there | S0 | **Verified**, and `java.util.Locale` does not exist there either (E-S5) |
+| A-S7 | Node's `node:http` exposes what the seam needs: backpressure in both directions, `100-continue`, upgrade with the raw socket, per-request timeouts | S0 | **Verified** (E-S7, E-S8) |
+| A-S8 | The application's three servlets and nine handlers can be moved with changes of imports, null checks and names only | S7 | Open |
+| A-S9 | A REST layer needs nothing from the container beyond 12.7 | S7, by a spike | Open |
+| A-S10 | Every statement marked (k) holds against Undertow's sources and the specification's text | S0, step 1 | **Verified**: all 35 readings agree with the design's direction; six correct a detail (K2, K4, K15, K17, K18, K34), one records a departure from the specification (K35), one turns a remark into Q-S15 (K12) (E-S4) |
+
+### 17.3 Questions for the owner
+
+The first three shaped the design. The owner decided them on 2026-12-06 as recommended (E-S3); they are kept here with their options as the record of what was weighed, each followed by its decision. The others, in the table of 17.3.4, are open, and the body proceeds on their recommendations as working assumptions; Q-S15, added after S0, was decided on 2026-12-06 as recommended (E-S3).
+
+#### 17.3.1 Q-S1 — How does blocking servlet code run on Node.js? *Decided: (c)*
+
+**What is known.** `service` is synchronous, and a servlet's streams block (Spec ch. 2, 3). Node.js runs JavaScript on one thread that must not block. Scala.js 1.22 made its WebAssembly backend stable; with JSPI a `js.await` may suspend a whole WebAssembly stack, which gives direct style, under conditions: Node.js 25 or later, an ES module, a single module, no `@JSExport`, no JavaScript frame between `js.async` and `js.await` (doc, E-S2). The ORM's draft recommends exactly that for its own API, with a `Future` facade as the fallback, undecided (Q-O5); the mapper's resolver has the same question (R-J13). No sibling's suite has run on that backend. All three servlets of the application read their body whole, within a limit (E-S1).
+
+**The options.**
+
+| | Option | What it takes | What it means |
+|---|---|---|---|
+| (a) | **Direct style only**: Node.js means WebAssembly with JSPI; servlets block as on the JVM | A-S3 and A-S4 verified; XR-S1 in CDI | One way to write a servlet. The whole Node.js target stands on one backend and its conditions; programs for the JavaScript backend cannot run servlets |
+| (b) | **Asynchronous only on Node.js**: synchronous servlets are refused there | Nothing new | Honest and small. Every servlet written for the JVM must be rewritten for Node.js; "one source" holds for asynchronous servlets only |
+| (c) | **Buffered and asynchronous as the baseline, direct style in addition** (7.3) | Contract B in the container; (a)'s conditions only for programs that choose that backend | A synchronous servlet runs on both backends unless it must stream; streaming and blocking calls into other libraries need the WebAssembly backend or the asynchronous API. Three contracts to document instead of one |
+| (d) | **A `Future`-returning servlet API everywhere** | A different API | Uniform, and no longer servlets; the JVM pays for Node's limit (ADR-S05) |
+
+**Recommendation.** (c). The baseline needs nothing unverified and makes the common case, a request-response servlet with a bounded body, one source for every platform. Direct style is added where the program is linked for it, as an experimental row until S0 has shown A-S3 and A-S4. And decide it **together with Q-O5 and R-J13**: whether Node.js programs of the family are linked for WebAssembly with JSPI is one decision, and three documents now ask it separately. If the answer there is yes, direct style becomes the recommended form on Node.js and contract B the fallback for the JavaScript backend; if no, contract C is how a servlet waits for a database on Node.js.
+
+**Decision** (the owner, 2026-12-06, E-S3) **[D]**: (c), as recommended. Contracts B and C are the baseline on every backend; contract A on Node.js is added on the WebAssembly backend with JSPI and stays **[E]** until S0 has verified A-S3 and A-S4. The ORM's Q-O5 and the mapper's R-J13 were not decided with it and stay open in their documents, which this project does not change. (c) holds under either answer; what follows from theirs is only which contract the guide recommends first on Node.js, as the paragraph above says.
+
+**After S0** (draft 0.3): A-S3 and A-S4 are verified (17.2), so the condition the decision set for contract A is met. Draft 0.3 proposed to lift its **[E]** (13), and the owner confirmed it on 2026-12-06 **[D]** (E-S3): contract A on the WebAssembly backend is a supported addition, with request-scoped beans protected by the engine's suspension primitive (7.4, way 2). The decision itself is unchanged.
+
+**What depends on it.** Sections 7, 10 and 13. XR-S1 and XR-S3. The size of S4. What the guide tells a developer first.
+
+#### 17.3.2 Q-S2 — What does the JVM's engine stand on? *Decided: (a)*
+
+**What is known.** The request asks for a new implementation modelled on Undertow. Undertow's own engine is XNIO, an I/O framework from before virtual threads. The family's rule is to use what the platform provides and build only what is missing. The JDK provides sockets, TLS, virtual threads, and a small HTTP server, `jdk.httpserver`, that speaks HTTP/1.1 without upgrade. The application runs behind an edge (2.2).
+
+**The options.**
+
+| | Option | For | Against |
+|---|---|---|---|
+| (a) | **An engine of the project's own** on `ServerSocket`, `SSLSocket` and virtual threads (6.2) | Full control of limits, timeouts, `100-continue`, upgrade; small; nothing but the JDK in a native image; the same rules of 5.1 implemented once | A parser of our own on an attack surface (R-S1); HTTP/2 would be ours to write |
+| (b) | **`jdk.httpserver`** as the engine | No parser to write; in the JDK; works with virtual threads | No upgrade, so no WebSocket; coarse limits and timeouts; its behaviour is the JDK's to change; an API (`com.sun.net.httpserver`) outside `java.*` |
+| (c) | **Undertow's core, or Netty**, as the engine under the new API | Mature, fast, HTTP/2 included | A wrapper, not a new implementation; a large dependency with its own threading, reflection and native-image configuration; nothing learned for Node.js |
+| (d) | **(b) first, (a) later** | A core usable early | The seam is designed against the weaker engine first; work done twice |
+
+**Recommendation.** (a), with (b) built as a throwaway second engine in S0, to measure (a) against and to prove the seam carries two engines. The engine of (a) is a few thousand lines because virtual threads make it a loop; the risk it carries is named, bounded by strictness and limits, and mitigated by running behind a proxy until it is hardened.
+
+**Decision** (the owner, 2026-12-06, E-S3) **[D]**: (a), as recommended. `jdk.httpserver` is built in S0 as a throwaway second engine for comparison and is not a product; the JVM's engine is documented to run behind a proxy until the hardening of S6 (14).
+
+**What depends on it.** Section 6.2 and 14. The size of S1. WebSocket (Q-S6) needs upgrade, which (b) cannot give. HTTP/2 (Q-S5).
+
+#### 17.3.3 Q-S3 — Is the HTTP core a product of its own? *Decided: (a)*
+
+**What is known.** Undertow's core and its servlet module are separate artifacts, since 2.4 separate projects (doc, E-S2). The application writes nine handlers against the core and wraps them around the servlet chain (E-S1). The mapper's project made the same split: `scala-ee-json` beside the mapper (JM 4.1, Q-J12).
+
+**The options.**
+
+| | Option | Consequence |
+|---|---|---|
+| (a) | **`scala-ee-http` is public**, with its own name, documentation and compatibility promise | The application's handlers have a home; a REST layer and a WebSocket module can choose their floor; two APIs to keep stable |
+| (b) | **The core is internal** to `scala-ee-servlet` | One API. The application's handlers become filters, which can do most of the same, less directly; the wrapper points of 8.1 lose their meaning |
+| (c) | **Public, but in a repository of its own** (`scala-ee-http`), as Undertow now does | Clean ownership; one more repository to release, against the owner's rule of one at a time |
+
+**Recommendation.** (a): public, in this repository, as the JSON layer is in the mapper's.
+
+**Decision** (the owner, 2026-12-06, E-S3) **[D]**: (a), as recommended. `scala-ee-http` is a public artifact of this repository with its own documentation and compatibility promise; `http.spi` stays internal in 1.0 (6.1). Its name is part of Q-S13, which is open.
+
+**What depends on it.** Section 4 and 5; the names (Q-S13); whether `http.spi` ever becomes API; the migration path of the application's handlers.
+
+#### 17.3.4 Further questions
+
+| Id | Question | Recommendation | Depends on it |
+|---|---|---|---|
+| Q-S4 | Which Servlet version is the model: 6.1 (Jakarta EE 11), or 6.2, which is in development for Jakarta EE 12 with no removals announced (doc, E-S2)? | 6.1, as CDI stays on 4.1 of the same platform (CDI Q-C11) and the application compiles against 6.1.0; review 6.2 before the API freeze, as CDI did with 5.0 | 11; the conformance suite's chapters |
+| Q-S5 | HTTP/2 in 1.0? | No. HTTP/1.1 and TLS on both engines. On Node.js HTTP/2 is nearly free through `node:http2`'s compatibility API and may follow as **[E]**; on the JVM it is a second protocol implementation and waits for a need. The application speaks HTTP/1.1 to its edge | 6; R-S6 |
+| Q-S6 | WebSocket: part of this project, a module of it, or a project of its own? And when? | A module of this repository, `scala-ee-websocket`, on the core's upgrade (5.1), after 1.0's servlet part is stable (S7 or later): shared code for the framing of RFC 6455, the platform's deflater for compression, the API after Jakarta WebSocket's annotated endpoints. Not `ws` from npm (G-S9). The application has two endpoints | 10.5; the roadmap; whether the application can leave Undertow before it exists |
+| Q-S7 | Security: does the container implement the specification's declarative security, `login`, `authenticate`, `isUserInRole`? | No. A seam only: an attachment `SecurityContext` that a handler or filter of the application sets, read by `request.userPrincipal`; `logout` invalidates it. Authentication mechanisms and constraints belong to a security member of the family that does not exist; the application uses none of the declarative part (E-S1) | 11.4; a later Scala EE Security |
+| Q-S8 | Accessor style: parameterless getters as members (`request.method`), setters as assignments (`response.status = 404`), getters with parameters kept (`getHeader(name)`), as proposed in 11.1? Or Jakarta's names throughout (`getMethod()`, `setStatus(404)`)? | As proposed: it is what CDI's API does, and it reads as Scala. The price is that a ported servlet changes more than its imports. If ported code matters more than style, keep Jakarta's names throughout; a mix chosen name by name would be the worst of both | 11; A-S8; the effort of every migration |
+| Q-S9 | Where does the glue between the mapper and HTTP live: a module of this project (`scala-ee-servlet-json-mapper`), of the mapper's, or of the REST layer? | The JSON helpers here (12.3), since they need `scala-ee-json` only; the mapper's glue in the REST layer, where views, parameters and entity types are known. Until that layer exists, the mapper's document keeps it in the application (JM 16.5) | 4.1, 12.3 |
+| Q-S10 | Does the CDI module start the server by itself at `Startup` (12.2), or must the application start it? | By itself, with the customizer beans and an off switch; one line of `main`, as the application has today with RESTEasy's embedded server | 12.2 |
+| Q-S11 | Is the default character encoding of requests and responses UTF-8, against the specification's ISO-8859-1? | Yes, with a deployment setting for the old default | 8.8; one recorded difference |
+| Q-S12 | The owner decided on 2026-12-05 that nothing is published until every member of the family is at 1.0. Does that rule include this project, which was not a project then? (The mapper asks the same, JM Q-J10.) | The rule is the owner's. The cost of including it: its 1.0 follows S7 and wants a REST spike first. The recommendation is the mapper's: publish the members that are at 1.0, add this one later | 18; when the finished members are published |
+| Q-S13 | Names: project `scala-ee-servlet`; artifacts `scala-ee-http`, `scala-ee-servlet-api`, `scala-ee-servlet`, `-cdi`, `-json`, `-testkit`; packages `com.anjunar.scalaee.http` and `com.anjunar.scalaee.servlet`; Undertow's type names in the core (`HttpServerExchange`, `HttpHandler`)? | Accept: they follow the family and the model | everything that is published |
+| Q-S14 | Should the buffered contract be available on the JVM as the default too, so that a servlet behaves identically everywhere, or is it Node's fallback only (7.3)? | Node's fallback, and an option per servlet on the JVM. Streaming is the better default where it is free | 7.3; G-S6 |
+| Q-S15 | New in draft 0.3, from the survey (K12). Undertow keeps sessions in its core: `SessionManager`, the in-memory manager, the cookie configuration and the id generator are in `undertow-core`, so a handler without servlets has sessions. Should `scala-ee-http` do the same, with the container's `HttpSession` a view of the core's session? | Yes. The application's handlers are a public floor (Q-S3); a handler that needs a session should not need the servlet layer, and the container's `HttpSession`, CDI's session scope and the session listeners sit on top unchanged. **Decided** (the owner, 2026-12-06, E-S3) **[D]**: yes, as recommended; built in S1 | 5.6, 9; the size of S1 and S3; ADR-S08 |
+
+### 17.4 Requirements on the sibling projects
+
+* **XR-S1 CDI** (narrowed in draft 0.3; reproduction `exp5-jspi-unprotected`, E-S9). On Scala.js the active contexts must follow a request across a suspension. S0 showed that CDI's API as built is enough for the container's own suspensions (7.4, way 2). What remains, both additive: (1) a documented name for "run with no context active and restore afterwards", for example `Contexts.unbound[T](body: => T): T`, with a test in CDI's suite, instead of an empty snapshot taken by convention; (2) for siblings that call `js.await` themselves (the ORM's direct style), either one suspension primitive shared by the family, or CDI's Scala.js seam backed by `AsyncLocalStorage` entered with `run`, never `enterWith` (`exp5-jspi-way1-als`). Recommended: the shared primitive for 1.0. Needed for direct style on Node.js only (Q-S1).
+* **XR-S2 CDI** (rewritten in draft 0.3). The request half is withdrawn: the request context needs nothing new once every request ends on its own execution (ADR-S11; `exp5-contract-c`, `exp5-jvm-threads`). The session half, two additive requests with reproductions: (1) an asynchronous request of a session counts as running until it ends, not only inside one `run` block, so that `invalidate` does not destroy the session's beans under it; for example `enter(state): SessionRequest` and `SessionRequest.leave()`, with `run` binding the handle per turn and destruction waiting for the last handle (`exp5-session-ends-during-async`); (2) a session begun inside a request becomes active for the rest of that request, for example `SessionContextController.attach(state)`, or a session created lazily on the first use of a session-scoped bean as Weld Servlet does (k: Weld's sources were not re-read) (`exp5-session-created-in-request`). Needed by S5.
+* **XR-S3 Property.** The rule that no suspension point lies inside a batch, a delivery or anything that holds the propagation context, stated in the guide; optionally a guard. Needed for direct style on Node.js only.
+* **XR-S4 CDI.** `SessionState.id` after `changeSessionId`: documented as the initial id, or made to follow.
+* **XR-S5 JSON mapper.** None. Possibly later: `Json.parse` from bytes (12.3).
+* **XR-S6 Validation.** None.
+* **XR-S7 The ORM**, to its architecture: Q-O5 is decided in view of Q-S1, which this project has settled so that it holds under either answer (17.3.1); its unit of work per request is a filter or a set-up action of its own integration (12.6).
+* **RR-S1 Reflection.** None known. The mapper's RR-J3 (the generator stopping on a facade call) is avoided here by not describing the engine's module; a fix would lift that restriction.
+* **A REST layer** is no sibling yet. It is this project's main consumer, and its first spike is a precondition of the API freeze (R-S8).
+
+---
+
+## 18. Roadmap and acceptance criteria
+
+All of this section is **[P]**.
+
+### 18.1 Survey and proof of concept S0
+
+**Goal.** To replace knowledge by readings and assumptions by measurements before the product is designed in detail, as CDI's AP0 and the mapper's J0 did. S0's code is throwaway; its results revise this document.
+
+**Step 1, the survey** (`docs/MATERIAL.md`): Undertow's core and servlet module read in source at the versions the application uses, and the Servlet 6.1 specification read by chapter, with every (k) of this document confirmed or corrected (A-S10); the application's handlers and servlets read in full; a list of the specification's requirements with "kept", "changed" or "dropped" for each.
+
+**Step 2, the experiments.**
+
+1. **One program, four targets.** A handler and a servlet, with a filter, a session and a multipart upload, on the in-memory engine: one log on HotSpot, in a native image without metadata, on Node.js linked to JavaScript, and on Node.js linked to WebAssembly with JSPI (A-S2, A-S6).
+2. **The JVM's engine** as a prototype: HTTP/1.1 with keep-alive, chunking, `100-continue`, TLS, on virtual threads; a corpus of malformed requests; the same requests to Undertow; throughput and latency against Undertow and against a `jdk.httpserver` engine (A-S1, B-S1).
+3. **Node's engine** as a prototype: backpressure in both directions, `100-continue`, upgrade; time per request against a bare `node:http` handler; the cost of body copies (A-S7, B-S3).
+4. **Direct style on Node.js.** A servlet that reads its body in blocking style while a second request is served; Reflection's registry and CDI's container linked and run on the WebAssembly backend, with their own conformance programs (A-S3, B-S5).
+5. **Request-bound state.** Two interleaved requests, each with a request-scoped bean: under contract C with snapshots on every platform; under direct style on Node.js with each of the three ways of 7.4 (A-S4, A-S5).
+6. **CDI.** A servlet created through `Unmanaged`, a request-scoped and a session-scoped bean, an asynchronous request completed on another execution, with CDI as built (A-S5).
+
+**Exit criteria.** The logs of experiment 1 are identical on all four targets, or the differences are understood and listed. The JVM prototype answers every request of the corpus as strictly as Undertow or more so. Each assumption of 17.2 that names S0 is marked verified or refuted, with its evidence. XR-S1 and XR-S2 are written as requests with a reproduction, or withdrawn.
+
+**Kill criteria**, each of which sends the design back: virtual threads or TLS sockets do not work in the native image; the JVM prototype is more than three times slower than Undertow with no explanation that an optimisation removes; `node:http` cannot give the seam backpressure or upgrade; the family's stack does not link on the WebAssembly backend, which kills the direct-style row, not the project and not the baseline decided with Q-S1.
+
+**Result** (2026-12-06, E-S10, `docs/s0/report.md`). **The exit criteria are met and no kill criterion was reached.** About 5,000 lines of throwaway Scala in `s0/`, one sbt build, six checks that compare logs with golden files, all passing on every target they name:
+
+* Experiment 1: the same 179-line log on HotSpot, in a native image, on JavaScript and on WebAssembly (E-S5).
+* Experiment 2: the JVM's engine refuses every malformed request of the corpus where Undertow's core accepts 17; 0.74 of Undertow's core and 0.96 of its servlet path (E-S6).
+* Experiment 3: Node's engine with backpressure both ways, `100-continue`, upgrade, timeouts; Node accepts ten of the malformed requests; 0.69 of `node:http` for the servlet path on JavaScript (E-S7).
+* Experiment 4: blocking reads under JSPI; CDI's and Reflection's programs print on WebAssembly what they print on JavaScript; B-S5 (E-S8).
+* Experiments 5 and 6: servlets through `Unmanaged`, three scopes, contract C three ways, all on four targets; contract A protected by way 2; the session gaps of XR-S2 reproduced (E-S9).
+
+What S0 changed in this document is listed in Appendix C under 0.3; what it left to S1 is the report's section 10.
+
+### 18.2 Phases
+
+| Phase | Content | Needs | Acceptance |
+|---|---|---|---|
+| S0 | The survey and the proof of concept | Reflection 1.0 and CDI as published locally | 18.1; `docs/MATERIAL.md`, `docs/s0/report.md`. **Done** (draft 0.3) |
+| S1 | `scala-ee-http`: exchange, headers, cookies, receiver and sender, `execute`, the in-memory engine, the JVM's engine (HTTP/1.1), Node's engine with the core's head checks, `PathHandler`, `ResourceHandler`, redirect and response-code handlers, limits and timeouts; sessions (5.6): the SPI, the in-memory manager with expiry and its cap, the cookie configuration, the id generator, `SessionHandler` | S0 (Q-S2, Q-S3 and Q-S15 are decided) | The core's conformance programs identical on all targets; the wire tests on both engines; the malformed-request corpus; one of the application's handlers ported as a test; B-S1 and B-S3 within the budgets of 15.2, the receiver profiled for large bodies |
+| S2 | The container: the API, deployment and discovery, mapping, filters, listeners, the servlet context, request and response, error pages, dispatch; contracts A (JVM) and B | S1; Q-S4, Q-S8 | Conformance programs by chapter 2 to 6, 9, 11, 12; every deployment problem as a negative test; B-S2, B-S4 |
+| S3 | `HttpSession` and the session listeners over the core's sessions, forms, multipart, encodings, the default servlet, welcome files | S2 | Chapter 7; uploads within and beyond the limits on both engines |
+| S4 | Asynchronous processing, read and write listeners, upgrade; direct style on Node.js on the WebAssembly backend with JSPI (Q-S1; A-S3 and A-S4 verified in S0) | S3 | Asynchronous conformance programs with deterministic interleaving on the in-memory engine; the interleaving of two suspended requests with request-scoped beans (way 2); the mapper's suite on the WebAssembly backend; B-S5 |
+| S5 | `scala-ee-servlet-cdi`, `scala-ee-servlet-json`, the test kit | S4; CDI 1.0; XR-S2 (the session half) for sessions over asynchronous requests and sessions created mid-request; XR-S1 (1) for the named empty snapshot, optional; `scala-ee-json` | The built-in beans; contexts over asynchronous requests; the scenarios of E-S9 as conformance programs; a duplicate mapping failing `cdiValidate`; a native image with CDI and no metadata |
+| S6 | TLS on both engines, graceful shutdown, compression, the proxy handler; hardening: fuzzing the JVM's parser; the comparison with Undertow and `docs/differences-from-undertow.md`; benchmarks | S5 | B-S1, B-S6; every difference recorded and either accepted or fixed |
+| S7 | A pilot (the application's three MCP servlets and its handlers, on a branch of the application, at the owner's word); a REST spike on the container; the API freeze, `apiCheck`, the guide | S6; the application | A-S8, A-S9; every **[E]** decided |
+| later | WebSocket (Q-S6); HTTP/2 (Q-S5); a `servletValidate` for builds without CDI | | |
+
+The core is usable after S1, synchronous servlets on the JVM and on Node.js after S3. Nothing before S5 needs CDI.
+
+### 18.3 Tests and conformance
+
+* **Conformance programs** are `main` programs on the in-memory engine whose logs are compared with golden files on HotSpot, in a native image and on Node.js, as in the siblings (4.4). They are organised by chapter of the specification, each case naming the requirement it shows.
+* **Wire tests** send bytes to a listening engine with a raw client and compare the bytes that come back, for both engines; the malformed-request corpus is among them. Expected differences between the engines are listed in one file, and a new one fails the build.
+* **The comparison with Undertow** (`spikes/undertow-compare`, JVM only, never published): the same deployment as Java servlets on Undertow, the same requests, the responses compared. `docs/differences-from-undertow.md` records every difference with its reason, as CDI's `differences-from-weld.md` does. Known already: UTF-8 as the default encoding (Q-S11, K34); no URL rewriting, a departure from a MUST of the specification (9.2, K35); no `web.xml`; headers changed after the response started throw, where Undertow's core drops them silently (5.1, K15).
+* **Interleaving tests** on the in-memory engine's scheduler: two requests whose turns alternate in every order, for sessions, asynchronous requests and, with CDI, contexts.
+* **A scan of the class files** of shared code finds no thread, no reflection, no `java.time`, no `jakarta.` and no `javax.` (4.2).
+* **`apiCheck`** guards the public API from 1.0 on.
+
+---
+
+## Appendix A — Evidence
+
+| Id | Kind | What | Where |
+|---|---|---|---|
+| E-S1 | src, counts | How `anjunar-stack` (`38b80ce8`) uses Undertow, the Servlet API, JAX-RS and WebSocket: dependencies and versions, import counts, the calls on the exchange, the request and the session, the server's set-up, with the commands; findings F1 to F7. Counts are text counts and approximate | `docs/evidence/E-S1-usage-counts.txt` |
+| E-S2 | doc | Public documentation and announcements read through a web search on 2026-12-06, in the author's words, not run: Undertow's architecture (workers, listeners, the handler chain; non-blocking handlers on I/O threads, blocking work dispatched to the worker pool); Undertow 2.4.0.Final of May 2026 and the move of its servlet and WebSocket code to the project `undertow-ee` (`io.undertow.ee`), 2.0.0.Final for Jakarta EE 11; Jakarta Servlet 6.2 planned for Jakarta EE 12 with no removals listed; Scala.js 1.22 declaring the WebAssembly backend stable, `js.async` and `js.await` on it requiring JSPI and Node.js 25. The sources are in Appendix B. Several are mailing-list posts and aggregator pages rather than primary documentation | Appendix B |
+| E-S3 | rec | The owner's decisions: what was put to him, his answer in his words, and how it is recorded. 2026-12-06: Q-S1, Q-S2 and Q-S3 as recommended | `docs/evidence/E-S3-owner-decisions.md` |
+| E-S4 | src, spec | S0's survey: 35 statements of drafts 0.1 and 0.2 read against Undertow's sources (`undertow-core` 2.4.3.Final, `io.undertow.ee:undertow-servlet` 2.0.2.Final), the Servlet 6.1 specification's AsciiDoc at `6.1.0-RELEASE` and the API's 6.1.0 sources, each confirmed or corrected with file and line (K1 to K35); the application's handlers and servlets in full; the specification's requirements by chapter with "kept", "changed" or "dropped" | `docs/MATERIAL.md` |
+| E-S5 | run | Experiment 1: one program on HotSpot, in a native image, on JavaScript and on WebAssembly; the four logs, the summary, the native image's build log | `docs/s0/evidence/exp1/` |
+| E-S6 | run, bench | Experiment 2: the JVM's engine on HotSpot and in a native image; the malformed-request corpus against Undertow's core and servlet path; B-S1 | `docs/s0/evidence/exp2/` |
+| E-S7 | run, bench | Experiment 3: Node's engine on JavaScript and WebAssembly; the corpus against Node; B-S3 (two runs); the copies between buffers and arrays | `docs/s0/evidence/exp3/` |
+| E-S8 | run, bench | Experiment 4: direct style under JSPI; CDI's and Reflection's programs on WebAssembly compared with JavaScript; B-S5 (two runs) | `docs/s0/evidence/exp4/` |
+| E-S9 | run | Experiments 5 and 6: request-bound state and CDI as built, on four targets; the logs, the summary, `cdiReport` of the deployment | `docs/s0/evidence/exp5-6/` |
+| E-S10 | rec | S0's report: results, verdicts, the requirements on CDI, how to reproduce, what S1 inherits | `docs/s0/report.md` |
+
+Drafts 0.1 and 0.2 ran no experiment; draft 0.3 rests on S0 (E-S4 to E-S10), whose code is in `s0/` and is not published. The siblings' evidence it relies on, by id: E-C35 (the session scope through a web SPI), E-C45 (`Unmanaged`), E-C56 (contexts on Scala.js); E-J3 (the mapper's proof of concept, for the cost of Validation in a bundle and the generator's limit on facades); E-V12 (what does not link on Scala.js); E-O9 (Scala.js on WebAssembly, read, not run).
+
+## Appendix B — Sources
+
+Read on 2026-12-06 in the owner's working directory; none was changed.
+
+| Source | Revision | Read |
+|---|---|---|
+| `scala-ee-cdi/docs/ARCHITECTURE.md` | draft 0.37 | 1, 2, 7, 12, 13; `scala-ee-cdi-api/…/context/Annotations.scala` (the controllers, `Contexts`); the Scala.js `Platform` of the runtime; `spi/Beans.scala` for the API's naming |
+| `scala-ee-json-mapper/docs/ARCHITECTURE.md` | draft 0.5 | 1, 3, 4, 15 to 21 |
+| `scala-ee-reflection/docs/guide/framework-authors.md` | 1.0 | whole |
+| `scala-ee-property` | working tree | `core/…/internal/Context.scala` (how the propagation context is held); the project's rules |
+| `scala-ee-orm/docs/ARCHITECTURE.md`, `docs/evidence/E-O9-platform-sources.md` | draft 0.2 | 10.1, Q-O5; whole |
+| `anjunar/anjunar-stack` | `38b80ce8` | `ApplicationMain.scala`, `http/Handlers.scala`, the build's dependencies, and the counts of E-S1 |
+
+Not read for drafts 0.1 and 0.2, and therefore marked (k) there: Undertow's sources; the text of the Jakarta Servlet 6.1 specification; the Scala EE Validation and Property architecture documents beyond what their siblings cite.
+
+Read for draft 0.3 (S0's survey, E-S4; revisions and files are listed in `docs/MATERIAL.md`): `undertow-core` 2.4.3.Final and `io.undertow.ee:undertow-servlet` 2.0.2.Final in source; the Jakarta Servlet 6.1 specification's text and the API's sources; the application's handlers and servlets in full. Run, not only read: Reflection 1.0, CDI and its test program, and Reflection's link check, as published in the owner's local repository, on HotSpot, in a native image and on Node.js with both backends (E-S5 to E-S9). Weld's sources were not read; the two statements about Weld in XR-S2 are marked (k). The Validation and Property documents are still read only through their siblings' citations.
+
+Public pages (E-S2):
+
+* Undertow documentation, architecture overview and request lifecycle: <https://undertow.io/undertow-docs/undertow-docs-2.1.0/>, <https://undertow.io/undertow-docs/undertow-docs-2.0.0/undertow-request-lifecycle.html>
+* Undertow 2.4.0 release thread: <https://groups.google.com/g/undertow-dev/c/oGpGGjFP8IQ>; the `undertow-ee` groups: <https://groups.google.com/g/undertow-dev/c/KbYfJVFFaZc>
+* Jakarta Servlet 6.2: <https://jakarta.ee/specifications/servlet/6.2/>; Jakarta Servlet 6.1 specification: <https://jakarta.ee/specifications/servlet/6.1/jakarta-servlet-spec-6.1.pdf>
+* Scala.js WebAssembly backend: <https://www.scala-js.org/doc/project/webassembly.html>; Scala.js 1.22.0: <https://www.scala-js.org/news/2026/06/20/announcing-scalajs-1.22.0/>; Scala.js 1.19.0 (`js.async`, `js.await`): <https://www.scala-js.org/news/2025/04/21/announcing-scalajs-1.19.0/>
+
+## Appendix C — Change log
+
+| Draft | Date | Change |
+|---|---|---|
+| 0.1 | 2026-12-06 | First draft, written at the owner's request from a survey of the application's use of Undertow (E-S1), the siblings' documents and public documentation (E-S2). Nothing is decided: fourteen questions are open, three of them the owner's decisions on which the design turns (Q-S1 to Q-S3). No experiment was run; Undertow's sources and the specification's text were not re-read, and what rests on the author's knowledge of them is marked (k). |
+| 0.2 | 2026-12-06 | The owner decided Q-S1, Q-S2 and Q-S3 as recommended (E-S3, his "Ja alles gut so, genauso bauen"). Status; the markers' table (**[D]** now also cites E-S3); the header's names; 1 (the comparison table, the three decisions, the next step); 4.1 (the core public); 6.2 (the engine decided, behind a proxy until S6); 7.3 (the three contracts decided); 12.6 and 17.4 XR-S7 (Q-O5 stays open, Q-S1 holds under either answer); 13 (the JSPI row experimental until S0, not waiting for a decision); 16 (ADR-S01, ADR-S04, ADR-S05 *Accepted*); 17.1 R-S1, R-S2; 17.3 (each of the three with its decision); 18.1 kill criteria, 18.2 S1 and S4; Appendix A E-S3. Q-S4 to Q-S14 stay open. Nothing is built. |
+| 0.3 | 2026-12-06 | S0 done (E-S4 to E-S10), started at the owner's word ("Wir können mit dem scala-ee-servlet anfangen"). Status and markers (**(spec)** added; every (k) about Undertow or the specification replaced by a reading); 1 and 2.1 (Undertow deploys programmatically, K2; sessions in its core, K12); 3.3; 5.1 (`execute`, `dispatch()` reduced to "stays open", rules from K15 and the experiments); 5.2, 5.3, 5.5; 6.2 and 6.3 (what S0 measured; Node's parser lenient on ten requests, the core's head checks); 7.1 (JSPI verified, the compiler pitfall, every turn on the exchange's execution); 7.4 (the three ways tried, way 2 chosen); 7.5, 10.1, 10.2 (`AsyncContext.start` no longer on a new virtual thread); 8, 9, 11 (readings cited; URL rewriting recorded as a departure from a MUST, K35; encoding defaults, K34; `ServletConnection`); 9.5 and 12.2 (what S0 found with CDI); 13 (native image verified; the JSPI row proposed out of **[E]**); 14 (the corpus); 15.2 (measurements and proposed budgets); 16 (ADR-S08 amended, ADR-S11 new); 17.1 risks, 17.2 verdicts, 17.3.1 the condition of Q-S1 met, 17.3.4 Q-S15 new; 17.4 XR-S1 narrowed, XR-S2 rewritten; 18.1 the result, 18.2 S1, S4, S5, 18.3; Appendices A and B. Nothing of the product is built; S0's code is throwaway. |
+| 0.4 | 2026-12-06 | The owner approved S0's two open points ("Alle Punkte freigegeben", E-S3): Q-S15 decided, sessions in the core (status, 1, 2.1, 4.1, 4.3, a new 5.6 read against `io.undertow.server.session`, 9, ADR-S08 *Accepted*, 17.3.4, 18.2 S1 and S3); the JSPI row out of **[E]** (13, 17.3.1). Nothing is built. |

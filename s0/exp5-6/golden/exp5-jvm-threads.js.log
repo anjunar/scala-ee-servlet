@@ -1,0 +1,2 @@
+[per-platform]
+  not on this platform: Scala.js has one thread; contract C's later turns are exp5-contract-c

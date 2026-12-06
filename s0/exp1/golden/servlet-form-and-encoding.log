@@ -1,0 +1,4 @@
+POST /form?q=%E2%82%AC -> 200
+  Content-Type: text/plain; charset=UTF-8
+  body: name=J<fc>rgen M<fc>ller x=1,2 q=<20ac> names=q,name,x encoding=UTF-8
+  events: head 200 length=62, body 62, end

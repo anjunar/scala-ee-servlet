@@ -1,0 +1,5 @@
+  handshake: protocol TLSv1.3, ALPN 'http/1.1', peer CN=localhost
+GET /hello over TLS, one connection -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET /thread over TLS, one connection -> 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+GET /later over TLS, one connection -> 200 OK [Content-Type: text/plain; Content-Length: 27] body 'completed by another thread'
+  20 concurrent TLS connections: 20 answered 200

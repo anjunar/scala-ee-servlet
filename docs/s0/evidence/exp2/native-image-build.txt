@@ -1,0 +1,73 @@
+Warning: Using a deprecated option --no-fallback from command line. No effect, no replacement available
+Warning: Option 'FallbackThreshold' is deprecated and might be removed in a future release: It no longer has any effect, and no replacement is available. Please refer to the GraalVM release notes.
+========================================================================================================================
+GraalVM Native Image: Generating 'conformance-image.exe' (executable)...
+========================================================================================================================
+For detailed information and explanations on the build output, visit:
+https://github.com/oracle/graal/blob/master/docs/reference-manual/native-image/BuildOutput.md
+------------------------------------------------------------------------------------------------------------------------
+[1/8] Initializing...                                                                                   (3,4s @ 0,27GiB)
+ Builder configuration:
+ - Java version: 25.0.4.1+1-LTS, vendor version: Oracle GraalVM 25.3.4.1+1.1
+ - Graal compiler: optimization level: 2, target machine: x86-64-v3, PGO: ML-inferred
+ - C compiler: cl.exe (microsoft, x64, 19.44.35229)
+ - Assertions: disabled, system assertions: disabled
+ Image configuration:
+ - Garbage collector: Serial GC (max heap size: 80% of RAM)
+ - Assertions: disabled (class-specific config may apply), system assertions: disabled
+------------------------------------------------------------------------------------------------------------------------
+Build resources:
+ - 27.00GiB of memory (85% of system memory because less than 8GiB available)
+ - 28 thread(s) (100,0% of 28 available processor(s), determined at start)
+[2/8] Performing analysis...  [*****]                                                                   (4,7s @ 0,71GiB)
+    7.331 types,   9.021 fields, and  37.379 methods found reachable
+      486 types,      72 fields, and   1.464 methods registered for reflection
+       76 types,      57 fields, and      67 methods registered for JNI access
+       58 resource accesses registered with 171,41KiB total size
+        4 native libraries: crypt32, ncrypt, version, winhttp
+[3/8] Building universe...                                                                              (0,9s @ 0,84GiB)
+[4/8] Parsing methods...      [**]                                                                      (2,0s @ 0,91GiB)
+[5/8] Inlining methods...     [***]                                                                     (0,2s @ 0,96GiB)
+[6/8] Compiling methods...    [***]                                                                    (10,1s @ 1,69GiB)
+[7/8] Laying out methods...   [**]                                                                      (2,4s @ 1,03GiB)
+[8/8] Creating image...       [*]                                                                       (1,3s @ 1,09GiB)
+  16,40MiB (53,07%) for code area:    20.759 compilation units
+  13,81MiB (44,69%) for image heap:  202.501 objects and 6 resources
+ 709,69KiB ( 2,24%) for other data
+  30,91MiB in total image size, 30,91MiB in total file size
+------------------------------------------------------------------------------------------------------------------------
+Top 10 origins of code area:                                Top 10 object types in image heap:
+   1,83MiB o.g.n.runtime/com.oracle.svm.core.code              3,97MiB byte[] for code metadata
+   1,20MiB java.base/sun.security.ssl                          2,39MiB byte[] for string data
+ 998,37KiB java.base/java.util                                 1,38MiB java.base/java.lang.String
+ 825,76KiB java.base/com.sun.crypto.provider                 948,63KiB java.base/java.lang.Class
+ 751,16KiB scala.collection.immutable                        814,82KiB byte[] for general heap data
+ 516,28KiB java.base/sun.security.provider                   801,83KiB o.g.n.runtime/c.o.s.core.hub.DynamicHubCompanion
+ 500,32KiB java.base/sun.security.x509                       421,84KiB heap alignment
+ 492,24KiB java.base/java.lang.invoke                        333,06KiB byte[] for reflection metadata
+ 484,93KiB java.base/java.lang                               297,04KiB java.base/java.lang.Object[]
+ 466,17KiB java.base/java.util.concurrent                    208,59KiB java.base/java.lang.String[]
+   8,45MiB for 229 more packages                               2,34MiB for 1976 more object types
+                            Use '--emit build-report' to create a report with more details.
+------------------------------------------------------------------------------------------------------------------------
+Security report:
+ - Binary includes Java deserialization.
+ - CycloneDX SBOM with 8 component(s) is embedded in binary (643B).
+ - Advanced obfuscation not enabled; enable with '-H:AdvancedObfuscation=""' (experimental support).
+------------------------------------------------------------------------------------------------------------------------
+Recommendations:
+ G1GC: Use the G1 GC ('--gc=G1') for improved latency and throughput.
+ PGO:  Use Profile-Guided Optimizations ('--pgo') for improved throughput.
+ FUTR: Use '--future-defaults=all' to prepare for future releases.
+ HEAP: Set max heap for improved and more predictable memory usage.
+ CPU:  Enable more CPU features with '-march=native' for improved performance.
+------------------------------------------------------------------------------------------------------------------------
+                       2,3s (8,9% of total time) in 570 GCs | Peak RSS: 2,93GiB | CPU load: 17,00
+------------------------------------------------------------------------------------------------------------------------
+Build artifacts:
+ C:\Users\Patrick\IdeaProjects\scala-ee-servlet\s0\target\s0\exp2\conformance-image.exe (executable, 30,91MiB)
+========================================================================================================================
+Finished generating 'conformance-image' in 25,7s.
+
+The build process encountered 4 warnings.
+

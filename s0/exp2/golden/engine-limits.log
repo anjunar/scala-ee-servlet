@@ -1,0 +1,10 @@
+request line over 100 bytes -> 414 URI Too Long [Content-Length: 0; Connection: close] (closed)
+header section over 400 bytes -> 431 Request Header Fields Too Large [Content-Length: 0; Connection: close] (closed)
+11 headers -> 431 Request Header Fields Too Large [Content-Length: 0; Connection: close] (closed)
+Content-Length 200 over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+chunked 150 bytes over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+malformed chunk size read by the handler -> 400 Bad Request [Content-Length: 0] (closed)
+slow head: no blank line within 300 ms -> 408 Request Timeout [Content-Length: 0; Connection: close] (closed)
+  answered after 300 ms and before 1500 ms: true
+idle connection -> no response (closed), after 500 ms and before 2000 ms: true
+  reported: RequestTooBigException: request body exceeds 100 bytes | RequestTooBigException: request body exceeds 100 bytes | HttpStatusException: malformed chunk size

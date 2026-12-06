@@ -1,0 +1,2 @@
+GET /big?mb=32 written with flushes, the client reading only after 300 ms -> 200, 33554432 bytes, all 'b': true
+  the servlet's flushes suspended until drain: true

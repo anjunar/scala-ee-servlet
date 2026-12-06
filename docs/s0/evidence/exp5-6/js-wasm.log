@@ -1,0 +1,100 @@
+=== exp6-servlets
+GET /cdi/hello?name=Ada, no session -> 200 'Hello, Ada; request bean 1; cart [no session]'
+  log: HelloServlet @PostConstruct, injected: Hello, injection
+  log: request bean 1 destroyed (tag '')
+GET /cdi/hello?name=Bob&start-session -> 200 'Hello, Bob; request bean 2; cart [ContextNotActiveException]'
+  log: session context of s6-1 initialized
+  log: request bean 2 destroyed (tag '')
+GET /cdi/hello?name=Cy, in the session -> 200 'Hello, Cy; request bean 3; cart [Cy]'
+  log: request bean 3 destroyed (tag '')
+GET /cdi/hello?name=Di, in the session -> 200 'Hello, Di; request bean 4; cart [Cy,Di]'
+  log: request bean 4 destroyed (tag '')
+deployment stopped
+  log: HelloServlet @PreDestroy
+  log: cart destroyed with [Cy,Di]
+  log: session context of s6-1 destroyed
+=== exp5-contract-c
+GET /session/new -> 200 'session c-1'
+  log: session context of c-1 initialized
+A, completed by AsyncContext.start -> still open
+B, completed by plain code with a snapshot -> still open
+C, completed by a Future on a propagating execution context -> still open
+  log: A: first turn, request bean 5
+  log: B: first turn, request bean 6
+  log: C: first turn, request bean 7
+  between the turns, a request-scoped bean from outside: ContextNotActiveException
+  scheduler ran 2 tasks: C completes
+C -> 200 'tag=C'
+  log: C: Future on a propagating execution context, request bean 7, tag 'C'
+  log: request bean 7 destroyed (tag 'C')
+  B's task ran on the scenario's execution; scheduler ran 1 tasks
+B -> 200 'tag=B'
+  log: B: another execution, tag outside the snapshot: ContextNotActiveException, inside: B; cart.add: ok
+  log: request bean 6 destroyed (tag 'B')
+  scheduler ran 1 tasks
+A -> 200 'tag=A'
+  log: A: AsyncContext.start, request bean 5, tag 'A'
+  log: request bean 5 destroyed (tag 'A')
+GET /session/list -> 200 'cart [A-first,B-first,C-first,C-late,B-late,A-late]'
+  log: cart destroyed with [A-first,B-first,C-first,C-late,B-late,A-late]
+  log: session context of c-1 destroyed
+=== exp5-session-ends-during-async
+GET /session/new -> 200 'session x-1'
+  log: session context of x-1 initialized
+R1, asynchronous, in the session -> still open
+  log: R1: first turn, request bean 8
+R2: GET /session/invalidate, in the session -> 200 'invalidated'
+  log: cart destroyed with [R1-first]
+  log: session context of x-1 destroyed
+  scheduler ran 1 tasks
+R1 -> 200 'tag=R1'
+  log: R1: another execution, tag outside the snapshot: ContextNotActiveException, inside: R1; cart.add: ContextNotActiveException
+  log: request bean 8 destroyed (tag 'R1')
+=== exp5-session-created-in-request
+GET /session/new-and-cart -> 200 'session n-1; cart.add in the request that created it: ContextNotActiveException'
+  log: session context of n-1 initialized
+GET /session/cart, in the session -> 200 'cart [y]'
+  log: cart destroyed with [y]
+  log: session context of n-1 destroyed
+=== exp5-jvm-threads
+[per-platform]
+  not on this platform: Scala.js has one thread; contract C's later turns are exp5-contract-c
+=== exp5-jspi-way2
+[per-platform]
+A sends half its body and suspends in its read; B the same; then the rest of A's body, then of B's
+A -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 31] body 'id=A tag-after=A same-bean=true'
+B -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 31] body 'id=B tag-after=B same-bean=true'
+  log: A: read 'aaaaaAAAAA' in blocking style; after the suspension: tag A, the same bean true
+  log: request bean 9 destroyed (tag 'A')
+  log: B: read 'bbbbbBBBBB' in blocking style; after the suspension: tag B, the same bean true
+  log: request bean 10 destroyed (tag 'B')
+  afterwards, outside any turn, a request-scoped bean: ContextNotActiveException
+  turns still suspended: 0
+=== exp5-jspi-way1-als
+[per-platform]
+storage.run(store, turn): A suspends, B suspends, A resumes, B resumes
+  A: before its suspension, store turn-A
+  the caller, after A suspended: store none
+  B: before its suspension, store turn-B
+  the caller, after B suspended: store none
+  A: after its suspension, store turn-A
+  the caller, after A resumed and ended: store none
+  B: after its suspension, store turn-B
+storage.enterWith(store) inside the turn: C suspends, D suspends, C resumes, D resumes
+  C: before its suspension, store turn-C
+  the caller, after C suspended: store turn-C
+  D: before its suspension, store turn-D
+  the caller, after D suspended: store turn-D
+  C: after its suspension, store turn-C
+  D: after its suspension, store turn-D
+  turns still suspended: 0
+=== exp5-jspi-unprotected
+[per-platform]
+A sends half its body and suspends in its read; B the same; then the rest of A's body, then of B's
+A -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 32] body 'id=A tag-after=B same-bean=false'
+B -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 56] body 'id=B tag-after=ContextNotActiveException same-bean=false'
+  log: A: read 'aaaaaAAAAA' in blocking style; after the suspension: tag B, the same bean false
+  log: B: read 'bbbbbBBBBB' in blocking style; after the suspension: tag ContextNotActiveException, the same bean false
+  afterwards, outside any turn, a request-scoped bean: A
+  turns still suspended: 0
+  reported: ContextNotActiveException: No request context (@RequestScoped) is active on thread main

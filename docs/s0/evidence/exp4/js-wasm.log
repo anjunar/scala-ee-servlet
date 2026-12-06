@@ -1,0 +1,23 @@
+=== direct-blocking-read
+GET /fast while A waits for the rest of its body -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 4] body 'fast'
+POST /upload A, 5 bytes, then 5 more after GET /fast -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 37] body 'buffered=false id=A body=hello|world|'
+  events in order: upload A read 'hello', fast served, upload A read 'world'
+  A's turn suspended: true
+=== direct-interleaved
+50 requests, each suspended inside its body -> statuses 200
+  each read its own body: true
+  all 50 suspended at the same time: true
+=== direct-expect-continue
+POST /upload with Expect: 100-continue -> 100 Continue | 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 30] body 'buffered=false id=E body=body|'
+POST /fast with Expect: 100-continue, the body never read -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 4] {Connection: close} body 'fast'
+=== direct-request-backpressure
+POST /slow-upload, 8 MB read in blocking style with sleeps -> 200 OK [Content-Length: 16] body 'received=8388608'
+  the client's writes were held back by the server: true
+=== direct-response-backpressure
+GET /big?mb=32 written with flushes, the client reading only after 300 ms -> 200, 33554432 bytes, all 'b': true
+  the servlet's flushes suspended until drain: true
+=== direct-failures
+POST /fail-after-read, the servlet throws after its read resumed -> 500 Internal Server Error [Content-Type: text/plain; charset=UTF-8; Content-Length: 21] body 'Internal Server Error'
+GET /fast after a client went away in the middle of a blocking read -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 4] body 'fast'
+  turns still suspended: 0
+  reported: IllegalStateException: after a suspension | IOException: the request body failed | IOException: the connection is closed

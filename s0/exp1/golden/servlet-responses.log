@@ -1,0 +1,24 @@
+GET /error -> 404
+  Content-Type: text/plain; charset=UTF-8
+  body: nothing here
+  events: head 404 length=12, body 12, end
+GET /redirect -> 302
+  Location: /elsewhere
+  events: head 302 length=0, body 0, end
+GET /throw -> 500
+  Content-Type: text/plain; charset=UTF-8
+  body: Internal Server Error
+  events: head 500 length=21, body 21, end
+GET /large -> 200
+  Content-Type: text/plain; charset=UTF-8
+  body: 20000 bytes
+  events: head 200 chunked, body 8192, body 8192, body 3616, end
+GET /bytes -> 200
+  Content-Type: application/octet-stream
+  body: <1><2><3>
+  events: head 200 length=3, body 3, end
+GET /both -> 500
+  Content-Type: text/plain; charset=UTF-8
+  body: Internal Server Error
+  events: head 500 length=21, body 21, end
+  reported: IllegalStateException: servlet failed | IllegalStateException: getOutputStream() was called before getWriter()

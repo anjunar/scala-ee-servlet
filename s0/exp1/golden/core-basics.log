@@ -1,0 +1,10 @@
+GET /core/hello -> 200
+  body: hello
+  events: head 200 length=5, body 5, end
+HEAD /core/hello -> 200
+  events: head 200 length=5, body 5 dropped, end
+GET /core/static/a/b%20c.css?x=1 -> 200
+  body: relative=/a/b c.css query=x=1
+  events: head 200 length=29, body 29, end
+GET /nothing -> 404
+  events: head 404 length=0, end

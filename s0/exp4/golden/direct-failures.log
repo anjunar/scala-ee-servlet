@@ -1,0 +1,4 @@
+POST /fail-after-read, the servlet throws after its read resumed -> 500 Internal Server Error [Content-Type: text/plain; charset=UTF-8; Content-Length: 21] body 'Internal Server Error'
+GET /fast after a client went away in the middle of a blocking read -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 4] body 'fast'
+  turns still suspended: 0
+  reported: IllegalStateException: after a suspension | IOException: the request body failed | IOException: the connection is closed

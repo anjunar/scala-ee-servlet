@@ -1,0 +1,26 @@
+  listener: created sid-1
+GET /count -> 200
+  Set-Cookie: JSESSIONID=sid-1; Path=/; HttpOnly; SameSite=Lax
+  body: session=sid-1 new=true n=1
+  events: head 200 length=26, body 26, end
+GET /count (cookie sid-1) -> 200
+  body: session=sid-1 new=false n=2
+  events: head 200 length=27, body 27, end
+  listener: id changed sid-1 -> sid-2
+GET /login (cookie sid-1) -> 200
+  Set-Cookie: JSESSIONID=sid-2; Path=/; HttpOnly; SameSite=Lax
+  body: new id=sid-2
+  events: head 200 length=12, body 12, end
+GET /peek (old cookie sid-1) -> 200
+  body: session=none
+  events: head 200 length=12, body 12, end
+GET /count (cookie sid-2) -> 200
+  body: session=sid-2 new=false n=3
+  events: head 200 length=27, body 27, end
+  listener: destroyed sid-2
+GET /logout (cookie sid-2) -> 200
+  body: bye
+  events: head 200 length=3, body 3, end
+GET /peek (cookie sid-2) -> 200
+  body: session=none
+  events: head 200 length=12, body 12, end

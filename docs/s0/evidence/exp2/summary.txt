@@ -1,0 +1,6 @@
+S0 experiment 2 (docs/ARCHITECTURE.md 18.1): the JVM engine on HotSpot and as a native image, compared with exp2/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 8 scenarios (0 with per-platform golden files), 55 lines, identical to the golden files
+native-image: 8 scenarios (0 with per-platform golden files), 55 lines, identical to the golden files
+raw output identical to the JVM's: native-image (the [per-platform] scenarios differ by design)
+result: PASS

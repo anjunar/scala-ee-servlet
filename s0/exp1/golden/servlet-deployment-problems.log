@@ -1,0 +1,4 @@
+  W101 url-pattern '/x' is mapped to servlets a and b (Spec 12.2)
+  W103 servlet b: illegal url-pattern 'a/*'
+  W103 servlet b: illegal url-pattern '*.y/z'
+  W102 filter mapping names an unknown filter ghost

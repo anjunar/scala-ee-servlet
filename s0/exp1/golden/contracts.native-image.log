@@ -1,0 +1,5 @@
+[per-platform]
+POST /echo -> 200
+  body: platform=jvm buffered=false read='hello'
+  events: 100-continue, head 200 length=40, body 40, end
+  System.lineSeparator: <d><a>

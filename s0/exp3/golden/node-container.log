@@ -1,0 +1,5 @@
+POST /form -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 26] body 'buffered=true name=J<c3><bc>rgen'
+GET /count -> 200 OK [Set-Cookie: JSESSIONID=sid-1; Path=/; HttpOnly; SameSite=Lax; Content-Length: 17] body 'session=sid-1 n=1'
+GET /count (cookie) -> 200 OK [Content-Length: 17] body 'session=sid-1 n=2'
+GET /async -> 200 OK [Content-Length: 25] body 'completed in a later turn'
+GET /big -> 200 OK [Transfer-Encoding: chunked] body '20000 bytes'

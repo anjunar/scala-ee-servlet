@@ -1,0 +1,3 @@
+50 requests, each suspended inside its body -> statuses 200
+  each read its own body: true
+  all 50 suspended at the same time: true

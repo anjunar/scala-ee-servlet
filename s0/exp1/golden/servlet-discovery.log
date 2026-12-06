@@ -1,0 +1,11 @@
+  servlet ApiServlet /api/* async=true
+  servlet HelloServlet /hello async=false
+  filter TrailFilter
+GET /hello?name=Node -> 200
+  Content-Type: text/plain; charset=UTF-8
+  body: Hello, Node
+  events: head 200 length=11, body 11, end
+GET /api/orders/7 -> 200
+  Content-Type: application/json; charset=UTF-8
+  body: {"path":"/orders/7","trail":"filtered"}
+  events: head 200 length=39, body 39, end

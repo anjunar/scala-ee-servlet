@@ -1,0 +1,6 @@
+[per-platform]
+30 asynchronous requests at once, completed on pool threads (snapshot, start, propagating) -> statuses 200
+  each saw its own request bean: true
+  a pool thread outside the snapshot has no request context: true
+  each request bean destroyed exactly once: true
+  every request ended on a connection's virtual thread, not a pool thread: true

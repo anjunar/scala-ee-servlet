@@ -1,0 +1,7 @@
+GET / -> 200
+  Content-Type: text/plain
+  X-Order: second-registered
+  X-Order: first-registered
+  body: committed
+  events: head 200 length=9, body 9, end
+  after the commit: IllegalStateException: header 'X-Late' changed after the response started | IllegalStateException: status changed after the response started

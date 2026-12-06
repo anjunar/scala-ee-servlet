@@ -1,0 +1,5 @@
+[per-platform]
+POST /echo -> 200
+  body: platform=js buffered=true read='hello'
+  events: 100-continue, head 200 length=38, body 38, end
+  System.lineSeparator: <a>

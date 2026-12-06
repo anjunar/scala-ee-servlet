@@ -1,0 +1,12 @@
+GET /throw -> 500
+  events: head 500 length=0, end
+  receiver error: RequestTooBigException
+POST /limit (20 bytes, declared) -> 413
+  events: head 413 length=0, end
+  receiver error: RequestTooBigException
+POST /limit (20 bytes, chunked) -> 413
+  events: head 413 length=0, end
+GET /split -> 200
+  body: illegal character in the value of header 'X-Split'
+  events: head 200 length=50, body 50, end
+  reported: RuntimeException: boom

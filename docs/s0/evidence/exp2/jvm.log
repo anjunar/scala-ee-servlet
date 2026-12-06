@@ -1,0 +1,55 @@
+=== engine-basics
+GET /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+HEAD /hello -> 200 OK [Content-Type: text/plain; Content-Length: 5]
+POST /echo -> 200 OK [Content-Type: text/plain; Content-Length: 7] body '5:hello'
+POST /blocking-echo chunked, extension, trailer -> 200 OK [Content-Type: text/plain; Content-Length: 14] body '11:hello world'
+GET /stream -> 200 OK [Transfer-Encoding: chunked] body 'one two'
+GET /no-content -> 204 No Content
+GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+GET /nothing -> 404 Not Found [Content-Length: 0]
+GET absolute form -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET dot segments -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET HTTP/1.0 -> 200 OK [Content-Type: text/plain; Content-Length: 5; Connection: close] body 'hello' (closed)
+GET Connection: close -> 200 OK [Content-Type: text/plain; Content-Length: 5; Connection: close] body 'hello' (closed)
+GET /fail-late -> no response | unparsed: EOFException: the connection ended inside a chunk line (closed)
+GET bare LF -> 400 Bad Request [Content-Length: 0; Connection: close] (closed)
+POST /echo with Expect: 100-continue -> 100 Continue | 200 OK [Content-Type: text/plain; Content-Length: 6] body '4:body'
+  reported: IllegalStateException: after the start
+=== engine-keep-alive
+pipelined: GET /hello, POST /echo, GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 5] body '3:abc' | 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+an unread body is drained: POST /hello (10 bytes), GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+an unread chunked body is drained: POST /hello, GET /thread -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello' | 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+  connections accepted: 3
+=== engine-concurrency
+  200 kept-alive connections x 25 requests: 5000 answered 200, 5000 on a virtual thread, finished=true
+  connections accepted: 200
+=== engine-dispatch
+GET /later on one connection -> 200 OK [Content-Type: text/plain; Content-Length: 27] body 'completed by another thread'
+GET /execute on one connection -> 200 OK [Content-Type: text/plain; Content-Length: 33] body 'ran on the handler's thread: true'
+GET /hello on one connection -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+=== engine-container
+POST /form -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 42] body 'buffered=false name=J<c3><bc>rgen thread=virtual'
+GET /count -> 200 OK [Set-Cookie: JSESSIONID=sid-1; Path=/; HttpOnly; SameSite=Lax; Content-Length: 17] body 'session=sid-1 n=1'
+GET /count (cookie) -> 200 OK [Content-Length: 17] body 'session=sid-1 n=2'
+GET /async -> 200 OK [Content-Length: 35] body 'completed on another virtual thread'
+GET /big -> 200 OK [Transfer-Encoding: chunked] body '20000 bytes'
+=== engine-upgrade
+GET /upgrade -> 101 Switching Protocols [Upgrade: echo; Connection: Upgrade]
+  raw bytes after the 101: sent 'ping', received 'echo:ping'
+=== engine-limits
+request line over 100 bytes -> 414 URI Too Long [Content-Length: 0; Connection: close] (closed)
+header section over 400 bytes -> 431 Request Header Fields Too Large [Content-Length: 0; Connection: close] (closed)
+11 headers -> 431 Request Header Fields Too Large [Content-Length: 0; Connection: close] (closed)
+Content-Length 200 over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+chunked 150 bytes over a limit of 100 -> 413 Content Too Large [Content-Length: 0]
+malformed chunk size read by the handler -> 400 Bad Request [Content-Length: 0] (closed)
+slow head: no blank line within 300 ms -> 408 Request Timeout [Content-Length: 0; Connection: close] (closed)
+  answered after 300 ms and before 1500 ms: true
+idle connection -> no response (closed), after 500 ms and before 2000 ms: true
+  reported: RequestTooBigException: request body exceeds 100 bytes | RequestTooBigException: request body exceeds 100 bytes | HttpStatusException: malformed chunk size
+=== engine-tls
+  handshake: protocol TLSv1.3, ALPN 'http/1.1', peer CN=localhost
+GET /hello over TLS, one connection -> 200 OK [Content-Type: text/plain; Content-Length: 5] body 'hello'
+GET /thread over TLS, one connection -> 200 OK [Content-Type: text/plain; Content-Length: 12] body 'virtual=true'
+GET /later over TLS, one connection -> 200 OK [Content-Type: text/plain; Content-Length: 27] body 'completed by another thread'
+  20 concurrent TLS connections: 20 answered 200

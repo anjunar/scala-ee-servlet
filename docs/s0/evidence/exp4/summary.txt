@@ -1,0 +1,5 @@
+S0 experiment 4 (docs/ARCHITECTURE.md 18.1): direct style on Node.js, WebAssembly with JSPI, compared with exp4/golden/
+node: v26.4.0
+js-wasm: 6 scenarios (0 with per-platform golden files), 23 lines, identical to the golden files
+raw output identical to js-wasm's: none
+result: PASS

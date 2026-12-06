@@ -1,0 +1,4 @@
+GET /fast while A waits for the rest of its body -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 4] body 'fast'
+POST /upload A, 5 bytes, then 5 more after GET /fast -> 200 OK [Content-Type: text/plain; charset=UTF-8; Content-Length: 37] body 'buffered=false id=A body=hello|world|'
+  events in order: upload A read 'hello', fast served, upload A read 'world'
+  A's turn suspended: true
