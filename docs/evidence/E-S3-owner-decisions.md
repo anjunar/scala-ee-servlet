@@ -85,3 +85,23 @@ Policy):
 held two points; the coordinator passed it on as the answer to Q-S16). B-S3's large-body budget is the cost above a
 bare handler on the same run: at most 15 ms on JavaScript and 60 ms on WebAssembly for 10 MB. Sections 15.2, 17.3.4;
 `benchCheck` judges it so. Not decided with it: when S2 starts.
+
+## 2026-12-06: Q-S4 and Q-S8, the model and the accessor style
+
+**Put to him** by the coordinator, when S2 started: Servlet 6.1 (Jakarta EE 11) as the model, since the application
+compiles against it and CDI stays on the same platform; accessors in Scala style, `request.method` instead of
+`getMethod()` and `response.status = 404` instead of `setStatus(404)`, getters with parameters such as
+`getHeader(name)` kept, at the price that a ported servlet changes more than its imports.
+
+**His answer** (2026-12-06, 18:27 UTC):
+
+> ja passt beidex
+
+**Recorded as.**
+
+| Question | Decision | Sections |
+|---|---|---|
+| Q-S4 | Servlet 6.1 (Jakarta EE 11) is the model; 6.2 is reviewed before the API freeze | 11; the conformance programs' chapters |
+| Q-S8 | As proposed in 11.1: parameterless getters as members, setters as assignments, getters with parameters keep their names | 11; A-S8 |
+
+ADR-S02 is accepted with them. Not decided with it: nothing else; S2 was started by his "jupp" a minute earlier.
