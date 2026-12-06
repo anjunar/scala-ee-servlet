@@ -105,3 +105,22 @@ compiles against it and CDI stays on the same platform; accessors in Scala style
 | Q-S8 | As proposed in 11.1: parameterless getters as members, setters as assignments, getters with parameters keep their names | 11; A-S8 |
 
 ADR-S02 is accepted with them. Not decided with it: nothing else; S2 was started by his "jupp" a minute earlier.
+
+## 2026-12-06: the budgets B-S2 and B-S4, after S2
+
+**Put to him** by the coordinator, from S2's report (7.2, 7.3), in the coordinator's words: "Offen sind zwei Budgets,
+die mit viel Luft gemessen wurden: 50 ms für B-S2 (gemessen 15 ms) und 2,5 kB pro Request für B-S4 (gemessen 2 kB).
+Passen die so?"
+
+**His answer** (2026-12-06, 19:34 UTC, in reply to that message):
+
+> Das passt
+
+**Recorded as.**
+
+| Budget | Decision | Sections |
+|---|---|---|
+| B-S2 | At most 50 ms from the process's start to the first response, in a native image with 50 discovered servlets, on the machine of the measurement (measured: 15 to 17 ms) | 15.2 |
+| B-S4 | At most 2.5 kB allocated per request beyond the core's, measured in bytes, and independent of the deployment's size (measured: 1.8 to 2.0 kB) | 15.2 |
+
+Not decided with it: when S3 starts.

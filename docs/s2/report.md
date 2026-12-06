@@ -8,7 +8,7 @@
 | Code | `servlet-api/` (`scala-ee-servlet-api`, 965 lines), `servlet/` (`scala-ee-servlet`, 1,900 lines, 14 of them per platform), `servlet-tests/` (1,580 lines and 52 golden files), `servlet-bench/` (130); in the core, three public members added (6) |
 | Evidence | `docs/s2/evidence/` (conformance, scans, bench runs 1 and 2, the two probes) |
 | Toolchain | Windows 11, 28 processors; Oracle GraalVM 25.0.4.1 (JDK 25), `native-image` with `--exact-reachability-metadata`; Scala 3.9.0, sbt 2.1.2, Scala.js 1.23.0; Node.js v26.4.0; Scala EE Reflection 1.0.0 and its sbt plugin from the local Ivy repository; Undertow 2.4.3.Final with `io.undertow.ee:undertow-servlet` 2.0.2.Final for the comparison |
-| Commits | S2 is one local commit after `2e1e3de` (Q-S4 and Q-S8 recorded). Nothing is pushed |
+| Commits | `8e6bb6d` (S2), local, after `2e1e3de` (Q-S4 and Q-S8 recorded); the owner's decision on the two budgets in the commit after it. Nothing is pushed |
 
 ## 1. What was built
 
@@ -173,4 +173,4 @@ The budget's direction was "a fixed number, independent of the deployment's size
 * **B-S3's servlet path on Node.js** was not measured in S2: 15.2 names S1 and S3 for it, and S1 left the core at 0.646 on WebAssembly against the floor of 0.65. S3 measures the servlet path on both backends against a bare `node:http` handler; the container's 2 kB per request say that most of the distance is still the core's.
 * **Trailers** on the response, which 8.8 lists, wait for S4 with the rest of the asynchronous API.
 * **The comparison with Undertow** by the same requests (`spikes/undertow-compare`, 18.3) is S6's; S2 compared by the specification's text and, where it leaves a choice, with Tomcat's and Undertow's behaviour as read in S0's survey.
-* **Two budgets to confirm:** B-S2 at 50 ms and B-S4 at 2.5 kB are proposals **[P]** in 15.2 until the owner accepts them.
+* **The two budgets are set.** The owner accepted B-S2 at 50 ms and B-S4 at 2.5 kB per request on the day of this report (his "Das passt", E-S3); where this report says "proposed", read "set".
