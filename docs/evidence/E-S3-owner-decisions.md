@@ -69,3 +69,19 @@ OK):
 * When S1 starts is not decided: the owner works on one repository at a time, and starts phases himself.
 * XR-S1 and XR-S2 are requests to CDI, not decisions of this project; CDI's owner is the same person, and they wait for
   S5.
+
+## 2026-12-06: Q-S16, the large-body budget of B-S3
+
+**Put to him** by the coordinator, from S1's report (8.3): measure B-S3's 10 MB body read whole as the cost above a
+bare `node:http` handler on the same run, at most 15 ms on JavaScript and 60 ms on WebAssembly, instead of 50 ms
+absolute on JavaScript, which a bare handler alone missed in one run.
+
+**His answer** (2026-12-06, 18:20 UTC, in reply to the coordinator's summary that also announced PP3 of the Property
+Policy):
+
+> dann mal los
+
+**Recorded as.** Q-S16 decided as recommended, on the coordinator's reading of his answer (the message he replied to
+held two points; the coordinator passed it on as the answer to Q-S16). B-S3's large-body budget is the cost above a
+bare handler on the same run: at most 15 ms on JavaScript and 60 ms on WebAssembly for 10 MB. Sections 15.2, 17.3.4;
+`benchCheck` judges it so. Not decided with it: when S2 starts.

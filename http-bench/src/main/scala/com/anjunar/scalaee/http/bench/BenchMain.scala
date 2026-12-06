@@ -198,10 +198,11 @@ object BenchMain:
     Files.writeString(out, lines.mkString("", "\n", "\n"), UTF_8)
     // The budget of 0.65 is the servlet path's (S2); S1 has only the core, which is held to the same floor here.
     val coreOk = jsRatio >= 0.65 && wasmRatio >= 0.65
-    val bigOk  = big <= 50.0
+    // Q-S16 (decided): the cost above the bare handler on the same run, 15 ms on JavaScript and 60 ms on WebAssembly.
+    val bigOk  = big - bigBare <= 15.0 && bigWasm - bigBare <= 60.0
     val errors = results.values.forall(_.errors == 0)
     budgets += f"B-S3 core throughput: $jsRatio%.2f (JavaScript), $wasmRatio%.2f (WebAssembly) of node:http (budget 0.65, the servlet path's): ${if coreOk then "within" else "MISSED"}"
-    budgets += f"B-S3 10 MB read whole on JavaScript: $big%.1f ms (budget 50 ms; WebAssembly $bigWasm%.1f ms, bare $bigBare%.1f ms): ${if bigOk then "within" else "MISSED"}"
+    budgets += f"B-S3 10 MB read whole, above the bare handler ($bigBare%.1f ms): ${big - bigBare}%.1f ms on JavaScript (budget 15), ${bigWasm - bigBare}%.1f ms on WebAssembly (budget 60): ${if bigOk then "within" else "MISSED"}"
     budgets += s"B-S3 errors: ${if errors then "none" else "SOME"}"
     coreOk && bigOk && errors
 
