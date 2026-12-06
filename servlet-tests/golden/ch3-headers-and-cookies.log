@@ -1,0 +1,8 @@
+  names List(Host, X-Multi, X-Int, If-Modified-Since, Cookie, Content-Type, Content-Length)
+  x-multi List(a, b); first Some(a); absent None
+  int Some(42); date Some(784111777000)
+  a header that is not a number: throws NumberFormatException (For input string: "a")
+  a header that is not a date: throws IllegalArgumentException (header X-Multi is not an HTTP date: 'a')
+  cookies List(a=1, b=2)
+  content type Some(text/plain; charset=ISO-8859-1); length Some(0); encoding Some(ISO-8859-1)
+  status 200; events head 200 length=0 | end

@@ -1,0 +1,38 @@
+  -- GET
+  status 200; events head 200 length=11 | body 11 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'get via GET'
+  -- HEAD
+  status 200; events head 200 length=12 | body 12 dropped | end
+  headers Content-Type: text/plain;charset=UTF-8
+  -- POST
+  status 200; events head 200 length=4 | body 4 | end
+  body 'post'
+  -- PATCH
+  status 200; events head 200 length=5 | body 5 | end
+  body 'patch'
+  -- PUT
+  status 405; events head 405 length=64 | body 64 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method PUT is not supported by this URL<a>'
+  -- DELETE
+  status 405; events head 405 length=67 | body 67 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method DELETE is not supported by this URL<a>'
+  -- OPTIONS
+  status 200; events head 200 length=0 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS
+  -- TRACE
+  status 405; events head 405 length=66 | body 66 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method TRACE is not supported by this URL<a>'
+  -- BREW
+  status 501; events head 501 length=52 | body 52 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '501 Not Implemented: method BREW is not implemented<a>'
+  -- a servlet that overrides nothing
+  status 405; events head 405 length=64 | body 64 | end
+  headers Allow: GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method GET is not supported by this URL<a>'
+  status 200; events head 200 length=0 | end
+  headers Allow: GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS

@@ -1,0 +1,11 @@
+  error listener: ServletException: wrapped
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  error listener: RuntimeException: plain
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  error listener: RuntimeException: after the commit
+  status 200; events head 200 chunked | body 7 | abort
+  body 'partial'

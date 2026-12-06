@@ -1,0 +1,7 @@
+  W101 two servlets on one pattern: ok
+    W101 URL pattern '/x' is mapped to servlets a and b (Spec 12.2)
+  W101 two servlets on one extension: ok
+    W101 URL pattern '*.do' is mapped to servlets a and b (Spec 12.2)
+  W101 two default servlets: ok
+    W101 URL pattern '/' is mapped to servlets a and b (Spec 12.2)
+  one servlet that names a pattern twice is no problem: ok

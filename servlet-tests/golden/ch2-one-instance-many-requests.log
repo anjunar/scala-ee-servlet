@@ -1,0 +1,7 @@
+  status 200; events head 200 length=1 | body 1 | end
+  body '1'
+  status 200; events head 200 length=1 | body 1 | end
+  body '2'
+  status 200; events head 200 length=1 | body 1 | end
+  body '3'
+  one instance served every request: ok

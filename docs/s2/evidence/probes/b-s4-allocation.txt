@@ -1,0 +1,7 @@
+B-S4 (docs/ARCHITECTURE.md 15.2): bytes allocated per request by the request's thread (HotSpot's com.sun.management.ThreadMXBean), in-memory engine, 200,000 warm-up and 200,000 measured requests per row, GET /s/25 answered with 'servlet 25'. 'core alone' is a handler that answers as the servlet does; 'beyond the core' subtracts it. Java java version "25.0.4.1" 2026-08-18 LTS; 2026-12-06 20:24.
+
+alloc-probe jvm: core alone                       3448 bytes per request; beyond the core 0
+alloc-probe jvm: 1 servlet                        5456 bytes per request; beyond the core 2008
+alloc-probe jvm: 50 servlets                      5424 bytes per request; beyond the core 1976
+alloc-probe jvm: 50 servlets, a path not mapped   5248 bytes per request; beyond the core 1800
+alloc-probe jvm: 50 servlets, 3 filters on /*     5448 bytes per request; beyond the core 2000

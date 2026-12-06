@@ -1,0 +1,14 @@
+  context '/ctx' name Context test; version 6.1; server Scala EE Servlet/1.0
+  init Some(test), None; names List(mode)
+  context added counter=1
+  context replaced counter, old 1
+  context added other=x
+  attributes List(counter, other); counter Some(2)
+  context removed other, was x
+  context removed counter, was 2
+  mime Some(text/html; charset=UTF-8), Some(font/woff2), None, None
+  encodings UTF-8/UTF-8; session timeout 30
+  registration after the start: throws IllegalStateException (addServlet: the servlet context has been initialised (Spec 4.4))
+  init parameter after the start: throws IllegalStateException (setInitParameter: the servlet context has been initialised (Spec 4.4))
+  registrations List(probe); mappings Some(List(/p))
+  status 200; events head 200 length=0 | end

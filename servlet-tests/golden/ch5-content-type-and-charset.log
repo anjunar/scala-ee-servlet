@@ -1,0 +1,29 @@
+  type only: type Some(text/plain); encoding UTF-8
+  status 200; events head 200 length=0 | end
+  headers Content-Type: text/plain
+  type with charset: type Some(text/html;charset=ISO-8859-1); encoding ISO-8859-1
+  status 200; events head 200 length=0 | end
+  headers Content-Type: text/html;charset=ISO-8859-1
+  writer, then type: type Some(text/plain;charset=UTF-8); encoding UTF-8
+  status 200; events head 200 length=2 | body 2 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '<e4>'
+  encoding, then type, then writer: type Some(text/plain;charset=ISO-8859-1); encoding ISO-8859-1
+  status 200; events head 200 length=1 | body 1 | end
+  headers Content-Type: text/plain;charset=ISO-8859-1
+  body '<fffd>'
+  writer without type: type None; encoding UTF-8
+  status 200; events head 200 length=1 | body 1 | end
+  body 'x'
+  type through setHeader: type Some(application/json); encoding UTF-8
+  status 200; events head 200 length=0 | end
+  headers Content-Type: application/json
+  writer after stream: throws IllegalStateException (getOutputStream() was called before getWriter())
+  status 200; events head 200 length=0 | end
+  stream after writer: throws IllegalStateException (getWriter() was called before getOutputStream())
+  status 200; events head 200 length=0 | end
+  -- a deployment whose default encoding is ISO-8859-1
+  status 200; events head 200 length=1 | body 1 | end
+  headers Content-Type: text/plain;charset=ISO-8859-1
+  body '<fffd>'
+  bytes e4

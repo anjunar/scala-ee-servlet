@@ -1,0 +1,7 @@
+  wrapper for the original true; for another false
+  status 200; events head 200 length=14 | body 14 | end
+  headers X-Servlet: [1]; X-After: set after the chain
+  body 'name Some(ADA)'
+  status 403; events head 403 length=36 | body 36 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '403 Forbidden: denied by the filter<a>'

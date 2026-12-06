@@ -1,0 +1,14 @@
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 4 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length Some(10); 10 bytes in 3 reads; finished true; ready true; 'hello body''
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 5 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length None; 0 bytes in 0 reads; finished true; ready true; '''
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | body 8 | body 6 | end
+  body 'encoding Some(ISO-8859-1); text '<e4><f6>''
+  -- a body over the deployment's limit: 413 before the servlet runs, without an error page
+  error listener: RequestTooBigException: the request body exceeds 16 bytes
+  status 413; events head 413 length=0 | end
+  -- writes do not wait
+  status 200; events head 200 chunked | body 8 | body 8 | body 4 | end
+  body 'xxxxxxxxxxxxxxxxxxxx'

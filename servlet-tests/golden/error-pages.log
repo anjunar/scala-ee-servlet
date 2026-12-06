@@ -1,0 +1,54 @@
+  -- /domain
+  error listener: Domain: domain failure
+  error page: Error; method GET; uri /error/domain; servlet '/error'
+  error page: status Some(500); message Some(domain failure); type Some(Domain); exception Some(Domain(domain failure))
+  error page: request_uri Some(/domain); servlet_name Some(domain); query None; method Some(GET)
+  status 500; events head 500 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 500'
+  -- /wrapped?x=1
+  error listener: ServletException: wrapper
+  error page: Error; method GET; uri /error/domain; servlet '/error'
+  error page: status Some(500); message Some(wrapper); type Some(Domain); exception Some(Domain(inside))
+  error page: request_uri Some(/wrapped); servlet_name Some(wrapped); query Some(x=1); method Some(GET)
+  status 500; events head 500 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 500'
+  -- /other
+  error listener: IllegalStateException: no page for this type
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  -- /teapot
+  error page: Error; method GET; uri /error/teapot; servlet '/error'
+  error page: status Some(418); message Some(short and stout); type None; exception None
+  error page: request_uri Some(/teapot); servlet_name Some(teapot); query None; method Some(GET)
+  status 418; events head 418 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 418'
+  -- /gone
+  status 410; events head 410 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '410 Gone: <b>gone</b><a>'
+  -- /after-error
+  committed after sendError true
+  a second sendError: throws IllegalStateException (sendError after the commit (Spec 10.9.2))
+  error page: Error; method GET; uri /error/missing; servlet '/error'
+  error page: status Some(404); message Some(); type None; exception None
+  error page: request_uri Some(/after-error); servlet_name Some(after-error); query None; method Some(GET)
+  status 404; events head 404 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 404'
+  -- /nothing-here
+  error page: Error; method GET; uri /error/missing; servlet '/error'
+  error page: status Some(404); message Some(); type None; exception None
+  error page: request_uri Some(/nothing-here); servlet_name Some(default); query None; method Some(GET)
+  status 404; events head 404 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 404'
+  -- /page-fails
+  error listener: SpecialDomain: special
+  error listener: IllegalStateException: the page itself fails
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'

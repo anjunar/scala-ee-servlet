@@ -1,0 +1,8 @@
+  discovered initializer: handles Vector(Hello, Second)
+  discovered listener: contextInitialized
+  Hello init: hello, greeting Some(Hello)
+  discovered listener: requestInitialized
+  status 200; events head 200 length=16 | body 16 | end
+  headers X-Tag: discovered; Content-Type: text/plain;charset=UTF-8
+  body 'Hello from hello'
+  discovered listener: contextDestroyed

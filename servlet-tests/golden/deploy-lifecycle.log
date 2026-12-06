@@ -1,0 +1,10 @@
+  state Undeployed; names List(life)
+  start before deploy: throws IllegalStateException (start(): the deployment is Undeployed; deploy() first)
+  deploy twice: throws IllegalStateException (deploy(): the deployment is Deployed)
+  state Started
+  start twice: throws IllegalStateException (start(): the deployment is Started; deploy() first)
+  state after stop Deployed
+  state after a second start Started
+  state after undeploy Undeployed
+  names List()
+  a second deployment of one name replaces the first: ok

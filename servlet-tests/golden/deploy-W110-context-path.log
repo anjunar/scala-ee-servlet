@@ -1,0 +1,12 @@
+  W110 context path 'app': ok
+    W110 illegal context path 'app': "" for the root, else /name without a trailing slash
+  W110 context path '/app/': ok
+    W110 illegal context path '/app/': "" for the root, else /name without a trailing slash
+  W110 context path '/a*b': ok
+    W110 illegal context path '/a*b': "" for the root, else /name without a trailing slash
+  W110 context path '/a b': ok
+    W110 illegal context path '/a b': "" for the root, else /name without a trailing slash
+  context path '' is legal: ok
+  context path '/' is legal: ok
+  context path '/app' is legal: ok
+  context path '/a/b' is legal: ok

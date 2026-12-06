@@ -1,0 +1,6 @@
+  async supported true; started false
+  status 200; events head 200 length=0 | end
+  async supported false; started false
+  status 200; events head 200 length=0 | end
+  startAsync without support: throws IllegalStateException (startAsync: a filter or the servlet sync does not support asynchronous processing)
+  status 200; events head 200 length=0 | end

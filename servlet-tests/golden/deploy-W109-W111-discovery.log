@@ -1,0 +1,11 @@
+  W109 com.anjunar.scalaee.servlet.tests.broken.BothForms: @WebServlet sets both value and urlPatterns
+  W109 com.anjunar.scalaee.servlet.tests.broken.NoPattern: @WebServlet names no URL pattern
+  W109 com.anjunar.scalaee.servlet.tests.broken.NotAServlet carries @WebServlet but is not a Servlet
+  W109 com.anjunar.scalaee.servlet.tests.broken.NotAFilter carries @WebFilter but is not a Filter
+  W109 com.anjunar.scalaee.servlet.tests.broken.NoListenerAtAll carries @WebListener but is not a listener
+  W111 com.anjunar.scalaee.servlet.tests.broken.NotAnInitializer carries @HandlesTypes but is not a ServletContainerInitializer
+  W103 servlet com.anjunar.scalaee.servlet.tests.broken.IllegalPattern: illegal URL pattern '/a/*/b' (Spec 12.2)
+  W101 URL pattern '/dup' is mapped to servlets com.anjunar.scalaee.servlet.tests.broken.FirstOnDup and com.anjunar.scalaee.servlet.tests.broken.SecondOnDup (Spec 12.2)
+  W108 com.anjunar.scalaee.servlet.tests.broken.NotAListener is no listener of 8.6
+  W104 com.anjunar.scalaee.servlet.tests.broken.NoConstructor has no described public no-argument constructor; give it one or an instance factory (8.3)
+  every annotation misuse of the package is reported: ok

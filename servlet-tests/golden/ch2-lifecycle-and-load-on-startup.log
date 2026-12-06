@@ -1,0 +1,14 @@
+  first init: name first, param None, params 
+  second init: name second, param None, params 
+  lazy init: name lazy, param Some(1), params p
+  status 200; events head 200 length=6 | body 6 | end
+  body 'lazy 1'
+  status 200; events head 200 length=6 | body 6 | end
+  body 'lazy 2'
+  status 200; events head 200 length=7 | body 7 | end
+  body 'first 1'
+  state Started
+  first destroy after 1 requests
+  second destroy after 0 requests
+  lazy destroy after 2 requests
+  state after stop Deployed

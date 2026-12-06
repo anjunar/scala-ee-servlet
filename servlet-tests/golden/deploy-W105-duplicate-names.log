@@ -1,0 +1,5 @@
+  W105 two servlets named s: ok
+    W105 2 servlets are named s
+  W105 two filters named f: ok
+    W105 2 filters are named f
+  a filter and a servlet may share a name: ok

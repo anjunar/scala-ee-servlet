@@ -1,0 +1,42 @@
+  -- contract B (an engine that cannot block)
+  buffered true; encoding Some(UTF-8)
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered true; encoding None
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered true; encoding Some(iso-8859-1)
+  read 'a<e4>b'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered true; 10 bytes; finished true; ready true
+  the reader after the stream: throws IllegalStateException (getInputStream() was called before getReader())
+  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (read listeners arrive with S4))
+  status 200; events head 200 length=0 | end
+  an unknown charset: throws UnsupportedEncodingException (x-unknown)
+  set encoding Some(ISO-8859-1); read '<e4><f6>'
+  after the reader the encoding stays Some(ISO-8859-1), even for an unknown charset
+  status 200; events head 200 length=0 | end
+  -- contract A (an engine that blocks)
+  buffered false; encoding Some(UTF-8)
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered false; encoding None
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered false; encoding Some(iso-8859-1)
+  read 'a<e4>b'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered false; 10 bytes; finished true; ready true
+  the reader after the stream: throws IllegalStateException (getInputStream() was called before getReader())
+  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (read listeners arrive with S4))
+  status 200; events head 200 length=0 | end
+  an unknown charset: throws UnsupportedEncodingException (x-unknown)
+  set encoding Some(ISO-8859-1); read '<e4><f6>'
+  after the reader the encoding stays Some(ISO-8859-1), even for an unknown charset
+  status 200; events head 200 length=0 | end

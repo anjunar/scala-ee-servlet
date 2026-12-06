@@ -1,0 +1,2 @@
+  every path mapped the same way with a cache of 4 entries: ok
+  p servlet='/p' info=/20 match=Path value='20' pattern='/p/*'

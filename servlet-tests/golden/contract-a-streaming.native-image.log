@@ -1,0 +1,6 @@
+[per-platform]
+  status 200; events head 200 length=35 | body 35 | end
+  body 'buffered false; 10 bytes in 3 reads'
+  -- a @Streaming servlet on an exchange that cannot block
+  error listener: IllegalStateException: servlet s is @Streaming and needs contract A, which this exchange cannot give (docs/ARCHITECTURE.md 7.3)
+  status 500; events head 500 length=0 | end

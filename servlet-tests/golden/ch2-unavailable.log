@@ -1,0 +1,19 @@
+  servlet permanent: init threw UnavailableException (gone for good); out of service
+  servlet temporary: init threw UnavailableException (back soon); out of service
+  servlet broken: init threw IllegalStateException (init broke); out of service
+  error listener: UnavailableException: servlet permanent is unavailable: gone for good
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+  error listener: UnavailableException: servlet temporary is unavailable: back soon
+  status 503; events head 503 length=24 | body 24 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '503 Service Unavailable<a>'
+  error listener: ServletException: servlet broken failed to initialise
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  error listener: UnavailableException: busy
+  status 503; events head 503 length=24 | body 24 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '503 Service Unavailable<a>'

@@ -1,0 +1,10 @@
+  after reset: status 200, type None, header None
+  status 200; events head 200 length=11 | body 11 | end
+  body 'after reset'
+  status 200; events head 200 length=12 | body 12 | end
+  headers X-Kept: 1
+  body 'kept headers'
+  reset after the commit: throws IllegalStateException (reset after the commit (Spec 5.1))
+  resetBuffer after the commit: throws IllegalStateException (resetBuffer after the commit (Spec 5.1))
+  status 200; events head 200 chunked | body 1 | end
+  body 'x'

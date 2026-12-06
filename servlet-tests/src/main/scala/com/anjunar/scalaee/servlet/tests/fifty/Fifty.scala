@@ -1,0 +1,62 @@
+package com.anjunar.scalaee.servlet.tests.fifty
+
+import com.anjunar.scalaee.servlet.annotation.WebServlet
+import com.anjunar.scalaee.servlet.http.*
+
+/** The 50 servlets of B-S2 (docs/ARCHITECTURE.md 15.2), discovered as an application's are. Generated; one line each. */
+abstract class Numbered(n: Int) extends HttpServlet:
+  private val answer = s"servlet $n"
+  override protected def doGet(request: HttpServletRequest, response: HttpServletResponse): Unit =
+    response.contentType = "text/plain"
+    response.writer.write(answer)
+
+@WebServlet("/s/1") final class S01 extends Numbered(1)
+@WebServlet("/s/2") final class S02 extends Numbered(2)
+@WebServlet("/s/3") final class S03 extends Numbered(3)
+@WebServlet("/s/4") final class S04 extends Numbered(4)
+@WebServlet("/s/5") final class S05 extends Numbered(5)
+@WebServlet("/s/6") final class S06 extends Numbered(6)
+@WebServlet("/s/7") final class S07 extends Numbered(7)
+@WebServlet("/s/8") final class S08 extends Numbered(8)
+@WebServlet("/s/9") final class S09 extends Numbered(9)
+@WebServlet("/s/10") final class S10 extends Numbered(10)
+@WebServlet("/s/11") final class S11 extends Numbered(11)
+@WebServlet("/s/12") final class S12 extends Numbered(12)
+@WebServlet("/s/13") final class S13 extends Numbered(13)
+@WebServlet("/s/14") final class S14 extends Numbered(14)
+@WebServlet("/s/15") final class S15 extends Numbered(15)
+@WebServlet("/s/16") final class S16 extends Numbered(16)
+@WebServlet("/s/17") final class S17 extends Numbered(17)
+@WebServlet("/s/18") final class S18 extends Numbered(18)
+@WebServlet("/s/19") final class S19 extends Numbered(19)
+@WebServlet("/s/20") final class S20 extends Numbered(20)
+@WebServlet("/s/21") final class S21 extends Numbered(21)
+@WebServlet("/s/22") final class S22 extends Numbered(22)
+@WebServlet("/s/23") final class S23 extends Numbered(23)
+@WebServlet("/s/24") final class S24 extends Numbered(24)
+@WebServlet("/s/25") final class S25 extends Numbered(25)
+@WebServlet("/s/26") final class S26 extends Numbered(26)
+@WebServlet("/s/27") final class S27 extends Numbered(27)
+@WebServlet("/s/28") final class S28 extends Numbered(28)
+@WebServlet("/s/29") final class S29 extends Numbered(29)
+@WebServlet("/s/30") final class S30 extends Numbered(30)
+@WebServlet("/s/31") final class S31 extends Numbered(31)
+@WebServlet("/s/32") final class S32 extends Numbered(32)
+@WebServlet("/s/33") final class S33 extends Numbered(33)
+@WebServlet("/s/34") final class S34 extends Numbered(34)
+@WebServlet("/s/35") final class S35 extends Numbered(35)
+@WebServlet("/s/36") final class S36 extends Numbered(36)
+@WebServlet("/s/37") final class S37 extends Numbered(37)
+@WebServlet("/s/38") final class S38 extends Numbered(38)
+@WebServlet("/s/39") final class S39 extends Numbered(39)
+@WebServlet("/s/40") final class S40 extends Numbered(40)
+@WebServlet("/s/41") final class S41 extends Numbered(41)
+@WebServlet("/s/42") final class S42 extends Numbered(42)
+@WebServlet("/s/43") final class S43 extends Numbered(43)
+@WebServlet("/s/44") final class S44 extends Numbered(44)
+@WebServlet("/s/45") final class S45 extends Numbered(45)
+@WebServlet("/s/46") final class S46 extends Numbered(46)
+@WebServlet("/s/47") final class S47 extends Numbered(47)
+@WebServlet("/s/48") final class S48 extends Numbered(48)
+@WebServlet("/s/49") final class S49 extends Numbered(49)
+@WebServlet("/s/50") final class S50 extends Numbered(50)

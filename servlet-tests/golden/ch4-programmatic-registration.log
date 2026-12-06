@@ -1,0 +1,18 @@
+  initializer: 1 classes handled
+  addMapping conflicts Set(/taken); mappings List(/added)
+  same name again None
+  init parameter twice false; Map(k -> v)
+  filter mappings List(added); url List()
+  listener added by the initializer: contextInitialized
+  a context listener added by a listener: throws UnsupportedOperationException (a ServletContextListener cannot be added by a listener (Spec 4.4.3.5))
+  something that is no listener: throws IllegalArgumentException (com.anjunar.scalaee.servlet.tests.Program$NoListener is no listener of 8.6)
+  request listener added by a listener
+  status 200; events head 200 length=24 | body 24 | end
+  headers X-Tag: initializer
+  body 'added by the initializer'
+  request listener added by a listener
+  status 200; events head 200 length=5 | body 5 | end
+  body 'taker'
+  request listener added by a listener
+  status 200; events head 200 length=19 | body 19 | end
+  body 'added by a listener'

@@ -1,0 +1,3 @@
+  W104 a servlet class without a public no-argument constructor: ok
+    W104 com.anjunar.scalaee.servlet.tests.broken.NoConstructor has no described public no-argument constructor; give it one or an instance factory (8.3)
+  a described servlet with one deploys: ok

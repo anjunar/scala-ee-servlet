@@ -1,0 +1,28 @@
+  target: Forward; uri /app/t/info; servlet '/t'; info Some(/info); query Some(b=2&a=first)
+  target: mapping HttpServletMapping(info,/t/*,target,Path)
+  target: parameters List((a,List(first, orig)), (b,List(2)))
+  target: forward.request_uri = /app/front/p
+  target: forward.context_path = /app
+  target: forward.servlet_path = /front
+  target: forward.path_info = /p
+  target: forward.query_string = a=orig
+  target: forward.mapping = HttpServletMapping(p,/front/*,front,Path)
+  after the forward: committed true
+  status 299; events head 299 length=8 | body 8 | end
+  headers X-Front: kept; X-target: set by the target
+  body '<target>'
+  -- a relative path, through a second forward
+  target: Forward; uri /app/t/x; servlet '/t'; info Some(/x); query Some(z=1)
+  target: mapping HttpServletMapping(x,/t/*,target,Path)
+  target: parameters List((z,List(1)))
+  target: forward.request_uri = /app/r/relay
+  target: forward.context_path = /app
+  target: forward.servlet_path = /r/relay
+  target: forward.query_string = z=1
+  target: forward.mapping = HttpServletMapping(r/relay,/r/relay,relay,Exact)
+  status 299; events head 299 length=8 | body 8 | end
+  headers X-target: set by the target
+  body '<target>'
+  forward after the commit: throws IllegalStateException (forward after the response was committed (Spec 9.4))
+  status 200; events head 200 chunked | body 9 | end
+  body 'committed'

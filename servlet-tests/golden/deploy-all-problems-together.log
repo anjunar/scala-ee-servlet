@@ -1,0 +1,6 @@
+  deploy: throws DeploymentException
+    W110 illegal context path 'bad/': "" for the root, else /name without a trailing slash
+    W105 2 servlets are named a
+    W103 servlet a: illegal URL pattern 'nope' (Spec 12.2)
+    W102 a filter mapping names the unknown filter ghost
+    W107 error page location 'page' does not start with /

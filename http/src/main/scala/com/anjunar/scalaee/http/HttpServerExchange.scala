@@ -261,10 +261,16 @@ final class HttpServerExchange private[http] (
       responseHeaders.freeze("the response has started: its headers are final")
       connection.writeHead(status, head.toSeq, length)
 
-  /** Rule 5: the status of an `HttpStatusException` (413 for the entity limit) or 500 if the response has not
-    * started; otherwise the connection is closed. Always reported to the error listener.
+  /** Reports `t` to the server's error listener without changing the exchange: for a layer above the core that
+    * answers a failure itself (the servlet container's error pages, 8.7).
     */
-  private[http] def fail(t: Throwable): Unit =
+  def reportError(t: Throwable): Unit = errorListener(this, t)
+
+  /** Rule 5: the status of an `HttpStatusException` (413 for the entity limit) or 500 if the response has not
+    * started; otherwise the connection is closed. Always reported to the error listener. Public for the layers above
+    * the core (the servlet container fails an exchange whose response broke after its start).
+    */
+  def fail(t: Throwable): Unit =
     errorListener(this, t)
     if complete.get then ()
     else if !started.get && !committing.get then
@@ -364,6 +370,13 @@ final class Sender private[http] (exchange: HttpServerExchange):
     exchange.markResumed()
     exchange.commit(exchange.declaredLength)
     exchange.connection.writeBody(bytes, () => exchange.guard(whenWritten()), t => exchange.guard(error(t)))
+
+  /** Where the platform can block (`canBlock`, 7.2): sends a part and waits until it has left; a failed write throws.
+    * Contract A of 7.3 writes through this. The caller ends the exchange.
+    */
+  def sendAndWait(bytes: Array[Byte]): Unit =
+    if !exchange.canBlock then throw new IllegalStateException("this platform cannot block: use send with callbacks (5.3)")
+    exchange.connection.block((done, error) => send(bytes, done, error))
 
   /** Sends a resource whole and ends the exchange, by the engine's fastest path (6.5). */
   def send(resource: Resource): Unit = send(resource, 0L, resource.contentLength)

@@ -1,0 +1,23 @@
+  W103 servlet pattern 'x': ok
+    W103 servlet s: illegal URL pattern 'x' (Spec 12.2)
+  W103 servlet pattern '/a*': ok
+    W103 servlet s: illegal URL pattern '/a*' (Spec 12.2)
+  W103 servlet pattern '*.': ok
+    W103 servlet s: illegal URL pattern '*.' (Spec 12.2)
+  W103 servlet pattern '/a/*/b': ok
+    W103 servlet s: illegal URL pattern '/a/*/b' (Spec 12.2)
+  W103 servlet pattern '*.a/b': ok
+    W103 servlet s: illegal URL pattern '*.a/b' (Spec 12.2)
+  W103 servlet pattern '/a/*.do': ok
+    W103 servlet s: illegal URL pattern '/a/*.do' (Spec 12.2)
+  W103 servlet pattern '**.do': ok
+    W103 servlet s: illegal URL pattern '**.do' (Spec 12.2)
+  W103 a filter pattern: ok
+    W103 filter f: illegal URL pattern 'no-slash' (Spec 12.2)
+  pattern '' is legal: ok
+  pattern '/' is legal: ok
+  pattern '/*' is legal: ok
+  pattern '/a' is legal: ok
+  pattern '/a/*' is legal: ok
+  pattern '*.do' is legal: ok
+  pattern '/a.b/*' is legal: ok

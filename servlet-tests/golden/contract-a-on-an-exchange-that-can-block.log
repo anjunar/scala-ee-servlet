@@ -1,0 +1,15 @@
+  status 200; events head 200 length=93 | body 93 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered false; length Some(10); 10 bytes in 3 reads; finished true; ready true; 'hello body''
+  status 200; events head 200 length=92 | body 92 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length Some(10); 10 bytes in 3 reads; finished true; ready true; 'hello body''
+  status 200; events head 200 length=38 | body 38 | end
+  body 'encoding Some(ISO-8859-1); text '<e4><f6>''
+  a read beyond the limit: throws RequestTooBigException (the request body exceeds 16 bytes)
+  status 200; events head 200 length=8 | body 8 | end
+  body 'answered'
+  -- a deployment that buffers every body
+  status 200; events head 200 length=83 | body 83 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length Some(3); 3 bytes in 1 reads; finished true; ready true; 'abc''

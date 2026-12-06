@@ -1,0 +1,21 @@
+  first contextInitialized (listeners)
+  both contextInitialized
+  second contextInitialized (listeners)
+  r1 requestInitialized /s
+  both requestInitialized
+  r2 requestInitialized /s
+  r2 requestDestroyed
+  r1 requestDestroyed
+  status 200; events head 200 length=30 | body 30 | end
+  body 'attributes List(first, second)'
+  r1 requestInitialized /fails
+  both requestInitialized
+  r2 requestInitialized /fails
+  error listener: IllegalStateException: listeners still see the end
+  r2 requestDestroyed
+  r1 requestDestroyed
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  second contextDestroyed
+  first contextDestroyed

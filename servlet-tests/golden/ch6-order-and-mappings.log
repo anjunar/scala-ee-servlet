@@ -1,0 +1,46 @@
+  by-name init: name by-name, param None
+  prefix init: name prefix, param Some(1)
+  extension init: name extension, param None
+  all init: name all, param None
+  exact init: name exact, param None
+  -- /a/x
+  prefix before (Request)
+  all before (Request)
+  by-name before (Request)
+  by-name after
+  all after
+  prefix after
+  status 200; events head 200 length=10 | body 10 | end
+  body 'servlet /a'
+  -- /b/y.do
+  extension before (Request)
+  all before (Request)
+  by-name before (Request)
+  by-name after
+  all after
+  extension after
+  status 200; events head 200 length=15 | body 15 | end
+  body 'servlet /b/y.do'
+  -- /a/z.do
+  prefix before (Request)
+  extension before (Request)
+  all before (Request)
+  by-name before (Request)
+  by-name after
+  all after
+  extension after
+  prefix after
+  status 200; events head 200 length=10 | body 10 | end
+  body 'servlet /a'
+  -- /other
+  all before (Request)
+  exact before (Request)
+  exact after
+  all after
+  status 200; events head 200 length=5 | body 5 | end
+  body 'other'
+  exact destroy
+  all destroy
+  extension destroy
+  prefix destroy
+  by-name destroy

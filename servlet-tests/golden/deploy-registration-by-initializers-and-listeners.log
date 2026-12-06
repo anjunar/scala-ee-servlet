@@ -1,0 +1,16 @@
+  initializer: handles Vector(Hello, Second)
+  initializer: conflicts Set()
+  listener: conflicts Set(/dup)
+  listener: registrations List(added, late)
+  status 200; events head 200 length=15 | body 15 | end
+  body 'added at /added'
+  status 200; events head 200 length=13 | body 13 | end
+  body 'added at /dup'
+  status 200; events head 200 length=13 | body 13 | end
+  body 'late at /late'
+  listener: contextDestroyed
+  -- what a listener registers is validated before the deployment starts
+  failing listener: contextDestroyed
+  start: throws DeploymentException
+    W102 filter f is mapped to the unknown servlet nobody
+  state Deployed

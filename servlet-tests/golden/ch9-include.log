@@ -1,0 +1,15 @@
+  target: Include; uri /page; servlet '/page'; info None; query Some(q=0)
+  target: mapping HttpServletMapping(page,/page,page,Exact)
+  target: parameters List((p,List(1)), (q,List(0)))
+  target: include.request_uri = /part/x
+  target: include.context_path = 
+  target: include.servlet_path = /part
+  target: include.path_info = /x
+  target: include.query_string = p=1
+  target: include.mapping = HttpServletMapping(x,/part/*,target,Path)
+  named: Include; uri /page; servlet '/page'; info None; query Some(q=0)
+  named: mapping HttpServletMapping(page,/page,page,Exact)
+  named: parameters List((q,List(0)))
+  status 200; events head 200 length=60 | body 60 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'head <target> middle <named> tail; status 200; X-target None'

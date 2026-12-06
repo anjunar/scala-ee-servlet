@@ -1,0 +1,4 @@
+B-S1 servlet path throughput: 0,95 of Undertow's servlet path (budget 0.90): within
+B-S1 servlet path p99: 651 µs against 1916 µs (budget: no worse): within
+B-S1 servlet path errors: none
+result: PASS

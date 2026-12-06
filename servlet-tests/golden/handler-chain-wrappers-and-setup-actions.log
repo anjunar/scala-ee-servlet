@@ -1,0 +1,11 @@
+  initial wrapper
+  setup action: bind (first turn true) for /s
+  outer wrapper
+  requestInitialized
+  inner wrapper
+  filter
+  servlet
+  requestDestroyed
+  setup action: unbind
+  status 200; events head 200 length=2 | body 2 | end
+  body 'ok'

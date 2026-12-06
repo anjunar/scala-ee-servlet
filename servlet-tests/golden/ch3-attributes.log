@@ -1,0 +1,8 @@
+  added a=1
+  added b=x
+  replaced a, old 1
+  names List(a, b); a Some(2)
+  removed b, was x
+  removed a, was 2
+  names after removal List()
+  status 200; events head 200 length=0 | end

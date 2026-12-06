@@ -1,0 +1,31 @@
+  -- /fits
+  status 200; events head 200 length=10 | body 10 | end
+  body '0123456789'
+  -- /exact
+  status 200; events head 200 length=16 | body 16 | end
+  body '0123456789abcdef'
+  -- /overflow
+  status 200; events head 200 chunked | body 16 | body 16 | body 8 | end
+  body 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  -- /flush
+  committed before flush false
+  committed after flush true
+  status 200; events head 200 chunked | body 6 | body 6 | end
+  body 'before after'
+  -- /empty-flush
+  status 200; events head 200 chunked | body 0 | end
+  -- /buffer-size
+  buffer size 4
+  buffer size after content: throws IllegalStateException (setBufferSize after content was written (Spec 5.1))
+  status 200; events head 200 chunked | body 4 | body 2 | end
+  body 'abcdef'
+  -- /length
+  committed once the length is reached true
+  status 200; events head 200 length=5 | body 5 | end
+  body '12345'
+  -- /close
+  status 200; events head 200 length=6 | body 6 | end
+  body 'closed'
+  -- HEAD
+  status 200; events head 200 chunked | body 16 dropped | body 16 dropped | body 8 dropped | end
+  status 200; events head 200 length=10 | body 10 dropped | end

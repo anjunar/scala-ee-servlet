@@ -1,0 +1,7 @@
+  locale en; locales List(en)
+  status 200; events head 200 length=0 | end
+  locale en-GB; locales List(en-GB, de-AT, fr)
+  status 200; events head 200 length=0 | end
+  locale zh-Hant-TW; locales List(zh-Hant-TW)
+  status 200; events head 200 length=0 | end
+  parse Some(en-US), Some(sr-Latn-RS), None, None

@@ -1,0 +1,6 @@
+  named: Forward; servlet '/front'; X-Who Some(wrapper); forward attribute None
+  status 200; events head 200 length=5 | body 5 | end
+  body 'named'
+  a dispatch of an unrelated request: throws IllegalArgumentException (a dispatch needs the container's request or a wrapper of it (Spec 9.2))
+  status 200; events head 200 length=15 | body 15 | end
+  body 'foreign checked'

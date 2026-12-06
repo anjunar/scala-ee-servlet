@@ -1,0 +1,5 @@
+  W102 a URL mapping of an unknown filter: ok
+    W102 a filter mapping names the unknown filter missing
+  W102 a filter mapped to an unknown servlet: ok
+    W102 filter f is mapped to the unknown servlet nobody
+  a filter mapped to the servlet name *: ok

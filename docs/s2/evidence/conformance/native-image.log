@@ -1,0 +1,789 @@
+=== ch2-lifecycle-and-load-on-startup
+  first init: name first, param None, params 
+  second init: name second, param None, params 
+  lazy init: name lazy, param Some(1), params p
+  status 200; events head 200 length=6 | body 6 | end
+  body 'lazy 1'
+  status 200; events head 200 length=6 | body 6 | end
+  body 'lazy 2'
+  status 200; events head 200 length=7 | body 7 | end
+  body 'first 1'
+  state Started
+  first destroy after 1 requests
+  second destroy after 0 requests
+  lazy destroy after 2 requests
+  state after stop Deployed
+=== ch2-http-servlet-methods
+  -- GET
+  status 200; events head 200 length=11 | body 11 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'get via GET'
+  -- HEAD
+  status 200; events head 200 length=12 | body 12 dropped | end
+  headers Content-Type: text/plain;charset=UTF-8
+  -- POST
+  status 200; events head 200 length=4 | body 4 | end
+  body 'post'
+  -- PATCH
+  status 200; events head 200 length=5 | body 5 | end
+  body 'patch'
+  -- PUT
+  status 405; events head 405 length=64 | body 64 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method PUT is not supported by this URL<a>'
+  -- DELETE
+  status 405; events head 405 length=67 | body 67 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method DELETE is not supported by this URL<a>'
+  -- OPTIONS
+  status 200; events head 200 length=0 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS
+  -- TRACE
+  status 405; events head 405 length=66 | body 66 | end
+  headers Allow: GET, HEAD, POST, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method TRACE is not supported by this URL<a>'
+  -- BREW
+  status 501; events head 501 length=52 | body 52 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '501 Not Implemented: method BREW is not implemented<a>'
+  -- a servlet that overrides nothing
+  status 405; events head 405 length=64 | body 64 | end
+  headers Allow: GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method GET is not supported by this URL<a>'
+  status 200; events head 200 length=0 | end
+  headers Allow: GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS
+=== ch2-one-instance-many-requests
+  status 200; events head 200 length=1 | body 1 | end
+  body '1'
+  status 200; events head 200 length=1 | body 1 | end
+  body '2'
+  status 200; events head 200 length=1 | body 1 | end
+  body '3'
+  one instance served every request: ok
+=== ch2-unavailable
+  servlet permanent: init threw UnavailableException (gone for good); out of service
+  servlet temporary: init threw UnavailableException (back soon); out of service
+  servlet broken: init threw IllegalStateException (init broke); out of service
+  error listener: UnavailableException: servlet permanent is unavailable: gone for good
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+  error listener: UnavailableException: servlet temporary is unavailable: back soon
+  status 503; events head 503 length=24 | body 24 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '503 Service Unavailable<a>'
+  error listener: ServletException: servlet broken failed to initialise
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  error listener: UnavailableException: busy
+  status 503; events head 503 length=24 | body 24 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '503 Service Unavailable<a>'
+=== ch2-exceptions-from-service
+  error listener: ServletException: wrapped
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  error listener: RuntimeException: plain
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  error listener: RuntimeException: after the commit
+  status 200; events head 200 chunked | body 7 | abort
+  body 'partial'
+=== ch3-paths-and-connection
+  method GET; uri /app/p/a%20b/c; url http://localhost/app/p/a%20b/c
+  context '/app'; servlet '/p'; info Some(/a b/c); query Some(x=1)
+  protocol HTTP/1.1; scheme http; secure false; server localhost:80
+  remote 192.0.2.1:40000; local 192.0.2.2:80
+  dispatcher Request; id 1; connection http/1.1 secure false
+  status 204; events head 204 length=0 | end
+  method GET; uri /app/p; url https://example.com:8443/app/p
+  context '/app'; servlet '/p'; info None; query None
+  protocol HTTP/1.1; scheme https; secure true; server example.com:8443
+  remote 192.0.2.1:40000; local 192.0.2.2:80
+  dispatcher Request; id 2; connection http/1.1 secure true
+  status 204; events head 204 length=0 | end
+  method POST; uri /app/p/; url http://example.com/app/p/
+  context '/app'; servlet '/p'; info Some(/); query None
+  protocol HTTP/1.0; scheme http; secure false; server example.com:80
+  remote 192.0.2.1:40000; local 192.0.2.2:80
+  dispatcher Request; id 3; connection http/1.0 secure false
+  status 204; events head 204 length=0 | end
+=== ch3-parameters
+  names List(a, b, c, d)
+  a Some(1); values List(1, <e4>); missing None
+  map List((a,List(1, <e4>)), (b,List(x y)), (c,List()), (d,List()))
+  status 200; events head 200 length=0 | end
+  -- a form body is read in S3; in S2 the query alone gives parameters
+  names List(q)
+  a None; values List(); missing None
+  map List((q,List(1)))
+  status 200; events head 200 length=0 | end
+=== ch3-headers-and-cookies
+  names List(Host, X-Multi, X-Int, If-Modified-Since, Cookie, Content-Type, Content-Length)
+  x-multi List(a, b); first Some(a); absent None
+  int Some(42); date Some(784111777000)
+  a header that is not a number: throws NumberFormatException (For input string: "a")
+  a header that is not a date: throws IllegalArgumentException (header X-Multi is not an HTTP date: 'a')
+  cookies List(a=1, b=2)
+  content type Some(text/plain; charset=ISO-8859-1); length Some(0); encoding Some(ISO-8859-1)
+  status 200; events head 200 length=0 | end
+=== ch3-languages
+  locale en; locales List(en)
+  status 200; events head 200 length=0 | end
+  locale en-GB; locales List(en-GB, de-AT, fr)
+  status 200; events head 200 length=0 | end
+  locale zh-Hant-TW; locales List(zh-Hant-TW)
+  status 200; events head 200 length=0 | end
+  parse Some(en-US), Some(sr-Latn-RS), None, None
+=== ch3-attributes
+  added a=1
+  added b=x
+  replaced a, old 1
+  names List(a, b); a Some(2)
+  removed b, was x
+  removed a, was 2
+  names after removal List()
+  status 200; events head 200 length=0 | end
+=== ch3-body
+  -- contract B (an engine that cannot block)
+  buffered true; encoding Some(UTF-8)
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered true; encoding None
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered true; encoding Some(iso-8859-1)
+  read 'a<e4>b'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered true; 10 bytes; finished true; ready true
+  the reader after the stream: throws IllegalStateException (getInputStream() was called before getReader())
+  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (read listeners arrive with S4))
+  status 200; events head 200 length=0 | end
+  an unknown charset: throws UnsupportedEncodingException (x-unknown)
+  set encoding Some(ISO-8859-1); read '<e4><f6>'
+  after the reader the encoding stays Some(ISO-8859-1), even for an unknown charset
+  status 200; events head 200 length=0 | end
+  -- contract A (an engine that blocks)
+  buffered false; encoding Some(UTF-8)
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered false; encoding None
+  read 'zw<f6>lf|zeilen'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered false; encoding Some(iso-8859-1)
+  read 'a<e4>b'
+  the stream after the reader: throws IllegalStateException (getReader() was called before getInputStream())
+  status 200; events head 200 length=0 | end
+  buffered false; 10 bytes; finished true; ready true
+  the reader after the stream: throws IllegalStateException (getInputStream() was called before getReader())
+  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (read listeners arrive with S4))
+  status 200; events head 200 length=0 | end
+  an unknown charset: throws UnsupportedEncodingException (x-unknown)
+  set encoding Some(ISO-8859-1); read '<e4><f6>'
+  after the reader the encoding stays Some(ISO-8859-1), even for an unknown charset
+  status 200; events head 200 length=0 | end
+=== ch4-parameters-attributes-mime
+  context '/ctx' name Context test; version 6.1; server Scala EE Servlet/1.0
+  init Some(test), None; names List(mode)
+  context added counter=1
+  context replaced counter, old 1
+  context added other=x
+  attributes List(counter, other); counter Some(2)
+  context removed other, was x
+  context removed counter, was 2
+  mime Some(text/html; charset=UTF-8), Some(font/woff2), None, None
+  encodings UTF-8/UTF-8; session timeout 30
+  registration after the start: throws IllegalStateException (addServlet: the servlet context has been initialised (Spec 4.4))
+  init parameter after the start: throws IllegalStateException (setInitParameter: the servlet context has been initialised (Spec 4.4))
+  registrations List(probe); mappings Some(List(/p))
+  status 200; events head 200 length=0 | end
+=== ch4-programmatic-registration
+  initializer: 1 classes handled
+  addMapping conflicts Set(/taken); mappings List(/added)
+  same name again None
+  init parameter twice false; Map(k -> v)
+  filter mappings List(added); url List()
+  listener added by the initializer: contextInitialized
+  a context listener added by a listener: throws UnsupportedOperationException (a ServletContextListener cannot be added by a listener (Spec 4.4.3.5))
+  something that is no listener: throws IllegalArgumentException (com.anjunar.scalaee.servlet.tests.Program$NoListener is no listener of 8.6)
+  request listener added by a listener
+  status 200; events head 200 length=24 | body 24 | end
+  headers X-Tag: initializer
+  body 'added by the initializer'
+  request listener added by a listener
+  status 200; events head 200 length=5 | body 5 | end
+  body 'taker'
+  request listener added by a listener
+  status 200; events head 200 length=19 | body 19 | end
+  body 'added by a listener'
+=== ch4-dispatchers
+  relative path from the context None
+  unknown name None
+  leaving the root None
+  status 200; events head 200 length=18 | body 18 | end
+  body 'target via Forward'
+=== ch5-buffer-and-commit
+  -- /fits
+  status 200; events head 200 length=10 | body 10 | end
+  body '0123456789'
+  -- /exact
+  status 200; events head 200 length=16 | body 16 | end
+  body '0123456789abcdef'
+  -- /overflow
+  status 200; events head 200 chunked | body 16 | body 16 | body 8 | end
+  body 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+  -- /flush
+  committed before flush false
+  committed after flush true
+  status 200; events head 200 chunked | body 6 | body 6 | end
+  body 'before after'
+  -- /empty-flush
+  status 200; events head 200 chunked | body 0 | end
+  -- /buffer-size
+  buffer size 4
+  buffer size after content: throws IllegalStateException (setBufferSize after content was written (Spec 5.1))
+  status 200; events head 200 chunked | body 4 | body 2 | end
+  body 'abcdef'
+  -- /length
+  committed once the length is reached true
+  status 200; events head 200 length=5 | body 5 | end
+  body '12345'
+  -- /close
+  status 200; events head 200 length=6 | body 6 | end
+  body 'closed'
+  -- HEAD
+  status 200; events head 200 chunked | body 16 dropped | body 16 dropped | body 8 dropped | end
+  status 200; events head 200 length=10 | body 10 dropped | end
+=== ch5-reset
+  after reset: status 200, type None, header None
+  status 200; events head 200 length=11 | body 11 | end
+  body 'after reset'
+  status 200; events head 200 length=12 | body 12 | end
+  headers X-Kept: 1
+  body 'kept headers'
+  reset after the commit: throws IllegalStateException (reset after the commit (Spec 5.1))
+  resetBuffer after the commit: throws IllegalStateException (resetBuffer after the commit (Spec 5.1))
+  status 200; events head 200 chunked | body 1 | end
+  body 'x'
+=== ch5-headers
+  contains true; get Some(1); all List(1, 2); names List(X-A, X-Int, X-Date)
+  locale de-AT
+  status 202; events head 202 length=0 | end
+  headers X-A: 1; X-A: 2; X-Int: 7; X-Int: 8; X-Date: Sun, 06 Dec 2026 00:00:00 GMT; Content-Language: de-AT; Set-Cookie: c=v; Path=/; HttpOnly; SameSite=Strict
+=== ch5-content-type-and-charset
+  type only: type Some(text/plain); encoding UTF-8
+  status 200; events head 200 length=0 | end
+  headers Content-Type: text/plain
+  type with charset: type Some(text/html;charset=ISO-8859-1); encoding ISO-8859-1
+  status 200; events head 200 length=0 | end
+  headers Content-Type: text/html;charset=ISO-8859-1
+  writer, then type: type Some(text/plain;charset=UTF-8); encoding UTF-8
+  status 200; events head 200 length=2 | body 2 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '<e4>'
+  encoding, then type, then writer: type Some(text/plain;charset=ISO-8859-1); encoding ISO-8859-1
+  status 200; events head 200 length=1 | body 1 | end
+  headers Content-Type: text/plain;charset=ISO-8859-1
+  body '<fffd>'
+  writer without type: type None; encoding UTF-8
+  status 200; events head 200 length=1 | body 1 | end
+  body 'x'
+  type through setHeader: type Some(application/json); encoding UTF-8
+  status 200; events head 200 length=0 | end
+  headers Content-Type: application/json
+  writer after stream: throws IllegalStateException (getOutputStream() was called before getWriter())
+  status 200; events head 200 length=0 | end
+  stream after writer: throws IllegalStateException (getWriter() was called before getOutputStream())
+  status 200; events head 200 length=0 | end
+  -- a deployment whose default encoding is ISO-8859-1
+  status 200; events head 200 length=1 | body 1 | end
+  headers Content-Type: text/plain;charset=ISO-8859-1
+  body '<fffd>'
+  bytes e4
+=== ch5-redirects
+  status 302; events head 302 length=0 | end
+  headers Location: https://example.com/x?y=1
+  status 302; events head 302 length=0 | end
+  headers Location: /app/other
+  status 302; events head 302 length=0 | end
+  headers Location: /app/a/sibling?q#f
+  status 303; events head 303 length=0 | end
+  headers Location: /app/a/next
+  status 307; events head 307 length=5 | body 5 | end
+  headers Location: /elsewhere
+  body 'moved'
+  a status that is no redirect: throws IllegalArgumentException (a redirect needs a 3xx status, not 200)
+  a redirect after the commit: throws IllegalStateException (sendRedirect after the commit (Spec 5.4))
+  status 200; events head 200 chunked | body 0 | end
+  -- the context path without its slash
+  status 302; events head 302 length=0 | end
+  headers Location: /app/?x=1
+=== ch6-order-and-mappings
+  by-name init: name by-name, param None
+  prefix init: name prefix, param Some(1)
+  extension init: name extension, param None
+  all init: name all, param None
+  exact init: name exact, param None
+  -- /a/x
+  prefix before (Request)
+  all before (Request)
+  by-name before (Request)
+  by-name after
+  all after
+  prefix after
+  status 200; events head 200 length=10 | body 10 | end
+  body 'servlet /a'
+  -- /b/y.do
+  extension before (Request)
+  all before (Request)
+  by-name before (Request)
+  by-name after
+  all after
+  extension after
+  status 200; events head 200 length=15 | body 15 | end
+  body 'servlet /b/y.do'
+  -- /a/z.do
+  prefix before (Request)
+  extension before (Request)
+  all before (Request)
+  by-name before (Request)
+  by-name after
+  all after
+  extension after
+  prefix after
+  status 200; events head 200 length=10 | body 10 | end
+  body 'servlet /a'
+  -- /other
+  all before (Request)
+  exact before (Request)
+  exact after
+  all after
+  status 200; events head 200 length=5 | body 5 | end
+  body 'other'
+  exact destroy
+  all destroy
+  extension destroy
+  prefix destroy
+  by-name destroy
+=== ch6-wrappers-and-ending-the-chain
+  wrapper for the original true; for another false
+  status 200; events head 200 length=14 | body 14 | end
+  headers X-Servlet: [1]; X-After: set after the chain
+  body 'name Some(ADA)'
+  status 403; events head 403 length=36 | body 36 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '403 Forbidden: denied by the filter<a>'
+=== ch6-dispatcher-types
+  request-only init: name request-only, param None
+  forward-only init: name forward-only, param None
+  include-and-request init: name include-and-request, param None
+  -- /front
+  request-only before (Request)
+  forward-only before (Forward)
+  forward-only after
+  request-only after
+  status 200; events head 200 length=16 | body 16 | end
+  body 'back via Forward'
+  -- /includer
+  request-only before (Request)
+  include-and-request before (Include)
+  include-and-request after
+  request-only after
+  status 200; events head 200 length=18 | body 18 | end
+  body '[back via Include]'
+  -- /back
+  request-only before (Request)
+  include-and-request before (Request)
+  include-and-request after
+  request-only after
+  status 200; events head 200 length=16 | body 16 | end
+  body 'back via Request'
+=== ch6-async-support-of-the-chain
+  async supported true; started false
+  status 200; events head 200 length=0 | end
+  async supported false; started false
+  status 200; events head 200 length=0 | end
+  startAsync without support: throws IllegalStateException (startAsync: a filter or the servlet sync does not support asynchronous processing)
+  status 200; events head 200 length=0 | end
+=== handler-chain-wrappers-and-setup-actions
+  initial wrapper
+  setup action: bind (first turn true) for /s
+  outer wrapper
+  requestInitialized
+  inner wrapper
+  filter
+  servlet
+  requestDestroyed
+  setup action: unbind
+  status 200; events head 200 length=2 | body 2 | end
+  body 'ok'
+=== ch9-forward
+  target: Forward; uri /app/t/info; servlet '/t'; info Some(/info); query Some(b=2&a=first)
+  target: mapping HttpServletMapping(info,/t/*,target,Path)
+  target: parameters List((a,List(first, orig)), (b,List(2)))
+  target: forward.request_uri = /app/front/p
+  target: forward.context_path = /app
+  target: forward.servlet_path = /front
+  target: forward.path_info = /p
+  target: forward.query_string = a=orig
+  target: forward.mapping = HttpServletMapping(p,/front/*,front,Path)
+  after the forward: committed true
+  status 299; events head 299 length=8 | body 8 | end
+  headers X-Front: kept; X-target: set by the target
+  body '<target>'
+  -- a relative path, through a second forward
+  target: Forward; uri /app/t/x; servlet '/t'; info Some(/x); query Some(z=1)
+  target: mapping HttpServletMapping(x,/t/*,target,Path)
+  target: parameters List((z,List(1)))
+  target: forward.request_uri = /app/r/relay
+  target: forward.context_path = /app
+  target: forward.servlet_path = /r/relay
+  target: forward.query_string = z=1
+  target: forward.mapping = HttpServletMapping(r/relay,/r/relay,relay,Exact)
+  status 299; events head 299 length=8 | body 8 | end
+  headers X-target: set by the target
+  body '<target>'
+  forward after the commit: throws IllegalStateException (forward after the response was committed (Spec 9.4))
+  status 200; events head 200 chunked | body 9 | end
+  body 'committed'
+=== ch9-include
+  target: Include; uri /page; servlet '/page'; info None; query Some(q=0)
+  target: mapping HttpServletMapping(page,/page,page,Exact)
+  target: parameters List((p,List(1)), (q,List(0)))
+  target: include.request_uri = /part/x
+  target: include.context_path = 
+  target: include.servlet_path = /part
+  target: include.path_info = /x
+  target: include.query_string = p=1
+  target: include.mapping = HttpServletMapping(x,/part/*,target,Path)
+  named: Include; uri /page; servlet '/page'; info None; query Some(q=0)
+  named: mapping HttpServletMapping(page,/page,page,Exact)
+  named: parameters List((q,List(0)))
+  status 200; events head 200 length=60 | body 60 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'head <target> middle <named> tail; status 200; X-target None'
+=== ch9-named-forward-and-wrapped-requests
+  named: Forward; servlet '/front'; X-Who Some(wrapper); forward attribute None
+  status 200; events head 200 length=5 | body 5 | end
+  body 'named'
+  a dispatch of an unrelated request: throws IllegalArgumentException (a dispatch needs the container's request or a wrapper of it (Spec 9.2))
+  status 200; events head 200 length=15 | body 15 | end
+  body 'foreign checked'
+=== error-pages
+  -- /domain
+  error listener: Domain: domain failure
+  error page: Error; method GET; uri /error/domain; servlet '/error'
+  error page: status Some(500); message Some(domain failure); type Some(Domain); exception Some(Domain(domain failure))
+  error page: request_uri Some(/domain); servlet_name Some(domain); query None; method Some(GET)
+  status 500; events head 500 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 500'
+  -- /wrapped?x=1
+  error listener: ServletException: wrapper
+  error page: Error; method GET; uri /error/domain; servlet '/error'
+  error page: status Some(500); message Some(wrapper); type Some(Domain); exception Some(Domain(inside))
+  error page: request_uri Some(/wrapped); servlet_name Some(wrapped); query Some(x=1); method Some(GET)
+  status 500; events head 500 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 500'
+  -- /other
+  error listener: IllegalStateException: no page for this type
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  -- /teapot
+  error page: Error; method GET; uri /error/teapot; servlet '/error'
+  error page: status Some(418); message Some(short and stout); type None; exception None
+  error page: request_uri Some(/teapot); servlet_name Some(teapot); query None; method Some(GET)
+  status 418; events head 418 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 418'
+  -- /gone
+  status 410; events head 410 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '410 Gone: <b>gone</b><a>'
+  -- /after-error
+  committed after sendError true
+  a second sendError: throws IllegalStateException (sendError after the commit (Spec 10.9.2))
+  error page: Error; method GET; uri /error/missing; servlet '/error'
+  error page: status Some(404); message Some(); type None; exception None
+  error page: request_uri Some(/after-error); servlet_name Some(after-error); query None; method Some(GET)
+  status 404; events head 404 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 404'
+  -- /nothing-here
+  error page: Error; method GET; uri /error/missing; servlet '/error'
+  error page: status Some(404); message Some(); type None; exception None
+  error page: request_uri Some(/nothing-here); servlet_name Some(default); query None; method Some(GET)
+  status 404; events head 404 length=12 | body 12 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'page for 404'
+  -- /page-fails
+  error listener: SpecialDomain: special
+  error listener: IllegalStateException: the page itself fails
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+=== ch11-listener-order
+  first contextInitialized (listeners)
+  both contextInitialized
+  second contextInitialized (listeners)
+  r1 requestInitialized /s
+  both requestInitialized
+  r2 requestInitialized /s
+  r2 requestDestroyed
+  r1 requestDestroyed
+  status 200; events head 200 length=30 | body 30 | end
+  body 'attributes List(first, second)'
+  r1 requestInitialized /fails
+  both requestInitialized
+  r2 requestInitialized /fails
+  error listener: IllegalStateException: listeners still see the end
+  r2 requestDestroyed
+  r1 requestDestroyed
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  second contextDestroyed
+  first contextDestroyed
+=== ch11-discovered-listener
+  discovered initializer: handles Vector(Hello, Second)
+  discovered listener: contextInitialized
+  Hello init: hello, greeting Some(Hello)
+  discovered listener: requestInitialized
+  status 200; events head 200 length=16 | body 16 | end
+  headers X-Tag: discovered; Content-Type: text/plain;charset=UTF-8
+  body 'Hello from hello'
+  discovered listener: contextDestroyed
+=== ch12-mapping-rules
+  /c/ -> 200 root servlet='' info=/ match=ContextRoot value='' pattern=''
+  /c/foo/bar/index.html -> 200 foo servlet='/foo/bar' info=/index.html match=Path value='index.html' pattern='/foo/bar/*'
+  /c/foo/bar/index.bop -> 200 foo servlet='/foo/bar' info=/index.bop match=Path value='index.bop' pattern='/foo/bar/*'
+  /c/baz -> 200 baz servlet='/baz' info=- match=Path value='' pattern='/baz/*'
+  /c/baz/index.html -> 200 baz servlet='/baz' info=/index.html match=Path value='index.html' pattern='/baz/*'
+  /c/catalog -> 200 exact servlet='/catalog' info=- match=Exact value='catalog' pattern='/catalog'
+  /c/catalog/racecar.bop -> 200 bop servlet='/catalog/racecar.bop' info=- match=Extension value='catalog/racecar' pattern='*.bop'
+  /c/catalog/index.html -> 200 all servlet='/catalog/index.html' info=- match=Exact value='catalog/index.html' pattern='/catalog/index.html'
+  /c/index.bop -> 200 bop servlet='/index.bop' info=- match=Extension value='index' pattern='*.bop'
+  /c/foo/barn -> 200 default servlet='/foo/barn' info=- match=Default value='' pattern='/'
+  /c/everything -> 200 all servlet='/everything' info=- match=Path value='' pattern='/everything/*'
+  /c/everything/ -> 200 all servlet='/everything' info=/ match=Path value='' pattern='/everything/*'
+  /c/x.bop/y -> 200 default servlet='/x.bop/y' info=- match=Default value='' pattern='/'
+  /c/a.b.bop -> 200 bop servlet='/a.b.bop' info=- match=Extension value='a.b' pattern='*.bop'
+  /c/nothing/else -> 200 default servlet='/nothing/else' info=- match=Default value='' pattern='/'
+=== ch12-without-default-or-root
+  / -> prefix-all servlet='' info=/ match=Path value='' pattern='/*'
+  /x -> exact servlet='/x' info=- match=Exact value='x' pattern='/x'
+  /x/y -> prefix-all servlet='' info=/x/y match=Path value='x/y' pattern='/*'
+  /anything.html -> prefix-all servlet='' info=/anything.html match=Path value='anything.html' pattern='/*'
+  -- nothing mapped: the built-in default answers 404
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+=== ch12-mapping-cache-is-bounded
+  every path mapped the same way with a cache of 4 entries: ok
+  p servlet='/p' info=/20 match=Path value='20' pattern='/p/*'
+=== deploy-W101-duplicate-pattern
+  W101 two servlets on one pattern: ok
+    W101 URL pattern '/x' is mapped to servlets a and b (Spec 12.2)
+  W101 two servlets on one extension: ok
+    W101 URL pattern '*.do' is mapped to servlets a and b (Spec 12.2)
+  W101 two default servlets: ok
+    W101 URL pattern '/' is mapped to servlets a and b (Spec 12.2)
+  one servlet that names a pattern twice is no problem: ok
+=== deploy-W102-unknown-names
+  W102 a URL mapping of an unknown filter: ok
+    W102 a filter mapping names the unknown filter missing
+  W102 a filter mapped to an unknown servlet: ok
+    W102 filter f is mapped to the unknown servlet nobody
+  a filter mapped to the servlet name *: ok
+=== deploy-W103-illegal-patterns
+  W103 servlet pattern 'x': ok
+    W103 servlet s: illegal URL pattern 'x' (Spec 12.2)
+  W103 servlet pattern '/a*': ok
+    W103 servlet s: illegal URL pattern '/a*' (Spec 12.2)
+  W103 servlet pattern '*.': ok
+    W103 servlet s: illegal URL pattern '*.' (Spec 12.2)
+  W103 servlet pattern '/a/*/b': ok
+    W103 servlet s: illegal URL pattern '/a/*/b' (Spec 12.2)
+  W103 servlet pattern '*.a/b': ok
+    W103 servlet s: illegal URL pattern '*.a/b' (Spec 12.2)
+  W103 servlet pattern '/a/*.do': ok
+    W103 servlet s: illegal URL pattern '/a/*.do' (Spec 12.2)
+  W103 servlet pattern '**.do': ok
+    W103 servlet s: illegal URL pattern '**.do' (Spec 12.2)
+  W103 a filter pattern: ok
+    W103 filter f: illegal URL pattern 'no-slash' (Spec 12.2)
+  pattern '' is legal: ok
+  pattern '/' is legal: ok
+  pattern '/*' is legal: ok
+  pattern '/a' is legal: ok
+  pattern '/a/*' is legal: ok
+  pattern '*.do' is legal: ok
+  pattern '/a.b/*' is legal: ok
+=== deploy-W104-no-constructor
+  W104 a servlet class without a public no-argument constructor: ok
+    W104 com.anjunar.scalaee.servlet.tests.broken.NoConstructor has no described public no-argument constructor; give it one or an instance factory (8.3)
+  a described servlet with one deploys: ok
+=== deploy-W105-duplicate-names
+  W105 two servlets named s: ok
+    W105 2 servlets are named s
+  W105 two filters named f: ok
+    W105 2 filters are named f
+  a filter and a servlet may share a name: ok
+=== deploy-W106-streaming
+  a @Streaming servlet is W106 exactly where the platform cannot stream: ok
+  a servlet that refuses a buffered body likewise: ok
+  a deployment that refuses buffered bodies likewise: ok
+  a servlet that asks for a buffered body deploys everywhere: ok
+  the discovered @Streaming servlet is marked: ok
+=== deploy-W107-error-pages
+  W107 a location without a slash: ok
+    W107 error page location 'error.html' does not start with /
+  W107 a status and an exception type: ok
+    W107 error page /e names a status and an exception type
+  W107 two pages for one status: ok
+    W107 status 404 has 2 error pages
+  W107 two pages for one exception type: ok
+    W107 java.lang.IllegalStateException has 2 error pages
+  W107 a status that is no error: ok
+    W107 error page /a: 200 is no error status
+  W107 two default pages: ok
+    W107 2 default error pages
+  one default page, a status page and an exception page: ok
+=== deploy-W108-not-a-listener
+  W108 a described class that is no listener of 8.6: ok
+    W108 com.anjunar.scalaee.servlet.tests.broken.NotAListener is no listener of 8.6
+  -- an instance is checked when the deployment starts
+  start with an instance that is no listener: throws DeploymentException
+    W108 com.anjunar.scalaee.servlet.tests.Program$NoListener is no listener of 8.6
+  state Deployed
+=== deploy-W109-W111-discovery
+  W109 com.anjunar.scalaee.servlet.tests.broken.BothForms: @WebServlet sets both value and urlPatterns
+  W109 com.anjunar.scalaee.servlet.tests.broken.NoPattern: @WebServlet names no URL pattern
+  W109 com.anjunar.scalaee.servlet.tests.broken.NotAServlet carries @WebServlet but is not a Servlet
+  W109 com.anjunar.scalaee.servlet.tests.broken.NotAFilter carries @WebFilter but is not a Filter
+  W109 com.anjunar.scalaee.servlet.tests.broken.NoListenerAtAll carries @WebListener but is not a listener
+  W111 com.anjunar.scalaee.servlet.tests.broken.NotAnInitializer carries @HandlesTypes but is not a ServletContainerInitializer
+  W103 servlet com.anjunar.scalaee.servlet.tests.broken.IllegalPattern: illegal URL pattern '/a/*/b' (Spec 12.2)
+  W101 URL pattern '/dup' is mapped to servlets com.anjunar.scalaee.servlet.tests.broken.FirstOnDup and com.anjunar.scalaee.servlet.tests.broken.SecondOnDup (Spec 12.2)
+  W108 com.anjunar.scalaee.servlet.tests.broken.NotAListener is no listener of 8.6
+  W104 com.anjunar.scalaee.servlet.tests.broken.NoConstructor has no described public no-argument constructor; give it one or an instance factory (8.3)
+  every annotation misuse of the package is reported: ok
+=== deploy-W110-context-path
+  W110 context path 'app': ok
+    W110 illegal context path 'app': "" for the root, else /name without a trailing slash
+  W110 context path '/app/': ok
+    W110 illegal context path '/app/': "" for the root, else /name without a trailing slash
+  W110 context path '/a*b': ok
+    W110 illegal context path '/a*b': "" for the root, else /name without a trailing slash
+  W110 context path '/a b': ok
+    W110 illegal context path '/a b': "" for the root, else /name without a trailing slash
+  context path '' is legal: ok
+  context path '/' is legal: ok
+  context path '/app' is legal: ok
+  context path '/a/b' is legal: ok
+=== deploy-all-problems-together
+  deploy: throws DeploymentException
+    W110 illegal context path 'bad/': "" for the root, else /name without a trailing slash
+    W105 2 servlets are named a
+    W103 servlet a: illegal URL pattern 'nope' (Spec 12.2)
+    W102 a filter mapping names the unknown filter ghost
+    W107 error page location 'page' does not start with /
+=== deploy-discovery
+  servlet hello: /discovered/hello, /discovered/hi; load 1; params List((greeting,Hello))
+  servlet com.anjunar.scalaee.servlet.tests.discovered.Second: /discovered/second; load -1; params List()
+  filter tag: params List((tag,discovered))
+  filter mapping FilterMappingInfo(tag,UrlPattern(/discovered/*),Set(Request))
+  listener ListenerInfo(com.anjunar.scalaee.servlet.tests.discovered.Lifecycle)
+  initializer InitializerInfo(com.anjunar.scalaee.servlet.tests.discovered.Initializer) handles List(Marker)
+  discovered initializer: handles Vector(Hello, Second)
+  discovered listener: contextInitialized
+  Hello init: hello, greeting Some(Hello)
+  discovered listener: requestInitialized
+  status 200; events head 200 length=16 | body 16 | end
+  headers X-Tag: discovered; Content-Type: text/plain;charset=UTF-8
+  body 'Hello from hello'
+  discovered listener: requestInitialized
+  status 405; events head 405 length=64 | body 64 | end
+  headers X-Tag: discovered; Allow: GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method GET is not supported by this URL<a>'
+  discovered listener: contextDestroyed
+  discover() without packages finds these classes too: ok
+=== deploy-lifecycle
+  state Undeployed; names List(life)
+  start before deploy: throws IllegalStateException (start(): the deployment is Undeployed; deploy() first)
+  deploy twice: throws IllegalStateException (deploy(): the deployment is Deployed)
+  state Started
+  start twice: throws IllegalStateException (start(): the deployment is Started; deploy() first)
+  state after stop Deployed
+  state after a second start Started
+  state after undeploy Undeployed
+  names List()
+  a second deployment of one name replaces the first: ok
+=== deploy-registration-by-initializers-and-listeners
+  initializer: handles Vector(Hello, Second)
+  initializer: conflicts Set()
+  listener: conflicts Set(/dup)
+  listener: registrations List(added, late)
+  status 200; events head 200 length=15 | body 15 | end
+  body 'added at /added'
+  status 200; events head 200 length=13 | body 13 | end
+  body 'added at /dup'
+  status 200; events head 200 length=13 | body 13 | end
+  body 'late at /late'
+  listener: contextDestroyed
+  -- what a listener registers is validated before the deployment starts
+  failing listener: contextDestroyed
+  start: throws DeploymentException
+    W102 filter f is mapped to the unknown servlet nobody
+  state Deployed
+=== contract-b-on-an-exchange-that-cannot-block
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 4 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length Some(10); 10 bytes in 3 reads; finished true; ready true; 'hello body''
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 8 | body 5 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length None; 0 bytes in 0 reads; finished true; ready true; '''
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | body 8 | body 6 | end
+  body 'encoding Some(ISO-8859-1); text '<e4><f6>''
+  -- a body over the deployment's limit: 413 before the servlet runs, without an error page
+  error listener: RequestTooBigException: the request body exceeds 16 bytes
+  status 413; events head 413 length=0 | end
+  -- writes do not wait
+  status 200; events head 200 chunked | body 8 | body 8 | body 4 | end
+  body 'xxxxxxxxxxxxxxxxxxxx'
+=== contract-a-on-an-exchange-that-can-block
+  status 200; events head 200 length=93 | body 93 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered false; length Some(10); 10 bytes in 3 reads; finished true; ready true; 'hello body''
+  status 200; events head 200 length=92 | body 92 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length Some(10); 10 bytes in 3 reads; finished true; ready true; 'hello body''
+  status 200; events head 200 length=38 | body 38 | end
+  body 'encoding Some(ISO-8859-1); text '<e4><f6>''
+  a read beyond the limit: throws RequestTooBigException (the request body exceeds 16 bytes)
+  status 200; events head 200 length=8 | body 8 | end
+  body 'answered'
+  -- a deployment that buffers every body
+  status 200; events head 200 length=83 | body 83 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body 'buffered true; length Some(3); 3 bytes in 1 reads; finished true; ready true; 'abc''
+=== contract-a-streaming
+[per-platform]
+  status 200; events head 200 length=35 | body 35 | end
+  body 'buffered false; 10 bytes in 3 reads'
+  -- a @Streaming servlet on an exchange that cannot block
+  error listener: IllegalStateException: servlet s is @Streaming and needs contract A, which this exchange cannot give (docs/ARCHITECTURE.md 7.3)
+  status 500; events head 500 length=0 | end

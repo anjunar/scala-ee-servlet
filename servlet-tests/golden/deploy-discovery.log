@@ -1,0 +1,19 @@
+  servlet hello: /discovered/hello, /discovered/hi; load 1; params List((greeting,Hello))
+  servlet com.anjunar.scalaee.servlet.tests.discovered.Second: /discovered/second; load -1; params List()
+  filter tag: params List((tag,discovered))
+  filter mapping FilterMappingInfo(tag,UrlPattern(/discovered/*),Set(Request))
+  listener ListenerInfo(com.anjunar.scalaee.servlet.tests.discovered.Lifecycle)
+  initializer InitializerInfo(com.anjunar.scalaee.servlet.tests.discovered.Initializer) handles List(Marker)
+  discovered initializer: handles Vector(Hello, Second)
+  discovered listener: contextInitialized
+  Hello init: hello, greeting Some(Hello)
+  discovered listener: requestInitialized
+  status 200; events head 200 length=16 | body 16 | end
+  headers X-Tag: discovered; Content-Type: text/plain;charset=UTF-8
+  body 'Hello from hello'
+  discovered listener: requestInitialized
+  status 405; events head 405 length=64 | body 64 | end
+  headers X-Tag: discovered; Allow: GET, HEAD, POST, PUT, DELETE, PATCH, OPTIONS; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed: method GET is not supported by this URL<a>'
+  discovered listener: contextDestroyed
+  discover() without packages finds these classes too: ok

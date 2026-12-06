@@ -1,0 +1,13 @@
+  W107 a location without a slash: ok
+    W107 error page location 'error.html' does not start with /
+  W107 a status and an exception type: ok
+    W107 error page /e names a status and an exception type
+  W107 two pages for one status: ok
+    W107 status 404 has 2 error pages
+  W107 two pages for one exception type: ok
+    W107 java.lang.IllegalStateException has 2 error pages
+  W107 a status that is no error: ok
+    W107 error page /a: 200 is no error status
+  W107 two default pages: ok
+    W107 2 default error pages
+  one default page, a status page and an exception page: ok

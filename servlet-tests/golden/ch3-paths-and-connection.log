@@ -1,0 +1,18 @@
+  method GET; uri /app/p/a%20b/c; url http://localhost/app/p/a%20b/c
+  context '/app'; servlet '/p'; info Some(/a b/c); query Some(x=1)
+  protocol HTTP/1.1; scheme http; secure false; server localhost:80
+  remote 192.0.2.1:40000; local 192.0.2.2:80
+  dispatcher Request; id 1; connection http/1.1 secure false
+  status 204; events head 204 length=0 | end
+  method GET; uri /app/p; url https://example.com:8443/app/p
+  context '/app'; servlet '/p'; info None; query None
+  protocol HTTP/1.1; scheme https; secure true; server example.com:8443
+  remote 192.0.2.1:40000; local 192.0.2.2:80
+  dispatcher Request; id 2; connection http/1.1 secure true
+  status 204; events head 204 length=0 | end
+  method POST; uri /app/p/; url http://example.com/app/p/
+  context '/app'; servlet '/p'; info Some(/); query None
+  protocol HTTP/1.0; scheme http; secure false; server example.com:80
+  remote 192.0.2.1:40000; local 192.0.2.2:80
+  dispatcher Request; id 3; connection http/1.0 secure false
+  status 204; events head 204 length=0 | end

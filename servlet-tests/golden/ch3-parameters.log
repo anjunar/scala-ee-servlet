@@ -1,0 +1,9 @@
+  names List(a, b, c, d)
+  a Some(1); values List(1, <e4>); missing None
+  map List((a,List(1, <e4>)), (b,List(x y)), (c,List()), (d,List()))
+  status 200; events head 200 length=0 | end
+  -- a form body is read in S3; in S2 the query alone gives parameters
+  names List(q)
+  a None; values List(); missing None
+  map List((q,List(1)))
+  status 200; events head 200 length=0 | end

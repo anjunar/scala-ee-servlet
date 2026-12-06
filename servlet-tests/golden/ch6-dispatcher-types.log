@@ -1,0 +1,24 @@
+  request-only init: name request-only, param None
+  forward-only init: name forward-only, param None
+  include-and-request init: name include-and-request, param None
+  -- /front
+  request-only before (Request)
+  forward-only before (Forward)
+  forward-only after
+  request-only after
+  status 200; events head 200 length=16 | body 16 | end
+  body 'back via Forward'
+  -- /includer
+  request-only before (Request)
+  include-and-request before (Include)
+  include-and-request after
+  request-only after
+  status 200; events head 200 length=18 | body 18 | end
+  body '[back via Include]'
+  -- /back
+  request-only before (Request)
+  include-and-request before (Request)
+  include-and-request after
+  request-only after
+  status 200; events head 200 length=16 | body 16 | end
+  body 'back via Request'

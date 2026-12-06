@@ -1,0 +1,11 @@
+  / -> prefix-all servlet='' info=/ match=Path value='' pattern='/*'
+  /x -> exact servlet='/x' info=- match=Exact value='x' pattern='/x'
+  /x/y -> prefix-all servlet='' info=/x/y match=Path value='x/y' pattern='/*'
+  /anything.html -> prefix-all servlet='' info=/anything.html match=Path value='anything.html' pattern='/*'
+  -- nothing mapped: the built-in default answers 404
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
