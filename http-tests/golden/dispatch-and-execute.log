@@ -1,0 +1,16 @@
+  after the handler returned: complete false, pending timers 2
+  timer fired on the engine's execution; continuing with execute
+  status 200; events head 200 length=5 | body 5 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'later'
+  first handler returns
+  dispatched handler runs after the first returned; dispatched false
+  status 200; events head 200 length=6 | body 6 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'second'
+  status 200; events head 200 length=13 | body 13 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'from a future'
+  error listener: IllegalStateException: in execute
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

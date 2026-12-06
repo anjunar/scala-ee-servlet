@@ -1,0 +1,11 @@
+  part 'ab' last false
+  part 'cd' last false
+  paused
+  complete before the timer: false
+  resumed
+  part 'ef' last false
+  part 'gh' last false
+  part '' last true
+  status 200; events head 200 length=8 | body 8 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'abcdefgh'

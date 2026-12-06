@@ -1,0 +1,10 @@
+  toSeq List((Content-Type,text/plain), (x-a,1), (x-a,2))
+  names compare without case: ok
+  the first spelling is kept: ok
+  after put List((Content-Type,text/plain), (x-a,3))
+  remove returns List(text/plain); size 1
+  CR in a value: throws IllegalArgumentException (illegal character in the value of header 'X-B')
+  LF in a name: throws IllegalArgumentException (illegal header name 'X
+B')
+  NUL in a value: throws IllegalArgumentException (illegal character in the value of header 'X-B')
+  a name that is not a token: throws IllegalArgumentException (illegal header name 'X B')

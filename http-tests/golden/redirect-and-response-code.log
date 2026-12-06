@@ -1,0 +1,8 @@
+  status 302; events head 302 length=0 | end
+  headers Location: https://example.com/a%20b/c?x=1; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 308; events head 308 length=0 | end
+  headers Location: /new; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 403; events head 403 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 418; events head 418 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

@@ -1,0 +1,34 @@
+  /api
+  status 200; events head 200 length=23 | body 23 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api' relative '''
+  /api/
+  status 200; events head 200 length=25 | body 25 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api/' relative '/''
+  /api/x/y
+  status 200; events head 200 length=31 | body 31 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api/x/y' relative '/x/y''
+  /apix
+  status 200; events head 200 length=13 | body 13 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'root: '/apix''
+  /api/v2/z
+  status 200; events head 200 length=30 | body 30 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api/v2/z' relative '/z''
+  /exact
+  status 200; events head 200 length=25 | body 25 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/exact' relative '''
+  /exact/more
+  status 200; events head 200 length=19 | body 19 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'root: '/exact/more''
+  /other
+  status 200; events head 200 length=14 | body 14 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'root: '/other''
+  status 404; events head 404 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

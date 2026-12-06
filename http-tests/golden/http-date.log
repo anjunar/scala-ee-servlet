@@ -1,0 +1,15 @@
+  Thu, 01 Jan 1970 00:00:00 GMT
+  Sun, 06 Nov 1994 08:49:37 GMT
+  Sun, 06 Dec 2026 00:00:00 GMT
+  Tue, 29 Feb 2000 00:00:00 GMT
+  Sun, 28 Feb 2100 23:59:59 GMT
+  Wed, 31 Dec 1969 23:59:59 GMT
+  parse 'Sun, 06 Nov 1994 08:49:37 GMT' = Some(784111777000)
+  parse 'Sunday, 06-Nov-94 08:49:37 GMT' = Some(784111777000)
+  parse 'Sun Nov  6 08:49:37 1994' = Some(784111777000)
+  parse 'Sun, 06 Nov 1994 08:49:37 CET' = None
+  parse '06 Nov 1994' = None
+  parse 'Sun, 32 Nov 1994 08:49:37 GMT' = None
+  parse 'Sun, 06 Nov 1994 25:00:00 GMT' = None
+  parse '' = None
+  round trip 1900 to 2200: ok

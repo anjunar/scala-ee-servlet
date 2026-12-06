@@ -1,0 +1,18 @@
+  status 200; events head 200 length=17 | body 17 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'GET List((id,42))'
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'PUT List((id,7))'
+  status 200; events head 200 length=17 | body 17 dropped | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 405; events head 405 length=0 | end
+  headers Allow: GET, PUT, HEAD; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 200; events head 200 length=26 | body 26 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'GET List((id,1), (post,2))'
+  status 200; events head 200 length=24 | body 24 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'POST List((*,a/b/c.txt))'
+  status 404; events head 404 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

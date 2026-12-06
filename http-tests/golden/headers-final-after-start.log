@@ -1,0 +1,10 @@
+  started true
+  header after start: throws IllegalStateException (header 'X-Late' changed after the response has started: its headers are final)
+  status after start: throws IllegalStateException (the status cannot change after the response started)
+  cookie after start: throws IllegalStateException (the response has started: its headers are final)
+  status 200; events head 200 chunked | body 4 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'part'
+  status out of range: throws IllegalArgumentException (illegal status code 42)
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

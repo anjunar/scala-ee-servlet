@@ -1,0 +1,85 @@
+  file
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  HEAD
+  status 200; events head 200 length=6 | body 6 dropped | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-None-Match
+  status 304; events head 304 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-None-Match weak
+  status 304; events head 304 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-None-Match other
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  If-Modified-Since
+  status 304; events head 304 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-Modified-Since earlier
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  If-Match other
+  status 412; events head 412 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-Match *
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  If-Unmodified-Since earlier
+  status 412; events head 412 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  Range
+  status 206; events head 206 length=10 | body 10 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 10-19/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<a><b><c><d><e><f><10><11><12><13>'
+  Range open
+  status 206; events head 206 length=5 | body 5 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 95-99/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '_`abc'
+  Range suffix
+  status 206; events head 206 length=3 | body 3 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 97-99/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'abc'
+  Range beyond
+  status 416; events head 416 length=0 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Range: bytes */100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  Range several
+  status 200; events head 200 length=100 | body 100 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1><2><3><4><5><6><7><8><9><a><b><c><d><e><f><10><11><12><13><14><15><16><17><18><19><1a><1b><1c><1d><1e><1f> !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abc'
+  Range malformed
+  status 200; events head 200 length=100 | body 100 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1><2><3><4><5><6><7><8><9><a><b><c><d><e><f><10><11><12><13><14><15><16><17><18><19><1a><1b><1c><1d><1e><1f> !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abc'
+  If-Range matching
+  status 206; events head 206 length=2 | body 2 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 0-1/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1>'
+  If-Range not matching
+  status 200; events head 200 length=100 | body 100 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1><2><3><4><5><6><7><8><9><a><b><c><d><e><f><10><11><12><13><14><15><16><17><18><19><1a><1b><1c><1d><1e><1f> !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abc'
+  empty file
+  status 200; events head 200 length=0 | end
+  headers ETag: "0-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/plain; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  directory without slash
+  status 302; events head 302 length=0 | end
+  headers Location: /static/docs/?x=1; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  directory with slash, no welcome file
+  status 403; events head 403 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  root, welcome file
+  status 200; events head 200 length=13 | body 13 | end
+  headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/html; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<h1>home</h1>'
+  missing
+  status 404; events head 404 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  POST
+  status 405; events head 405 length=0 | end
+  headers Allow: GET, HEAD; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  content types: List(text/html; charset=UTF-8, text/javascript; charset=UTF-8, font/woff2, application/octet-stream, application/octet-stream)

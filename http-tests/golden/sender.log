@@ -1,0 +1,17 @@
+  status 200; events head 200 length=7 | body 7 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'text <e4>'
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 200; events head 200 chunked | body 4 | body 4 | body 5 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'one,two,three'
+  status 200; events head 200 length=6 | body 3 | body 3 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'abcdef'
+  status 200; events head 200 length=14 | body 14 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'resource bytes'
+  HEAD
+  status 200; events head 200 length=18 | body 18 dropped | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

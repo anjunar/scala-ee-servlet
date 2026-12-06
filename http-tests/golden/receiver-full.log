@@ -1,0 +1,16 @@
+  status 200; events head 200 length=17 | body 17 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'got 'hello world''
+  status 200; events head 200 length=35 | body 35 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'got 'chunked body without a length''
+  status 200; events head 200 length=6 | body 6 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'got '''
+  status 200; events head 200 length=15 | body 15 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'future '<e4><f6><fc>''
+  reading twice: throws IllegalStateException (the request body is already being read)
+  status 200; events head 200 length=9 | body 9 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'read once'

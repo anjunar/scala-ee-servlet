@@ -1,0 +1,222 @@
+package com.anjunar.scalaee.http.testing
+
+import java.io.{ByteArrayInputStream, ByteArrayOutputStream, InputStream}
+import java.nio.charset.StandardCharsets.UTF_8
+
+import scala.collection.mutable
+import scala.concurrent.Future
+
+import com.anjunar.scalaee.http.*
+import com.anjunar.scalaee.http.internal.{Ascii, Connectors, HeadChecks, RequestTarget}
+import com.anjunar.scalaee.http.spi.*
+
+/** A scheduler for tests (docs/ARCHITECTURE.md 6.4): a manual clock, timers that fire when the test advances it, and a
+  * queue of tasks run in the order they were posted, when the test says so.
+  */
+final class ManualScheduler(start: Long = 0L) extends Scheduler:
+  private var clock = start
+  private var seq   = 0L
+  private final class Timer(val at: Long, val seq: Long, val task: () => Unit, var cancelled: Boolean)
+  private val timers = mutable.ArrayBuffer.empty[Timer]
+  private val queue  = mutable.Queue.empty[() => Unit]
+
+  def now(): Long = clock
+
+  def schedule(delayMillis: Long)(task: () => Unit): Cancellable =
+    seq += 1
+    val t = new Timer(clock + math.max(0L, delayMillis), seq, task, false)
+    timers += t
+    () => t.cancelled = true
+
+  /** Posts a task for `runAll` (an exchange's `execute`). */
+  def post(task: () => Unit): Unit = queue.enqueue(task)
+  def pending: Int                 = queue.size
+  def pendingTimers: Int           = timers.count(!_.cancelled)
+
+  def runOne(): Boolean = if queue.isEmpty then false else { queue.dequeue()(); true }
+
+  /** Runs posted tasks until none is left; returns how many ran. */
+  def runAll(): Int =
+    var n = 0
+    while runOne() do n += 1
+    n
+
+  /** Moves the clock forward, firing due timers in order of their time, each followed by the tasks it posted. */
+  def advance(millis: Long): Unit =
+    val target = clock + millis
+    var due    = nextDue(target)
+    while due != null do
+      timers -= due
+      clock = math.max(clock, due.at)
+      if !due.cancelled then due.task()
+      runAll()
+      due = nextDue(target)
+    clock = target
+
+  private def nextDue(limit: Long): Timer =
+    var best: Timer = null
+    timers.foreach(t => if t.at <= limit && (best == null || t.at < best.at || (t.at == best.at && t.seq < best.seq)) then best = t)
+    best
+
+/** A request as a value. `chunkSize` splits the body into the chunks the receiver sees. */
+final case class TestRequest(
+    method: String,
+    target: String,
+    headers: Seq[(String, String)] = Seq("Host" -> "localhost"),
+    body: Array[Byte] = Array.emptyByteArray,
+    chunkSize: Int = Int.MaxValue,
+    secure: Boolean = false,
+    protocol: String = "HTTP/1.1"
+)
+
+object TestRequest:
+  def get(target: String, headers: (String, String)*): TestRequest =
+    TestRequest(Methods.Get, target, ("Host" -> "localhost") +: headers)
+  def post(target: String, body: String, headers: (String, String)*): TestRequest =
+    TestRequest(Methods.Post, target, Seq("Host" -> "localhost", "Content-Length" -> body.getBytes(UTF_8).length.toString) ++ headers, body.getBytes(UTF_8))
+
+/** A response as a value, with the engine's events in order: `100-continue`, `head …`, `body …`, `end`, `abort`. */
+final class TestResponse:
+  var status                         = 0
+  var headers: Seq[(String, String)] = Nil
+  var contentLength: Option[Long]    = None
+  val body                           = new ByteArrayOutputStream()
+  var complete                       = false
+  var aborted: Option[String]        = None
+  var upgraded                       = false
+  val events                         = mutable.ArrayBuffer.empty[String]
+
+  def header(name: String): Option[String] = headers.find(h => Ascii.equalsIgnoreCase(h._1, name)).map(_._2)
+  def headerValues(name: String): Seq[String] = headers.filter(h => Ascii.equalsIgnoreCase(h._1, name)).map(_._2)
+  def bytes: Array[Byte]                   = body.toByteArray
+  def text: String                         = new String(body.toByteArray, UTF_8)
+  override def toString: String            = s"TestResponse($status, ${events.mkString(" | ")})"
+
+/** The in-memory engine (6.4): requests as values, responses as values, no socket. Shared code, so a program that runs
+  * on it gives the same output on every platform. Asynchronous parts (an exchange's `execute`, resumed reads) are
+  * posted on the scheduler; with `autoRun` they run before `send` returns. With `blocking` the exchange offers the
+  * streams of 7.2 (contract A); without, it does not, as on Node.js.
+  */
+final class InMemoryEngine(
+    val scheduler: ManualScheduler = new ManualScheduler(),
+    blocking: Boolean = false,
+    autoRun: Boolean = true
+) extends Engine:
+  private var config: EngineConfig = null
+  val errors: mutable.ArrayBuffer[String] = mutable.ArrayBuffer.empty
+
+  def start(c: EngineConfig): Future[Seq[ListenerInfo]] =
+    config = c.copy(errorListener = (e, t) =>
+      errors += s"${t.getClass.getSimpleName}: ${t.getMessage}"
+      c.errorListener(e, t)
+    )
+    Future.successful(Seq(ListenerInfo("in-memory", SocketAddress("in-memory", 0))))
+
+  def stop(): Future[Unit] = Future.unit
+
+  /** Serves one request; the response may still be open if the handler dispatched it. */
+  def send(request: TestRequest): TestResponse =
+    if config == null then throw new IllegalStateException("the server is not started")
+    val response = new TestResponse
+    val headers  = new HeaderMap
+    request.headers.foreach((n, v) => headers.add(n, v))
+    try
+      val version = HeadChecks.version(request.protocol)
+      HeadChecks.check(request.method, version, headers, config.options(ServerOptions.MaxHeaders))
+      val target     = RequestTarget.parse(request.method, request.target)
+      val connection = new InMemoryConnection(request, response, scheduler, blocking)
+      val exchange   = Connectors.create(config, connection, request.method, target, version, headers)
+      Connectors.serve(config, exchange)
+    catch
+      case e: HttpStatusException =>
+        response.status = e.status
+        response.contentLength = Some(0L)
+        response.complete = true
+        response.events += s"refused ${e.status}"
+    if autoRun then scheduler.runAll()
+    response
+
+private final class InMemoryConnection(request: TestRequest, response: TestResponse, sched: ManualScheduler, blocking: Boolean)
+    extends ExchangeConnection:
+  private var offset      = 0
+  private var paused      = false
+  private var ended       = false
+  private var continued   = false
+  private var onData: Array[Byte] => Unit = _ => ()
+  private var onEnd: () => Unit           = () => ()
+  private def head: Boolean               = request.method == Methods.Head
+
+  private def continueIfAsked(): Unit =
+    if !continued && !response.events.exists(_.startsWith("head")) &&
+      request.headers.exists((n, v) => Ascii.equalsIgnoreCase(n, "Expect") && Ascii.equalsIgnoreCase(v, "100-continue"))
+    then
+      continued = true
+      response.events += "100-continue"
+
+  def startBody(data: Array[Byte] => Unit, end: () => Unit, error: Throwable => Unit): Unit =
+    onData = data
+    onEnd = end
+    continueIfAsked()
+    pump()
+
+  private def pump(): Unit =
+    while !paused && offset < request.body.length do
+      val n     = math.min(request.chunkSize, request.body.length - offset)
+      val chunk = java.util.Arrays.copyOfRange(request.body, offset, offset + n)
+      offset += n
+      onData(chunk)
+    if !paused && !ended && offset >= request.body.length then
+      ended = true
+      onEnd()
+
+  def pauseBody(): Unit = paused = true
+  def resumeBody(): Unit =
+    if paused then
+      paused = false
+      sched.post(() => pump())
+
+  def writeHead(status: Int, headers: Seq[(String, String)], contentLength: Option[Long]): Unit =
+    response.status = status
+    response.headers = headers
+    response.contentLength = contentLength
+    response.events += s"head $status${contentLength.fold(" chunked")(l => s" length=$l")}"
+
+  def writeBody(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
+    // A HEAD response's body is dropped by the engine, as Undertow's HeadStreamSinkConduit does.
+    if !head then response.body.write(bytes, 0, bytes.length)
+    response.events += s"body ${bytes.length}${if head then " dropped" else ""}"
+    done()
+
+  def finish(): Unit =
+    response.complete = true
+    response.events += "end"
+
+  def abort(cause: Throwable): Unit =
+    response.aborted = Some(cause.getClass.getSimpleName)
+    response.events += "abort"
+
+  def execute(task: () => Unit): Unit = sched.post(task)
+  def canBlock: Boolean               = blocking
+
+  def blockingInput(): InputStream =
+    if !blocking then throw new IllegalStateException("this engine cannot block")
+    continueIfAsked()
+    new ByteArrayInputStream(request.body)
+
+  override def upgrade(listener: UpgradedConnection => Unit): Unit =
+    response.upgraded = true
+    response.events += "upgrade"
+    listener(new UpgradedConnection:
+      def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit =
+        if request.body.nonEmpty then callback(request.body)
+        end()
+      def write(bytes: Array[Byte]): Unit =
+        response.body.write(bytes, 0, bytes.length)
+        response.events += s"raw ${bytes.length}"
+      def close(): Unit = response.events += "closed"
+    )
+
+  def sourceAddress: SocketAddress      = SocketAddress("192.0.2.1", 40000)
+  def destinationAddress: SocketAddress = SocketAddress("192.0.2.2", 80)
+  def secure: Boolean                   = request.secure
+  def scheduler: Scheduler              = sched

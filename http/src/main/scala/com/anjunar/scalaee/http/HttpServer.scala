@@ -1,0 +1,113 @@
+package com.anjunar.scalaee.http
+
+import scala.concurrent.Future
+
+import com.anjunar.scalaee.http.internal.Platform
+import com.anjunar.scalaee.http.spi.{Engine, EngineConfig, ListenerConfig}
+
+/** A handler of exchanges (docs/ARCHITECTURE.md 5.1). */
+trait HttpHandler:
+  def handleRequest(exchange: HttpServerExchange): Unit
+
+object HttpHandler:
+  def apply(f: HttpServerExchange => Unit): HttpHandler = (exchange: HttpServerExchange) => f(exchange)
+
+/** Wraps a handler in another: the shape of every handler that acts before or after the next one. */
+trait HandlerWrapper:
+  def wrap(next: HttpHandler): HttpHandler
+
+/** A connection after a 101, owned by the upgrade listener (5.1, 10.5). */
+trait UpgradedConnection:
+  /** Delivers what the client sends, from the first byte after the request, and the end of the stream. */
+  def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit
+  def write(bytes: Array[Byte]): Unit
+  def close(): Unit
+
+/** A bound listener: which address it accepts on, for tests with port 0 (5.5). */
+final case class ListenerInfo(protocol: String, address: SocketAddress)
+
+/** A typed server option with its default (5.5; Undertow's `UndertowOptions` in spirit). */
+final class ServerOption[T] private[http] (val name: String, val default: T):
+  override def toString: String = s"ServerOption($name)"
+
+/** The options of a server, immutable; every option has a default (14: "limits, all with defaults"). */
+final class ServerOptions private (values: Map[ServerOption[?], Any]):
+  def apply[T](option: ServerOption[T]): T = values.getOrElse(option, option.default).asInstanceOf[T]
+  def set[T](option: ServerOption[T], value: T): ServerOptions = new ServerOptions(values.updated(option, value))
+  override def toString: String = values.map((k, v) => s"${k.name}=$v").mkString("ServerOptions(", ", ", ")")
+
+object ServerOptions:
+  val defaults: ServerOptions = new ServerOptions(Map.empty)
+
+  /** The largest request body the receiver and the streams accept; beyond it 413 (5.3). */
+  val MaxEntitySize = new ServerOption[Long]("max-entity-size", 10L * 1024 * 1024)
+  /** The request line, in bytes; beyond it 414 (JVM engine). */
+  val MaxRequestLine = new ServerOption[Int]("max-request-line", 8192)
+  /** The header section, in bytes; beyond it 431. */
+  val MaxHeaderSize = new ServerOption[Int]("max-header-size", 16384)
+  /** The number of header fields; beyond it 431. */
+  val MaxHeaders = new ServerOption[Int]("max-headers", 100)
+  /** A chunk-size line with its extensions, in bytes (JVM engine). */
+  val MaxChunkLine = new ServerOption[Int]("max-chunk-line", 4096)
+  /** The trailer section of a chunked body, in bytes (JVM engine). */
+  val MaxTrailerSize = new ServerOption[Int]("max-trailer-size", 8192)
+  /** Waiting for the next request on a kept-alive connection. */
+  val IdleTimeout = new ServerOption[Int]("idle-timeout-millis", 60000)
+  /** The whole request head, from its first byte (slow loris). */
+  val HeadTimeout = new ServerOption[Int]("head-timeout-millis", 20000)
+  /** Each read of a request body (JVM engine). */
+  val BodyTimeout = new ServerOption[Int]("body-timeout-millis", 30000)
+  /** A request as a whole: an exchange nobody ends is ended after it (5.1, rule 2). */
+  val RequestTimeout = new ServerOption[Int]("request-timeout-millis", 300000)
+  /** What `stop()` waits for running exchanges. */
+  val ShutdownTimeout = new ServerOption[Int]("shutdown-timeout-millis", 30000)
+  /** What is read and dropped of an unread request body before its connection is reused (JVM engine). */
+  val MaxDrain = new ServerOption[Long]("max-drain", 64L * 1024)
+
+/** The server (5.5), after Undertow's `Undertow.builder()` (K19): listeners, a root handler, options. `start` and
+  * `stop` return futures because binding is asynchronous on Node.js; on the JVM `start` returns a completed one.
+  */
+final class HttpServer private (config: EngineConfig, val engine: Engine):
+  private val bound = new java.util.concurrent.atomic.AtomicReference[Seq[ListenerInfo]](Nil)
+
+  def start(): Future[Seq[ListenerInfo]] =
+    val f = engine.start(config)
+    f.foreach(l => bound.set(l))(using scala.concurrent.ExecutionContext.parasitic)
+    f
+
+  def stop(): Future[Unit] = engine.stop()
+
+  /** The listeners once started. */
+  def listeners: Seq[ListenerInfo] = bound.get
+
+object HttpServer:
+  def builder: Builder = new Builder(Vector.empty, null, ServerOptions.defaults, (_, _) => (), None)
+
+  final class Builder private[HttpServer] (
+      listeners: Vector[ListenerConfig],
+      handler: HttpHandler,
+      options: ServerOptions,
+      errorListener: (HttpServerExchange, Throwable) => Unit,
+      engine: Option[Engine]
+  ):
+    private def copy(
+        listeners: Vector[ListenerConfig] = listeners,
+        handler: HttpHandler = handler,
+        options: ServerOptions = options,
+        errorListener: (HttpServerExchange, Throwable) => Unit = errorListener,
+        engine: Option[Engine] = engine
+    ) = new Builder(listeners, handler, options, errorListener, engine)
+
+    /** A plain HTTP/1.1 listener; port 0 binds a free port. */
+    def addHttpListener(port: Int, host: String): Builder = copy(listeners = listeners :+ ListenerConfig(port, host))
+    def setHandler(h: HttpHandler): Builder               = copy(handler = h)
+    def setOption[T](option: ServerOption[T], value: T): Builder = copy(options = options.set(option, value))
+    /** Told of every failure of an exchange (5.1, rule 5): exceptions are reported, never swallowed. */
+    def onError(listener: (HttpServerExchange, Throwable) => Unit): Builder = copy(errorListener = listener)
+    /** Another engine than the platform's (6.4: the in-memory engine for tests). */
+    def engine(e: Engine): Builder = copy(engine = Some(e))
+
+    def build(): HttpServer =
+      if handler == null then throw new IllegalStateException("no handler: call setHandler")
+      if listeners.isEmpty && engine.isEmpty then throw new IllegalStateException("no listener: call addHttpListener")
+      new HttpServer(EngineConfig(listeners, handler, options, errorListener), engine.getOrElse(Platform.defaultEngine()))

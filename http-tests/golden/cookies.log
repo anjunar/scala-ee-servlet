@@ -1,0 +1,11 @@
+  a=b
+  JSESSIONID=abc; Path=/; Secure; HttpOnly; SameSite=Lax
+  p="q"; Domain=example.com; Max-Age=3600; Expires=Sun, 06 Dec 2026 00:00:00 GMT; SameSite=None; Partitioned; Priority=High
+  space in a value: throws IllegalArgumentException (illegal character in the cookie value 'b c')
+  semicolon in a value: throws IllegalArgumentException (illegal character in the cookie value 'b;c')
+  illegal name: throws IllegalArgumentException (illegal cookie name 'a=b')
+  semicolon in the path: throws IllegalArgumentException (illegal character in the cookie attribute Path)
+  parse List((a,1), (b,2), (g,4))
+  requestCookies List((a,1), (b,2), (c,3))
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: seen=3

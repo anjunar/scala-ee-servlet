@@ -1,0 +1,27 @@
+  listener: created id-1
+  listener: added n=1
+  listener: id changed id-1 -> id-2
+  listener: updated n=2 (was 1)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-2; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-2 n=2'
+  listener: created id-3
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-3; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-3 n=1'
+  listener: updated n=3 (was 2)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'session id-2 n=3'
+  listener: destroyed id-2 (Invalidated)
+  status 200; events head 200 length=11 | body 11 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax
+  body 'invalidated'
+  sessions Set(id-3)
+  listener: created id-4
+  listener: added n=1
+  listener: destroyed id-3 (Undeployed)
+  listener: destroyed id-4 (Undeployed)
+  after stop: 0 sessions
+  the attributes of an ended session: throws IllegalStateException (session id-4 is invalid)

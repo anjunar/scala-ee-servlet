@@ -1,0 +1,430 @@
+package com.anjunar.scalaee.http.internal.node
+
+import scala.concurrent.{Future, Promise}
+import scala.scalajs.js
+import scala.scalajs.js.annotation.JSImport
+import scala.scalajs.js.typedarray.*
+import scala.util.control.NonFatal
+
+import com.anjunar.scalaee.http.*
+import com.anjunar.scalaee.http.internal.{Ascii, Connectors, HeadChecks, RequestTarget}
+import com.anjunar.scalaee.http.spi.*
+
+@js.native
+@JSImport("node:http", JSImport.Namespace)
+private[internal] object NodeHttp extends js.Object:
+  def createServer(options: js.Object): NodeHttpServer = js.native
+
+@js.native
+@JSImport("node:fs", JSImport.Namespace)
+private[internal] object NodeFs extends js.Object:
+  def statSync(path: String): js.Dynamic                                = js.native
+  def realpathSync(path: String): String                                = js.native
+  def existsSync(path: String): Boolean                                 = js.native
+  def createReadStream(path: String, options: js.Object): NodeReadable  = js.native
+  def readFile(path: String, callback: js.Function2[js.Any, Uint8Array, Unit]): Unit = js.native
+
+@js.native
+@JSImport("node:path", JSImport.Namespace)
+private[internal] object NodePath extends js.Object:
+  def resolve(paths: String*): String = js.native
+  val sep: String                     = js.native
+
+@js.native
+@JSImport("node:buffer", "Buffer")
+private[internal] object NodeBuffer extends js.Object:
+  def concat(list: js.Array[Uint8Array], totalLength: Double): Uint8Array = js.native
+
+@js.native
+trait NodeEmitter extends js.Object:
+  def on(event: String, listener: js.Function): this.type   = js.native
+  def once(event: String, listener: js.Function): this.type = js.native
+  def removeAllListeners(event: String): this.type           = js.native
+
+@js.native
+private[internal] trait NodeReadable extends NodeEmitter:
+  def pause(): Unit   = js.native
+  def resume(): Unit  = js.native
+  def destroy(): Unit = js.native
+
+@js.native
+private[internal] trait NodeHttpServer extends NodeEmitter:
+  def listen(port: Int, host: String, callback: js.Function0[Unit]): Unit = js.native
+  def address(): js.Dynamic                                              = js.native
+  def close(callback: js.Function1[js.Any, Unit]): Unit                  = js.native
+  def closeAllConnections(): Unit                                        = js.native
+  def closeIdleConnections(): Unit                                       = js.native
+
+@js.native
+private[internal] trait IncomingMessage extends NodeReadable:
+  val method: String               = js.native
+  val url: String                  = js.native
+  val httpVersion: String          = js.native
+  val rawHeaders: js.Array[String] = js.native
+  val socket: NodeSocket           = js.native
+
+@js.native
+private[internal] trait ServerResponse extends NodeEmitter:
+  def setHeader(name: String, value: js.Any): Unit = js.native
+  def writeHead(status: Int, reason: String): Unit = js.native
+  def write(chunk: Uint8Array): Boolean            = js.native
+  def end(): Unit                                  = js.native
+  def end(chunk: Uint8Array): Unit                 = js.native
+  def writeContinue(): Unit                        = js.native
+  val destroyed: Boolean                           = js.native
+  val writableEnded: Boolean                       = js.native
+
+@js.native
+trait NodeSocket extends NodeEmitter:
+  def write(chunk: Uint8Array): Boolean  = js.native
+  def end(): Unit                        = js.native
+  def destroy(): Unit                    = js.native
+  def setNoDelay(noDelay: Boolean): Unit = js.native
+  val remoteAddress: js.UndefOr[String]  = js.native
+  val remotePort: js.UndefOr[Int]        = js.native
+  val localAddress: js.UndefOr[String]   = js.native
+  val localPort: js.UndefOr[Int]         = js.native
+  val encrypted: js.UndefOr[Boolean]     = js.native
+
+/** The one copy per chunk between a JavaScript buffer and a Scala array (docs/ARCHITECTURE.md 5.3, B-S3). */
+object Bytes:
+  def toScala(u: Uint8Array): Array[Byte] = new Int8Array(u.buffer, u.byteOffset, u.length).toArray
+  def toJS(b: Array[Byte]): Uint8Array =
+    val i = b.toTypedArray
+    new Uint8Array(i.buffer, i.byteOffset, i.length)
+
+/** Node's timers; the clock is `Date.now()`. */
+final class NodeScheduler extends Scheduler:
+  def now(): Long = js.Date.now().toLong
+  def schedule(delayMillis: Long)(task: () => Unit): Cancellable =
+    val handle = js.Dynamic.global.setTimeout((() => try task() catch case NonFatal(_) => ()): js.Function0[Unit], delayMillis.toDouble)
+    // A timer of the core does not keep the process alive; the listening socket does (5.5).
+    if !js.isUndefined(handle.unref) then handle.unref()
+    () => { js.Dynamic.global.clearTimeout(handle); () }
+
+private object Later:
+  /** "Run this later on this exchange's execution" (6.1): the next turn of Node's event loop. */
+  def apply(task: () => Unit): Unit =
+    js.Dynamic.global.setImmediate((() => task()): js.Function0[Unit])
+
+/** Node's engine (docs/ARCHITECTURE.md 6.3): facades over `node:http`. Node parses the head and frames the bodies; the
+  * core's `HeadChecks` and `RequestTarget` run after Node's parser, so that the two engines refuse the same heads
+  * wherever Node exposes what they look at (E-S7). Ported from S0's experiment 3.
+  */
+final class NodeEngine extends Engine:
+  val scheduler: Scheduler             = new NodeScheduler
+  private var servers                  = Seq.empty[NodeHttpServer]
+  private var config: EngineConfig     = null
+  private[node] var active             = 0
+  /** Sockets handed over after a 101 leave Node's connection list; `stop` closes them itself. */
+  private val upgraded                 = js.Array[NodeSocket]()
+
+  def start(c: EngineConfig): Future[Seq[ListenerInfo]] =
+    config = c
+    val o = c.options
+    val all = c.listeners.map { l =>
+      val bound = Promise[ListenerInfo]()
+      val s = NodeHttp.createServer(js.Dynamic.literal(
+        maxHeaderSize = o(ServerOptions.MaxHeaderSize): Int,
+        headersTimeout = o(ServerOptions.HeadTimeout): Int,
+        // Off: the exchange's RequestTimeout is the core's timer (Connectors.serve), the same on both engines; Node's own
+        // requestTimeout would time the receipt of the request and answer 408 itself.
+        requestTimeout = 0,
+        keepAliveTimeout = o(ServerOptions.IdleTimeout): Int,
+        // How often Node checks headersTimeout; its default is 30 s.
+        connectionsCheckingInterval = math.min(1000, o(ServerOptions.HeadTimeout)),
+        // The core's HeadChecks refuse a missing Host, as the JVM's engine does; Node's own refusal is framed differently.
+        requireHostHeader = false
+      ))
+      s.on("request", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = false))
+      // With a listener Node leaves 100 Continue to the engine: sent when the body is first asked for (5.3).
+      s.on("checkContinue", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = true))
+      s.on("upgrade", (req: IncomingMessage, socket: NodeSocket, head: Uint8Array) => upgradeRequest(req, socket, head))
+      // An expectation other than 100-continue: the core's HeadChecks answer 417, as on the JVM.
+      s.on("checkExpectation", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = false))
+      // CONNECT (the authority form): refused as RequestTarget refuses it on the JVM.
+      s.on("connect", (req: IncomingMessage, socket: js.Dynamic, head: Uint8Array) =>
+        socket.end(refusal(400), "latin1"))
+      s.on("clientError", (e: js.Dynamic, socket: js.Dynamic) => clientError(e, socket))
+      s.on("error", (e: js.Any) => bound.tryFailure(js.JavaScriptException(e)))
+      s.listen(l.port, l.host, () => {
+        val a = s.address()
+        bound.trySuccess(ListenerInfo("http", SocketAddress(a.address.asInstanceOf[String], a.port.asInstanceOf[Int])))
+      })
+      servers = servers :+ s
+      bound.future
+    }
+    Future.sequence(all)(using implicitly, scala.concurrent.ExecutionContext.parasitic)
+
+  /** Stops accepting, closes idle connections, waits up to the shutdown timeout for running exchanges. */
+  def stop(): Future[Unit] =
+    val closed = Promise[Unit]()
+    var open   = servers.size
+    if open == 0 then closed.success(())
+    servers.foreach { s =>
+      s.close(_ => { open -= 1; if open == 0 then closed.trySuccess(()) })
+      s.closeIdleConnections()
+    }
+    val until = js.Date.now() + config.options(ServerOptions.ShutdownTimeout)
+    def check(): Unit =
+      if active > 0 && js.Date.now() < until then js.Dynamic.global.setTimeout((() => check()): js.Function0[Unit], 5)
+      else
+        servers.foreach(_.closeAllConnections())
+        upgraded.foreach(_.destroy())
+    check()
+    closed.future
+
+  private def headers(req: IncomingMessage): HeaderMap =
+    val h   = new HeaderMap
+    val raw = req.rawHeaders
+    var i   = 0
+    while i + 1 < raw.length do
+      h.add(raw(i), raw(i + 1))
+      i += 2
+    h
+
+  /** What Node's parser refuses, answered as the JVM's engine refuses it (`Content-Length: 0`, `Connection: close`) where
+    * nothing was sent yet; Node's default answer has no `Content-Length`. A request head too large is 431, a timeout 408.
+    */
+  private def clientError(e: js.Dynamic, socket: js.Dynamic): Unit =
+    val code    = e.code.asInstanceOf[js.UndefOr[String]].getOrElse("")
+    val message = socket._httpMessage
+    val inRequest = !js.isUndefined(message) && message != null
+    val started   = inRequest && message.headersSent.asInstanceOf[Boolean]
+    // A connection that ended inside a head is closed without an answer, as the JVM's engine closes it; one that ended
+    // inside a body is answered 400.
+    val endedInHead = code == "HPE_INVALID_EOF_STATE" && !inRequest
+    if !endedInHead && socket.writable.asInstanceOf[Boolean] && !started then
+      val status = code match
+        case "HPE_HEADER_OVERFLOW"      => 431
+        case "ERR_HTTP_REQUEST_TIMEOUT" => 408
+        case _                          => 400
+      socket.end(refusal(status), "latin1")
+    else socket.destroy()
+
+  /** A refusal written to the socket as the JVM's engine writes it. */
+  private def refusal(status: Int): String =
+    s"HTTP/1.1 $status ${StatusCodes.reason(status)}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+
+  private def refuse(res: ServerResponse, status: Int): Unit =
+    // In the order of the JVM's engine.
+    res.setHeader("Content-Length", "0")
+    res.setHeader("Connection", "close")
+    res.writeHead(status, StatusCodes.reason(status))
+    res.end()
+
+  /** The head checks of the JVM's parser that Node lets through (E-S7), and the path checks of 14. */
+  private def checked(req: IncomingMessage): (String, HeaderMap, RequestTarget) =
+    val version = HeadChecks.version(s"HTTP/${req.httpVersion}")
+    val h       = headers(req)
+    HeadChecks.check(req.method, version, h, config.options(ServerOptions.MaxHeaders))
+    (version, h, RequestTarget.parse(req.method, req.url))
+
+  private def serve(req: IncomingMessage, res: ServerResponse, expectContinue: Boolean): Unit =
+    try
+      val (version, h, target) = checked(req)
+      val c = new NodeExchangeConnection(this, req, res, expectContinue)
+      val x = Connectors.create(config, c, req.method, target, version, h)
+      active += 1
+      x.addExchangeCompleteListener(_ => active -= 1)
+      Connectors.serve(config, x)
+    catch case e: HttpStatusException => refuse(res, e.status)
+
+  private def upgradeRequest(req: IncomingMessage, socket: NodeSocket, head: Uint8Array): Unit =
+    try
+      val (version, h, target) = checked(req)
+      upgraded.push(socket)
+      val c = new NodeUpgradeConnection(this, req, socket, head)
+      Connectors.serve(config, Connectors.create(config, c, req.method, target, version, h))
+    catch
+      case e: HttpStatusException =>
+        val s = e.status
+        socket.write(Bytes.toJS(s"HTTP/1.1 $s ${StatusCodes.reason(s)}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("ISO-8859-1")))
+        socket.end()
+
+private[node] def socketAddress(host: js.UndefOr[String], port: js.UndefOr[Int]): SocketAddress =
+  SocketAddress(host.getOrElse("unknown"), port.getOrElse(0))
+
+private final class NodeExchangeConnection(engine: NodeEngine, req: IncomingMessage, res: ServerResponse, expectContinue: Boolean)
+    extends ExchangeConnection:
+  private var started   = false
+  /** The declared length of the response, the bytes accepted so far, and a last write kept for `res.end`. */
+  private var declared  = -1L
+  private var accepted  = 0L
+  private var last: Uint8Array = null
+  private var continued = false
+
+  private def continueIfAsked(): Unit =
+    if expectContinue && !started && !continued then
+      continued = true
+      res.writeContinue()
+
+  def startBody(onData: Array[Byte] => Unit, onEnd: () => Unit, onError: Throwable => Unit): Unit =
+    continueIfAsked()
+    // One outcome: the end, or one error; a connection that closes before the end is an error too.
+    var settled = false
+    def fail(t: Throwable): Unit = if !settled then { settled = true; onError(t) }
+    req.on("data", (chunk: Uint8Array) => if !settled then onData(Bytes.toScala(chunk)))
+    req.on("end", () => if !settled then { settled = true; onEnd() })
+    req.on("error", (e: js.Any) => fail(js.JavaScriptException(e)))
+    req.on("close", () => fail(new java.io.IOException("the connection closed before the end of the request body")))
+
+  /** B-S3: the chunks stay JavaScript buffers until the end; then one `Buffer.concat` and one copy into Scala. */
+  override def readFully(declared: Option[Long], limit: Long, onDone: Array[Byte] => Unit, onError: Throwable => Unit): Unit =
+    continueIfAsked()
+    val chunks  = js.Array[Uint8Array]()
+    var total   = 0.0
+    var settled = false
+    def fail(t: Throwable): Unit = if !settled then { settled = true; onError(t) }
+    req.on("data", (chunk: Uint8Array) =>
+      if !settled then
+        total += chunk.length
+        if total > limit then
+          req.pause()
+          fail(new RequestTooBigException(limit))
+        else chunks.push(chunk)
+    )
+    req.on("end", () =>
+      if !settled then
+        settled = true
+        val joined = if chunks.length == 1 then chunks(0) else NodeBuffer.concat(chunks, total)
+        onDone(Bytes.toScala(joined))
+    )
+    req.on("error", (e: js.Any) => fail(js.JavaScriptException(e)))
+    req.on("close", () => fail(new java.io.IOException("the connection closed before the end of the request body")))
+
+  def pauseBody(): Unit  = req.pause()
+  def resumeBody(): Unit = req.resume()
+
+  def writeHead(status: Int, headers: Seq[(String, String)], contentLength: Option[Long]): Unit =
+    started = true
+    declared = contentLength.getOrElse(-1L)
+    val grouped = scala.collection.mutable.LinkedHashMap.empty[String, js.Array[String]]
+    for (n, v) <- headers do grouped.getOrElseUpdate(n, js.Array[String]()).push(v)
+    for (n, vs) <- grouped do res.setHeader(n, if vs.length == 1 then vs(0) else vs)
+    // RFC 9110 8.6: no Content-Length in a 1xx or 204 response.
+    if status >= 200 && status != 204 && status != 304 then contentLength.foreach(n => res.setHeader("Content-Length", n.toString))
+    // RFC 9110 10.1.1: a final status without 100 Continue leaves it open whether the body comes; close after.
+    if expectContinue && !continued then res.setHeader("Connection", "close")
+    res.writeHead(status, StatusCodes.reason(status))
+
+  private def writeJs(chunk: Uint8Array, done: () => Unit, error: Throwable => Unit): Unit =
+    if res.destroyed then error(new java.io.IOException("the connection is closed"))
+    else
+      val ok =
+        try res.write(chunk)
+        catch
+          case NonFatal(t) =>
+            error(t)
+            return
+      // Backpressure (A-S7): "has left" is `drain`, or `finish` when the response ended meanwhile (Node emits no
+      // `drain` then), or an error on `close` when the client went away first (S0, experiment 4).
+      if ok then done() else waitForDrain(done, error)
+
+  /** The write that completes a declared length is kept and sent with `res.end` at `finish`: one write to the socket
+    * for a small response instead of a write and an end, which Node corks into two (B-S3).
+    */
+  def writeBody(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
+    if bytes.isEmpty then done()
+    else if declared >= 0 && last == null && accepted + bytes.length == declared && !res.destroyed then
+      accepted += bytes.length
+      last = Bytes.toJS(bytes)
+      done()
+    else
+      accepted += bytes.length
+      writeJs(Bytes.toJS(bytes), done, error)
+
+  /** A file through a read stream, its chunks written as they come with `drain` as backpressure (6.5). */
+  override def writeResource(resource: Resource, offset: Long, length: Long, done: () => Unit, error: Throwable => Unit): Unit =
+    resource.filePath match
+      case None => super.writeResource(resource, offset, length, done, error)
+      case Some(file) =>
+        val stream  = NodeFs.createReadStream(file, js.Dynamic.literal(start = offset.toDouble, end = (offset + length - 1).toDouble))
+        var settled = false
+        def fail(t: Throwable): Unit = if !settled then { settled = true; stream.destroy(); error(t) }
+        stream.on("data", (chunk: Uint8Array) =>
+          stream.pause()
+          writeJs(chunk, () => if !settled then stream.resume(), fail)
+        )
+        stream.on("end", () => if !settled then { settled = true; done() })
+        stream.on("error", (e: js.Any) => fail(js.JavaScriptException(e)))
+
+  private val waiting   = scala.collection.mutable.ArrayBuffer.empty[(() => Unit, Throwable => Unit)]
+  private var listening = false
+
+  private def waitForDrain(done: () => Unit, error: Throwable => Unit): Unit =
+    waiting += ((done, error))
+    if !listening then
+      listening = true
+      res.on("drain", () => release(None))
+      res.on("finish", () => release(None))
+      res.on("close", () => release(Some(new java.io.IOException("the connection closed"))))
+
+  private def release(failure: Option[Throwable]): Unit =
+    val all = waiting.toList
+    waiting.clear()
+    all.foreach((done, error) => failure.fold(done())(error))
+
+  def finish(): Unit =
+    if last != null then
+      val l = last
+      last = null
+      res.end(l)
+    else res.end()
+  // What was written leaves first, then the connection closes (FIN), as on the JVM: the client sees a cut response.
+  def abort(cause: Throwable): Unit        = req.socket.asInstanceOf[js.Dynamic].destroySoon()
+  def execute(task: () => Unit): Unit      = Later(task)
+  def canBlock: Boolean                    = false
+  def blockingInput(): java.io.InputStream =
+    throw new IllegalStateException("Node.js cannot block: use the receiver (5.3), or contract B of 7.3")
+
+  def sourceAddress: SocketAddress      = socketAddress(req.socket.remoteAddress, req.socket.remotePort)
+  def destinationAddress: SocketAddress = socketAddress(req.socket.localAddress, req.socket.localPort)
+  def secure: Boolean                   = req.socket.encrypted.getOrElse(false)
+  def scheduler: Scheduler              = engine.scheduler
+
+/** A request that asked for an upgrade arrives on Node's `upgrade` event with the raw socket (10.5): its response is
+  * written by hand, and a 101 hands the socket to the listener.
+  */
+private final class NodeUpgradeConnection(engine: NodeEngine, req: IncomingMessage, socket: NodeSocket, head: Uint8Array)
+    extends ExchangeConnection:
+  private var upgraded = false
+  private def ascii(s: String): Uint8Array = Bytes.toJS(s.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1))
+
+  def startBody(onData: Array[Byte] => Unit, onEnd: () => Unit, onError: Throwable => Unit): Unit = onEnd()
+  def pauseBody(): Unit  = ()
+  def resumeBody(): Unit = ()
+
+  def writeHead(status: Int, headers: Seq[(String, String)], contentLength: Option[Long]): Unit =
+    val sb = new java.lang.StringBuilder
+    sb.append(s"HTTP/1.1 $status ${StatusCodes.reason(status)}\r\n")
+    headers.foreach((n, v) => if !Ascii.equalsIgnoreCase(n, Headers.Connection) || status == 101 then sb.append(n).append(": ").append(v).append("\r\n"))
+    if status != 101 then sb.append(s"Content-Length: ${contentLength.getOrElse(0L)}\r\nConnection: close\r\n")
+    sb.append("\r\n")
+    socket.write(ascii(sb.toString))
+
+  def writeBody(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
+    if bytes.nonEmpty then socket.write(Bytes.toJS(bytes))
+    done()
+
+  def finish(): Unit                  = if !upgraded then socket.end()
+  def abort(cause: Throwable): Unit   = socket.destroy()
+  def execute(task: () => Unit): Unit = Later(task)
+  def canBlock: Boolean               = false
+  def blockingInput(): java.io.InputStream = throw new IllegalStateException("an upgrade request has no body")
+
+  override def upgrade(listener: UpgradedConnection => Unit): Unit =
+    upgraded = true
+    listener(new UpgradedConnection:
+      def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit =
+        if head.length > 0 then callback(Bytes.toScala(head))
+        socket.on("data", (chunk: Uint8Array) => callback(Bytes.toScala(chunk)))
+        socket.on("end", () => end())
+      def write(bytes: Array[Byte]): Unit = socket.write(Bytes.toJS(bytes))
+      def close(): Unit                   = socket.end()
+    )
+
+  def sourceAddress: SocketAddress      = socketAddress(socket.remoteAddress, socket.remotePort)
+  def destinationAddress: SocketAddress = socketAddress(socket.localAddress, socket.localPort)
+  def secure: Boolean                   = false
+  def scheduler: Scheduler              = engine.scheduler

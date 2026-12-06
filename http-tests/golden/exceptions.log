@@ -1,0 +1,16 @@
+  error listener: IllegalStateException: boom
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: RuntimeException: after headers
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: RequestTooBigException: the request body exceeds 10 bytes
+  status 413; events head 413 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: HttpStatusException: conflict
+  status 409; events head 409 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: IllegalStateException: after the start
+  status 200; events head 200 chunked | body 4 | abort
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'part'

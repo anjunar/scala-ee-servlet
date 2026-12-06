@@ -1,0 +1,9 @@
+  listener: created long-1
+  request holds long-1; running 1
+  at 4 s, request running: sessions Set(long-1)
+  status 200; events head 200 length=4 | body 4 | end
+  headers Date: Sun, 06 Dec 2026 00:00:05 GMT; Set-Cookie: JSESSIONID=long-1; Path=/; HttpOnly; SameSite=Lax
+  body 'done'
+  running Some(0)
+  listener: destroyed long-1 (Timeout)
+  one second after the request ended: sessions Set()

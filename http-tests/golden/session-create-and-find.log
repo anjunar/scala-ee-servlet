@@ -1,0 +1,31 @@
+  status 200; events head 200 length=9 | body 9 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'peek None'
+  listener: created id-1
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-1; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-1 n=1'
+  listener: updated n=2 (was 1)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'session id-1 n=2'
+  status 200; events head 200 length=15 | body 15 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'peek Some(id-1)'
+  an unknown id creates a new session
+  listener: created id-2
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-2; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-2 n=1'
+  secure exchange: the cookie is Secure
+  listener: created id-3
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-3; Path=/; Secure; HttpOnly; SameSite=Lax
+  body 'session id-3 n=1'
+  sessions List(id-1, id-2, id-3); count 3
+  attributes Set(n); created true; timeout 60
+  listener: removed n (was 2)
+  after setting null: None

@@ -1,0 +1,291 @@
+package com.anjunar.scalaee.http.tests
+
+import java.nio.charset.StandardCharsets.UTF_8
+
+import scala.concurrent.{ExecutionContext, Future, Promise}
+import scala.util.control.NonFatal
+import scala.util.{Failure, Success}
+
+import com.anjunar.scalaee.http.*
+import com.anjunar.scalaee.http.handlers.*
+import com.anjunar.scalaee.http.internal.RequestTarget
+import com.anjunar.scalaee.http.session.*
+import com.anjunar.scalaee.http.testing.*
+
+/** The core's conformance program (docs/ARCHITECTURE.md 18.2, 18.3): scenarios on the in-memory engine, each printing
+  * one section (`=== name`) that `conformanceCheck` compares with `http-tests/golden/` on HotSpot, a native image and
+  * Node.js linked to JavaScript and to WebAssembly. A line with `FAIL` is an expectation of the scenario not met.
+  */
+object ConformanceProgram:
+  /** 2026-12-06 00:00:00 GMT: the manual clock of every scenario starts here. */
+  val Start = 1796515200000L
+
+  def esc(s: String): String =
+    s.flatMap(c => if c >= 32 && c < 127 then c.toString else "<" + Integer.toHexString(c.toInt) + ">")
+
+  /** Non-ASCII is written as <hex>, so that the output does not depend on a console encoding. */
+  def say(s: String): Unit =
+    println("  " + s.flatMap(c => if c < 127 then c.toString else "<" + Integer.toHexString(c.toInt) + ">"))
+  def check(label: String, ok: Boolean): Unit = say(s"$label: ${if ok then "ok" else "FAIL"}")
+
+  def throws(label: String)(body: => Any): Unit =
+    try
+      body
+      say(s"$label: FAIL (no exception)")
+    catch
+      case e: HttpStatusException => say(s"$label: throws ${e.getClass.getSimpleName} ${e.status} (${e.getMessage})")
+      case e: IllegalStateException => say(s"$label: throws IllegalStateException (${e.getMessage})")
+      case e: IllegalArgumentException => say(s"$label: throws IllegalArgumentException (${e.getMessage})")
+      case NonFatal(e) => say(s"$label: throws ${e.getClass.getSimpleName}")
+
+  def show(r: TestResponse): Unit =
+    say(s"status ${r.status}; events ${r.events.mkString(" | ")}")
+    if r.headers.nonEmpty then say(s"headers ${r.headers.map((n, v) => s"$n: $v").mkString("; ")}")
+    if r.body.size > 0 then
+      val t = r.text
+      say(if t.length > 100 then s"body ${r.body.size} bytes" else s"body '${esc(t)}'")
+    if !r.complete && r.aborted.isEmpty then say("open")
+
+  def server(
+      handler: HttpHandler,
+      blocking: Boolean = false,
+      autoRun: Boolean = true,
+      configure: HttpServer.Builder => HttpServer.Builder = identity
+  ): InMemoryEngine =
+    val e = new InMemoryEngine(new ManualScheduler(Start), blocking, autoRun)
+    configure(
+      HttpServer.builder
+        .engine(e)
+        .setHandler(handler)
+        .onError((_, t) => say(s"error listener: ${t.getClass.getSimpleName}: ${t.getMessage}"))
+    ).build().start()
+    e
+
+  private val scenarios = scala.collection.mutable.ArrayBuffer.empty[(String, () => Unit)]
+  def scenario(name: String)(body: => Unit): Unit = scenarios += name -> (() => body)
+
+  def run(): Unit =
+    Core.register()
+    Bodies.register()
+    HandlerScenarios.register()
+    SessionScenarios.register()
+    Application.register()
+    for (name, body) <- scenarios do
+      println(s"=== $name")
+      try body()
+      catch case NonFatal(t) => say(s"FAIL: unexpected ${t.getClass.getSimpleName}: ${t.getMessage}")
+
+  def get(target: String, headers: (String, String)*): TestRequest = TestRequest.get(target, headers*)
+
+/** Headers, dates, cookies, the request target, the exchange's rules (5.1, 5.2). */
+object Core:
+  import ConformanceProgram.*
+
+  def register(): Unit =
+    scenario("header-map") {
+      val h = new HeaderMap
+      h.add("Content-Type", "text/plain").add("x-a", "1").add("X-A", "2")
+      say(s"toSeq ${h.toSeq}")
+      check("names compare without case", h.get("content-type").contains("text/plain") && h.getAll("x-A") == Seq("1", "2"))
+      check("the first spelling is kept", h.names == Seq("Content-Type", "x-a"))
+      h.put("X-a", "3")
+      say(s"after put ${h.toSeq}")
+      say(s"remove returns ${h.remove("CONTENT-TYPE")}; size ${h.size}")
+      throws("CR in a value")(h.put("X-B", "a\r\nSet-Cookie: evil=1"))
+      throws("LF in a name")(h.put("X\nB", "a"))
+      throws("NUL in a value")(h.add("X-B", "a\u0000"))
+      throws("a name that is not a token")(h.put("X B", "a"))
+    }
+
+    scenario("http-date") {
+      say(HttpDate.format(0L))
+      say(HttpDate.format(784111777000L))
+      say(HttpDate.format(Start))
+      say(HttpDate.format(951782400000L)) // 2000-02-29
+      say(HttpDate.format(4107542399000L)) // 2100-02-28 23:59:59
+      say(HttpDate.format(-1000L))
+      val forms = Seq("Sun, 06 Nov 1994 08:49:37 GMT", "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994")
+      forms.foreach(f => say(s"parse '$f' = ${HttpDate.parse(f)}"))
+      Seq("Sun, 06 Nov 1994 08:49:37 CET", "06 Nov 1994", "Sun, 32 Nov 1994 08:49:37 GMT", "Sun, 06 Nov 1994 25:00:00 GMT", "")
+        .foreach(f => say(s"parse '$f' = ${HttpDate.parse(f)}"))
+      var ok = true
+      var t  = -2208988800000L // 1900-01-01
+      while t < 7258118400000L do // 2200-01-01
+        if !HttpDate.parse(HttpDate.format(t)).contains(t) then ok = false
+        t += 86400000L * 37 + 3661000L
+      check("round trip 1900 to 2200", ok)
+    }
+
+    scenario("cookies") {
+      say(Cookie("a", "b").render)
+      say(Cookie("JSESSIONID", "abc", path = Some("/"), httpOnly = true, secure = true, sameSite = Some(SameSite.Lax)).render)
+      say(Cookie("p", "\"q\"", domain = Some("example.com"), maxAge = Some(3600), expires = Some(Start), partitioned = true)
+        .withSameSite(SameSite.None).withAttribute("Priority", "High").render)
+      throws("space in a value")(Cookie("a", "b c").render)
+      throws("semicolon in a value")(Cookie("a", "b;c").render)
+      throws("illegal name")(Cookie("a=b", "c").render)
+      throws("semicolon in the path")(Cookie("a", "b", path = Some("/;x")).render)
+      say(s"parse ${Cookie.parseHeader("a=1; b=\"2\"; c; =d; e f=3;  g = 4 ")}")
+      val e = server(x => {
+        say(s"requestCookies ${x.requestCookies.toSeq.sorted}")
+        x.setResponseCookie(Cookie("seen", "1"))
+        x.setResponseCookie(Cookie("other", "2"))
+        x.setResponseCookie(Cookie("seen", "3"))
+        x.removeResponseCookie("other")
+      })
+      show(e.send(get("/", "Cookie" -> "a=1; b=2", "Cookie" -> "a=9; c=3")))
+    }
+
+    scenario("request-target") {
+      def t(method: String, target: String): Unit =
+        try
+          val r = RequestTarget.parse(method, target)
+          say(s"$method $target -> raw '${r.rawPath}' query '${r.query}' path '${esc(r.path)}'")
+        catch case e: HttpStatusException => say(s"$method $target -> ${e.status} ${e.getMessage}")
+      Seq("/", "/a/b?x=1&y", "/a/./b/../c", "/a/..", "/a%20b/%C3%A4", "/%41", "http://h/x?q", "https://h", "http://h?q",
+          "/a/b/.", "/a/b/..").foreach(t("GET", _))
+      t("OPTIONS", "*")
+      Seq("*", "a", "/a#b", "/..", "/a/../..", "/%2e%2e/x", "/a%2Fb", "/a%5cb", "/a%00", "/a%zz", "/a?%z", "/a\\b", "/ä", "/a b")
+        .foreach(t("GET", _))
+    }
+
+    scenario("exchange-request") {
+      val e = server { x =>
+        say(s"method ${x.requestMethod}; uri '${x.requestURI}'; path '${esc(x.requestPath)}'; relative '${x.relativePath}'")
+        say(s"query '${x.queryString}'; parameters ${x.queryParameters.toSeq.sortBy(_._1)}")
+        say(s"protocol ${x.protocol}; scheme ${x.requestScheme}; host ${x.hostName}; length ${x.requestContentLength}")
+        say(s"source ${x.sourceAddress}; destination ${x.destinationAddress}; canBlock ${x.canBlock}")
+        x.responseHeaders.put(Headers.ContentType, "text/plain")
+        x.responseSender.send("hello ä")
+      }
+      show(e.send(TestRequest(Methods.Get, "/a/%C3%A4/../b?x=1&y=a+b&x=%C3%A4&z", Seq("Host" -> "example.com:8080"))))
+      show(e.send(TestRequest(Methods.Get, "http://other/p?q=1", Seq("Host" -> "[::1]:80"), secure = true)))
+    }
+
+    scenario("exchange-ends-when-handler-returns") {
+      val e = server(x => x.statusCode = 204)
+      show(e.send(get("/")))
+      val e2 = server(_ => ())
+      show(e2.send(get("/")))
+    }
+
+    scenario("headers-final-after-start") {
+      val e = server { x =>
+        x.responseSender.send("part".getBytes(UTF_8), () => (), _ => ())
+        say(s"started ${x.isResponseStarted}")
+        throws("header after start")(x.responseHeaders.put("X-Late", "1"))
+        throws("status after start")(x.statusCode = 500)
+        throws("cookie after start")(x.setResponseCookie(Cookie("late", "1")))
+        x.endExchange()
+      }
+      show(e.send(get("/")))
+      val e2 = server(x => throws("status out of range")(x.statusCode = 42))
+      show(e2.send(get("/")))
+    }
+
+    scenario("commit-and-complete-listeners") {
+      val e = server { x =>
+        x.addResponseCommitListener(c => { say("commit 1"); c.responseHeaders.put("X-Order", "1") })
+        x.addResponseCommitListener(c => { say("commit 2"); c.responseHeaders.put("X-Order", "2"); c.statusCode = 202 })
+        x.addResponseCommitListener(_ => throw new IllegalStateException("a failing commit listener"))
+        x.addExchangeCompleteListener(c => say(s"complete 1, complete ${c.isComplete}"))
+        x.addExchangeCompleteListener(_ => say("complete 2"))
+        x.responseSender.send("x")
+      }
+      show(e.send(get("/")))
+    }
+
+    scenario("exceptions") {
+      show(server(_ => throw new IllegalStateException("boom")).send(get("/")))
+      show(server(x => { x.responseHeaders.put("X-Gone", "1"); x.setResponseCookie(Cookie("gone", "1")); throw new RuntimeException("after headers") }).send(get("/")))
+      show(server(_ => throw new RequestTooBigException(10)).send(get("/")))
+      show(server(_ => throw new HttpStatusException(409, "conflict")).send(get("/")))
+      show(server { x =>
+        x.responseSender.send("part".getBytes(UTF_8), () => (), _ => ())
+        throw new IllegalStateException("after the start")
+      }.send(get("/")))
+    }
+
+    scenario("dispatch-and-execute") {
+      val e = server(
+        { x =>
+          x.dispatch()
+          x.scheduler.schedule(50) { () =>
+            say("timer fired on the engine's execution; continuing with execute")
+            x.execute(x.responseSender.send("later"))
+          }
+        },
+        autoRun = false
+      )
+      val r = e.send(get("/"))
+      say(s"after the handler returned: complete ${r.complete}, pending timers ${e.scheduler.pendingTimers}")
+      e.scheduler.advance(50)
+      show(r)
+
+      val e2 = server(x => {
+        x.dispatch(y => { say(s"dispatched handler runs after the first returned; dispatched ${y.isDispatched}"); y.responseSender.send("second") })
+        say("first handler returns")
+      })
+      show(e2.send(get("/")))
+
+      val e3 = server { x =>
+        x.dispatch()
+        val p = Promise[String]()
+        x.scheduler.schedule(10)(() => p.success("from a future"))
+        given ExecutionContext = x.executionContext
+        p.future.map(s => x.responseSender.send(s))
+      }
+      val r3 = e3.send(get("/"))
+      e3.scheduler.advance(10)
+      show(r3)
+
+      val e4 = server(x => { x.dispatch(); x.execute(throw new IllegalStateException("in execute")) })
+      show(e4.send(get("/")))
+    }
+
+    scenario("request-timeout") {
+      val opts = (b: HttpServer.Builder) => b.setOption(ServerOptions.RequestTimeout, 1000)
+      val e = server(x => x.dispatch(), configure = opts)
+      val r = e.send(get("/"))
+      say(s"open before: ${!r.complete}")
+      e.scheduler.advance(999)
+      say(s"open at 999 ms: ${!r.complete}")
+      e.scheduler.advance(1)
+      show(r)
+      val e2 = server(x => { x.dispatch(); x.responseSender.send("part".getBytes(UTF_8), () => (), _ => ()) }, configure = opts)
+      val r2 = e2.send(get("/"))
+      e2.scheduler.advance(1000)
+      show(r2)
+      val e3 = server(x => x.responseSender.send("quick"), configure = opts)
+      e3.send(get("/"))
+      say(s"timer cancelled when the exchange ended: ${e3.scheduler.pendingTimers == 0}")
+    }
+
+    scenario("upgrade") {
+      val e = server { x =>
+        x.upgrade("echo") { c =>
+          c.onData(bytes => c.write(("echo:" + new String(bytes, UTF_8)).getBytes(UTF_8)), () => c.close())
+        }
+      }
+      show(e.send(TestRequest(Methods.Get, "/ws", Seq("Host" -> "a", "Upgrade" -> "echo", "Connection" -> "Upgrade"), "hi".getBytes(UTF_8))))
+    }
+
+    scenario("head-checks") {
+      val e = server(x => x.responseSender.send("ok"))
+      def h(name: String, r: TestRequest): Unit = { say(name); show(e.send(r)) }
+      h("no Host in HTTP/1.1", TestRequest("GET", "/", Nil))
+      h("HTTP/1.0 without Host", TestRequest("GET", "/", Nil, protocol = "HTTP/1.0"))
+      h("two Host", TestRequest("GET", "/", Seq("Host" -> "a", "Host" -> "b")))
+      h("Host with userinfo", TestRequest("GET", "/", Seq("Host" -> "u@a")))
+      h("version 2.0", TestRequest("GET", "/", Seq("Host" -> "a"), protocol = "HTTP/2.0"))
+      h("version 1.2", TestRequest("GET", "/", Seq("Host" -> "a"), protocol = "HTTP/1.2"))
+      h("gzip, chunked", TestRequest("POST", "/", Seq("Host" -> "a", "Transfer-Encoding" -> "gzip, chunked")))
+      h("chunked, gzip", TestRequest("POST", "/", Seq("Host" -> "a", "Transfer-Encoding" -> "chunked, gzip")))
+      h("Content-Length and chunked", TestRequest("POST", "/", Seq("Host" -> "a", "Content-Length" -> "1", "Transfer-Encoding" -> "chunked")))
+      h("Content-Length twice", TestRequest("POST", "/", Seq("Host" -> "a", "Content-Length" -> "1", "Content-Length" -> "1")))
+      h("Content-Length +1", TestRequest("POST", "/", Seq("Host" -> "a", "Content-Length" -> "+1")))
+      h("Transfer-Encoding in HTTP/1.0", TestRequest("POST", "/", Seq("Transfer-Encoding" -> "chunked"), protocol = "HTTP/1.0"))
+      h("Expect: foo", TestRequest("GET", "/", Seq("Host" -> "a", "Expect" -> "foo")))
+      h("method not a token", TestRequest("G(T", "/", Seq("Host" -> "a")))
+      h("101 headers", TestRequest("GET", "/", ("Host" -> "a") +: (1 to 100).map(i => s"X-$i" -> "v")))
+    }

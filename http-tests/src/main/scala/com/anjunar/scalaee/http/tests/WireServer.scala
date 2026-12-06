@@ -1,0 +1,85 @@
+package com.anjunar.scalaee.http.tests
+
+import java.nio.charset.StandardCharsets.UTF_8
+
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.util.{Failure, Success}
+
+import com.anjunar.scalaee.http.*
+import com.anjunar.scalaee.http.handlers.*
+import com.anjunar.scalaee.http.session.*
+
+/** The server the wire check talks to over sockets, on the platform's engine (the JVM's or Node's). One program for
+  * both, so that what differs between them is the engine. It prints `listening <port>` once bound and stops on
+  * `GET /shutdown`.
+  */
+object WireServer:
+  def handler(stop: () => Unit, maxEntity: Long): HttpHandler =
+    val resources = ResourceManager.inMemory(
+      Map("/index.html" -> "<h1>home</h1>".getBytes(UTF_8), "/data.bin" -> Array.tabulate[Byte](1000)(i => (i % 256).toByte)),
+      ConformanceProgram.Start
+    )
+    val sessions = new InMemorySessionManager("wire", HttpTestsScheduler.get, idGenerator = {
+      var n = 0
+      () => { n += 1; s"wire-$n" }
+    })
+    new PathHandler(x => x.requestReceiver.receiveFullBytes(
+      (b: Array[Byte]) => x.responseSender.send(s"${x.requestMethod} ${x.requestURI} path=${x.requestPath} query=${x.queryString} body=${b.length}"),
+      (_: Throwable) => ()
+    ))
+      .addExactPath("/shutdown", x => { x.responseSender.send("bye"); stop() })
+      .addExactPath("/hello", x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.responseSender.send("Hello, World!") })
+      .addExactPath("/count", x => x.requestReceiver.receiveFullBytes((b: Array[Byte]) => x.responseSender.send(b.length.toString), (_: Throwable) => ()))
+      .addExactPath("/chunks", { x =>
+        val s = x.responseSender
+        def part(i: Int): Unit =
+          if i > 3 then s.close() else s.send(s"part $i;".getBytes(UTF_8), () => part(i + 1), (_: Throwable) => ())
+        part(1)
+      })
+      .addExactPath("/big", x => x.responseSender.send(Array.tabulate[Byte](x.queryParameters.get("n").flatMap(_.headOption).fold(100000)(_.toInt))(i => ('a' + i % 26).toByte)))
+      .addExactPath("/later", { x =>
+        x.dispatch()
+        x.scheduler.schedule(20)(() => x.execute(x.responseSender.send("answered later")))
+      })
+      .addExactPath("/never", x => x.dispatch())
+      .addExactPath("/fail", _ => throw new IllegalStateException("handler failed"))
+      .addExactPath("/fail-late", { x =>
+        x.responseSender.send("partial".getBytes(UTF_8), () => (), (_: Throwable) => ())
+        throw new IllegalStateException("handler failed after the start")
+      })
+      .addExactPath("/close", x => { x.responseHeaders.put(Headers.Connection, "close"); x.responseSender.send("closing") })
+      .addExactPath("/session", new SessionHandler(sessions, CookieSessionConfig(), { x =>
+        val s = Sessions.getOrCreate(x)
+        val n = s.getAttribute("n").map(_.asInstanceOf[Int]).getOrElse(0) + 1
+        s.setAttribute("n", n)
+        x.responseSender.send(s"${s.id} n=$n")
+      }))
+      .addExactPath("/upgrade", x => x.upgrade("echo")(c => c.onData(b => c.write(("echo:" + new String(b, UTF_8)).getBytes(UTF_8)), () => c.close())))
+      .addExactPath("/expect", x => { x.statusCode = 417; x.endExchange() })
+      .addPrefixPath("/static", new ResourceHandler(resources))
+
+  def run(bench: Boolean): Unit =
+    var server: HttpServer = null
+    val builder = HttpServer.builder
+      .addHttpListener(0, "127.0.0.1")
+      .setOption(ServerOptions.MaxEntitySize, if bench then 64L * 1024 * 1024 else 100000L)
+      .setOption(ServerOptions.RequestTimeout, if bench then 300000 else 1500)
+      .setOption(ServerOptions.IdleTimeout, 5000)
+      .setOption(ServerOptions.HeadTimeout, 2000)
+      .setOption(ServerOptions.ShutdownTimeout, 2000)
+      .onError((_, _) => ())
+    server = builder.setHandler(handler(() => server.stop(), 0)).build()
+    HttpTestsScheduler.set(server.engine.scheduler)
+    server.start().onComplete {
+      case Success(listeners) => PlatformTests.announce(s"listening ${listeners.head.address.port}")
+      case Failure(t)         => PlatformTests.announce(s"failed ${t.getMessage}")
+    }
+
+/** The engine's scheduler, for the session manager of the wire server, which is built with the handler. */
+object HttpTestsScheduler:
+  private var scheduler: spi.Scheduler = null
+  def set(s: spi.Scheduler): Unit = scheduler = s
+  /** A scheduler that forwards to the engine's once it is known. */
+  val get: spi.Scheduler = new spi.Scheduler:
+    def now(): Long = scheduler.now()
+    def schedule(delayMillis: Long)(task: () => Unit): spi.Cancellable = scheduler.schedule(delayMillis)(task)

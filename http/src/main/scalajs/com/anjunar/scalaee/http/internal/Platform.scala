@@ -1,0 +1,54 @@
+package com.anjunar.scalaee.http.internal
+
+import scala.scalajs.LinkingInfo
+import scala.scalajs.js
+import scala.scalajs.js.annotation.JSImport
+import scala.scalajs.js.typedarray.Uint8Array
+import scala.util.control.NonFatal
+
+import com.anjunar.scalaee.http.{Resource, ResourceManager}
+import com.anjunar.scalaee.http.internal.node.{Bytes, NodeEngine, NodeFs, NodePath}
+import com.anjunar.scalaee.http.spi.Engine
+
+@js.native
+@JSImport("node:crypto", JSImport.Namespace)
+private object NodeCrypto extends js.Object:
+  def randomBytes(size: Int): Uint8Array = js.native
+
+/** Node's side of the few platform services the core needs (docs/ARCHITECTURE.md 6.1). */
+object Platform:
+  val name: String = if LinkingInfo.isWebAssembly then "wasm" else "js"
+
+  /** From the platform's cryptographic generator, `crypto.randomBytes` (9.2). */
+  def randomBytes(n: Int): Array[Byte] = Bytes.toScala(NodeCrypto.randomBytes(n))
+
+  def defaultEngine(): Engine = new NodeEngine
+
+  def directoryResources(root: String): ResourceManager = new NodeResourceManager(NodePath.resolve(root))
+
+/** A directory through `node:fs` (5.4). Looking a resource up is a `statSync`, as Undertow's is synchronous; its bytes
+  * are read asynchronously, and the engine sends a file through a read stream (6.5). The path may not leave the root.
+  */
+private final class NodeResourceManager(root: String) extends ResourceManager:
+  private val realRoot = NodeFs.realpathSync(root)
+
+  def getResource(path: String): Option[Resource] =
+    try
+      val p = NodePath.resolve(root, "." + (if path.startsWith("/") then path else "/" + path))
+      if !(p == root || p.startsWith(root + NodePath.sep)) || !NodeFs.existsSync(p) then None
+      else
+        val real = NodeFs.realpathSync(p)
+        if !(real == realRoot || real.startsWith(realRoot + NodePath.sep)) then None
+        else Some(new NodeFileResource(path, p, NodeFs.statSync(p)))
+    catch case NonFatal(_) => None
+
+private final class NodeFileResource(val path: String, file: String, stat: js.Dynamic) extends Resource:
+  val isDirectory: Boolean       = stat.isDirectory().asInstanceOf[Boolean]
+  val contentLength: Long        = if isDirectory then 0L else stat.size.asInstanceOf[Double].toLong
+  val lastModified: Option[Long] = Some(stat.mtimeMs.asInstanceOf[Double].toLong)
+  override def filePath: Option[String] = if isDirectory then None else Some(file)
+  def read(offset: Long, length: Long, onData: Array[Byte] => Unit, onError: Throwable => Unit): Unit =
+    NodeFs.readFile(file, (err: js.Any, data: Uint8Array) =>
+      if err != null && !js.isUndefined(err) then onError(js.JavaScriptException(err))
+      else onData(Bytes.toScala(data.subarray(offset.toInt, (offset + length).toInt)))
+    )

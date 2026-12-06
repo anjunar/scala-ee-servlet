@@ -1,0 +1,13 @@
+  status 200; events head 200 length=20 | body 20 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'read 'streamed body''
+  status 200; events head 200 chunked | body 16362 | body 13938 | body 3 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 30303 bytes
+  read beyond the limit: throws RequestTooBigException 413 (the request body exceeds 4 bytes)
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  a platform that cannot block
+  startBlocking: throws IllegalStateException (this platform cannot block: use the receiver and the sender (5.3), or contract B of 7.3)
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

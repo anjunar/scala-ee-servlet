@@ -1,0 +1,34 @@
+  no Host in HTTP/1.1
+  status 400; events refused 400
+  HTTP/1.0 without Host
+  status 200; events head 200 length=2 | body 2 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'ok'
+  two Host
+  status 400; events refused 400
+  Host with userinfo
+  status 400; events refused 400
+  version 2.0
+  status 505; events refused 505
+  version 1.2
+  status 200; events head 200 length=2 | body 2 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'ok'
+  gzip, chunked
+  status 501; events refused 501
+  chunked, gzip
+  status 400; events refused 400
+  Content-Length and chunked
+  status 400; events refused 400
+  Content-Length twice
+  status 400; events refused 400
+  Content-Length +1
+  status 400; events refused 400
+  Transfer-Encoding in HTTP/1.0
+  status 400; events refused 400
+  Expect: foo
+  status 417; events refused 417
+  method not a token
+  status 400; events refused 400
+  101 headers
+  status 431; events refused 431

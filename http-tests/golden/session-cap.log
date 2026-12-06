@@ -1,0 +1,19 @@
+  listener: created id-1
+  listener: added n=1
+  listener: created id-2
+  listener: added n=1
+  listener: updated n=2 (was 1)
+  full: the session inactive longest (id-2) is evicted
+  listener: destroyed id-2 (Evicted)
+  listener: created id-3
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-3; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-3 n=1'
+  sessions List(id-1, id-3)
+  listener: created id-1
+  listener: added n=1
+  full and not evicting: 503
+  error listener: HttpStatusException: the session store of test is full
+  status 503; events head 503 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT

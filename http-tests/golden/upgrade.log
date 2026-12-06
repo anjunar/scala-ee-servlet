@@ -1,0 +1,4 @@
+  status 101; events head 101 chunked | upgrade | raw 7 | closed
+  headers Upgrade: echo; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'echo:hi'
+  open

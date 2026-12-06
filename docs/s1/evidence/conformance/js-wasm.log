@@ -1,0 +1,578 @@
+=== header-map
+  toSeq List((Content-Type,text/plain), (x-a,1), (x-a,2))
+  names compare without case: ok
+  the first spelling is kept: ok
+  after put List((Content-Type,text/plain), (x-a,3))
+  remove returns List(text/plain); size 1
+  CR in a value: throws IllegalArgumentException (illegal character in the value of header 'X-B')
+  LF in a name: throws IllegalArgumentException (illegal header name 'X
+B')
+  NUL in a value: throws IllegalArgumentException (illegal character in the value of header 'X-B')
+  a name that is not a token: throws IllegalArgumentException (illegal header name 'X B')
+=== http-date
+  Thu, 01 Jan 1970 00:00:00 GMT
+  Sun, 06 Nov 1994 08:49:37 GMT
+  Sun, 06 Dec 2026 00:00:00 GMT
+  Tue, 29 Feb 2000 00:00:00 GMT
+  Sun, 28 Feb 2100 23:59:59 GMT
+  Wed, 31 Dec 1969 23:59:59 GMT
+  parse 'Sun, 06 Nov 1994 08:49:37 GMT' = Some(784111777000)
+  parse 'Sunday, 06-Nov-94 08:49:37 GMT' = Some(784111777000)
+  parse 'Sun Nov  6 08:49:37 1994' = Some(784111777000)
+  parse 'Sun, 06 Nov 1994 08:49:37 CET' = None
+  parse '06 Nov 1994' = None
+  parse 'Sun, 32 Nov 1994 08:49:37 GMT' = None
+  parse 'Sun, 06 Nov 1994 25:00:00 GMT' = None
+  parse '' = None
+  round trip 1900 to 2200: ok
+=== cookies
+  a=b
+  JSESSIONID=abc; Path=/; Secure; HttpOnly; SameSite=Lax
+  p="q"; Domain=example.com; Max-Age=3600; Expires=Sun, 06 Dec 2026 00:00:00 GMT; SameSite=None; Partitioned; Priority=High
+  space in a value: throws IllegalArgumentException (illegal character in the cookie value 'b c')
+  semicolon in a value: throws IllegalArgumentException (illegal character in the cookie value 'b;c')
+  illegal name: throws IllegalArgumentException (illegal cookie name 'a=b')
+  semicolon in the path: throws IllegalArgumentException (illegal character in the cookie attribute Path)
+  parse List((a,1), (b,2), (g,4))
+  requestCookies List((a,1), (b,2), (c,3))
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: seen=3
+=== request-target
+  GET / -> raw '/' query '' path '/'
+  GET /a/b?x=1&y -> raw '/a/b' query 'x=1&y' path '/a/b'
+  GET /a/./b/../c -> raw '/a/./b/../c' query '' path '/a/c'
+  GET /a/.. -> raw '/a/..' query '' path '/'
+  GET /a%20b/%C3%A4 -> raw '/a%20b/%C3%A4' query '' path '/a b/<e4>'
+  GET /%41 -> raw '/%41' query '' path '/A'
+  GET http://h/x?q -> raw '/x' query 'q' path '/x'
+  GET https://h -> raw '/' query '' path '/'
+  GET http://h?q -> raw '/' query 'q' path '/'
+  GET /a/b/. -> raw '/a/b/.' query '' path '/a/b/'
+  GET /a/b/.. -> raw '/a/b/..' query '' path '/a/'
+  OPTIONS * -> raw '*' query '' path '*'
+  GET * -> 400 asterisk form outside OPTIONS
+  GET a -> 400 request target in neither origin nor absolute form
+  GET /a#b -> 400 fragment in the request target
+  GET /.. -> 400 the path leaves its root
+  GET /a/../.. -> 400 the path leaves its root
+  GET /%2e%2e/x -> 400 encoded dot segment
+  GET /a%2Fb -> 400 encoded slash or backslash in the path
+  GET /a%5cb -> 400 encoded slash or backslash in the path
+  GET /a%00 -> 400 encoded NUL
+  GET /a%zz -> 400 malformed percent escape
+  GET /a?%z -> 400 malformed percent escape
+  GET /a\b -> 400 backslash in the path
+  GET /<e4> -> 400 illegal character in the request target
+  GET /a b -> 400 illegal character in the request target
+=== exchange-request
+  method GET; uri '/a/%C3%A4/../b'; path '/a/b'; relative '/a/b'
+  query 'x=1&y=a+b&x=%C3%A4&z'; parameters List((x,List(1, <e4>)), (y,List(a b)), (z,List()))
+  protocol HTTP/1.1; scheme http; host example.com; length None
+  source 192.0.2.1:40000; destination 192.0.2.2:80; canBlock false
+  status 200; events head 200 length=8 | body 8 | end
+  headers Content-Type: text/plain; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'hello <e4>'
+  method GET; uri '/p'; path '/p'; relative '/p'
+  query 'q=1'; parameters List((q,List(1)))
+  protocol HTTP/1.1; scheme https; host [::1]; length None
+  source 192.0.2.1:40000; destination 192.0.2.2:80; canBlock false
+  status 200; events head 200 length=8 | body 8 | end
+  headers Content-Type: text/plain; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'hello <e4>'
+=== exchange-ends-when-handler-returns
+  status 204; events head 204 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== headers-final-after-start
+  started true
+  header after start: throws IllegalStateException (header 'X-Late' changed after the response has started: its headers are final)
+  status after start: throws IllegalStateException (the status cannot change after the response started)
+  cookie after start: throws IllegalStateException (the response has started: its headers are final)
+  status 200; events head 200 chunked | body 4 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'part'
+  status out of range: throws IllegalArgumentException (illegal status code 42)
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== commit-and-complete-listeners
+  error listener: IllegalStateException: a failing commit listener
+  commit 2
+  commit 1
+  complete 2
+  complete 1, complete true
+  status 202; events head 202 length=1 | body 1 | end
+  headers X-Order: 1; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'x'
+=== exceptions
+  error listener: IllegalStateException: boom
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: RuntimeException: after headers
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: RequestTooBigException: the request body exceeds 10 bytes
+  status 413; events head 413 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: HttpStatusException: conflict
+  status 409; events head 409 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  error listener: IllegalStateException: after the start
+  status 200; events head 200 chunked | body 4 | abort
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'part'
+=== dispatch-and-execute
+  after the handler returned: complete false, pending timers 2
+  timer fired on the engine's execution; continuing with execute
+  status 200; events head 200 length=5 | body 5 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'later'
+  first handler returns
+  dispatched handler runs after the first returned; dispatched false
+  status 200; events head 200 length=6 | body 6 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'second'
+  status 200; events head 200 length=13 | body 13 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'from a future'
+  error listener: IllegalStateException: in execute
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== request-timeout
+  open before: true
+  open at 999 ms: true
+  error listener: RequestTimeoutException: the exchange did not end within 1000 ms
+  status 503; events head 503 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:01 GMT
+  error listener: RequestTimeoutException: the exchange did not end within 1000 ms
+  status 200; events head 200 chunked | body 4 | abort
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'part'
+  timer cancelled when the exchange ended: true
+=== upgrade
+  status 101; events head 101 chunked | upgrade | raw 7 | closed
+  headers Upgrade: echo; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'echo:hi'
+  open
+=== head-checks
+  no Host in HTTP/1.1
+  status 400; events refused 400
+  HTTP/1.0 without Host
+  status 200; events head 200 length=2 | body 2 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'ok'
+  two Host
+  status 400; events refused 400
+  Host with userinfo
+  status 400; events refused 400
+  version 2.0
+  status 505; events refused 505
+  version 1.2
+  status 200; events head 200 length=2 | body 2 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'ok'
+  gzip, chunked
+  status 501; events refused 501
+  chunked, gzip
+  status 400; events refused 400
+  Content-Length and chunked
+  status 400; events refused 400
+  Content-Length twice
+  status 400; events refused 400
+  Content-Length +1
+  status 400; events refused 400
+  Transfer-Encoding in HTTP/1.0
+  status 400; events refused 400
+  Expect: foo
+  status 417; events refused 417
+  method not a token
+  status 400; events refused 400
+  101 headers
+  status 431; events refused 431
+=== receiver-full
+  status 200; events head 200 length=17 | body 17 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'got 'hello world''
+  status 200; events head 200 length=35 | body 35 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'got 'chunked body without a length''
+  status 200; events head 200 length=6 | body 6 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'got '''
+  status 200; events head 200 length=15 | body 15 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'future '<e4><f6><fc>''
+  reading twice: throws IllegalStateException (the request body is already being read)
+  status 200; events head 200 length=9 | body 9 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'read once'
+=== receiver-limit
+  declared length beyond the limit
+  error callback: RequestTooBigException
+  error listener: RequestTooBigException: the request body exceeds 10 bytes
+  status 413; events head 413 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  chunked beyond the limit
+  error callback: RequestTooBigException
+  error listener: RequestTooBigException: the request body exceeds 10 bytes
+  status 413; events head 413 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  exactly the limit
+  status 200; events head 200 length=8 | body 8 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '10 bytes'
+  a handler raises its exchange's limit
+  status 200; events head 200 length=8 | body 8 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '23 bytes'
+  the error callback answers itself
+  status 400; events head 400 length=13 | body 13 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'my own answer'
+=== receiver-partial
+  part 'ab' last false
+  part 'cd' last false
+  paused
+  complete before the timer: false
+  resumed
+  part 'ef' last false
+  part 'gh' last false
+  part '' last true
+  status 200; events head 200 length=8 | body 8 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'abcdefgh'
+=== expect-continue
+  status 200; events 100-continue | head 200 length=4 | body 4 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body'
+  answered without reading: no 100-continue
+  status 417; events head 417 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== sender
+  status 200; events head 200 length=7 | body 7 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'text <e4>'
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 200; events head 200 chunked | body 4 | body 4 | body 5 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'one,two,three'
+  status 200; events head 200 length=6 | body 3 | body 3 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'abcdef'
+  status 200; events head 200 length=14 | body 14 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'resource bytes'
+  HEAD
+  status 200; events head 200 length=18 | body 18 dropped | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== blocking-streams
+  status 200; events head 200 length=20 | body 20 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'read 'streamed body''
+  status 200; events head 200 chunked | body 16362 | body 13938 | body 3 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 30303 bytes
+  read beyond the limit: throws RequestTooBigException 413 (the request body exceeds 4 bytes)
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  a platform that cannot block
+  startBlocking: throws IllegalStateException (this platform cannot block: use the receiver and the sender (5.3), or contract B of 7.3)
+  status 200; events head 200 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== path-handler
+  /api
+  status 200; events head 200 length=23 | body 23 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api' relative '''
+  /api/
+  status 200; events head 200 length=25 | body 25 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api/' relative '/''
+  /api/x/y
+  status 200; events head 200 length=31 | body 31 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api/x/y' relative '/x/y''
+  /apix
+  status 200; events head 200 length=13 | body 13 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'root: '/apix''
+  /api/v2/z
+  status 200; events head 200 length=30 | body 30 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/api/v2/z' relative '/z''
+  /exact
+  status 200; events head 200 length=25 | body 25 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'path '/exact' relative '''
+  /exact/more
+  status 200; events head 200 length=19 | body 19 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'root: '/exact/more''
+  /other
+  status 200; events head 200 length=14 | body 14 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'root: '/other''
+  status 404; events head 404 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== routing-handler
+  status 200; events head 200 length=17 | body 17 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'GET List((id,42))'
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'PUT List((id,7))'
+  status 200; events head 200 length=17 | body 17 dropped | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 405; events head 405 length=0 | end
+  headers Allow: GET, PUT, HEAD; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 200; events head 200 length=26 | body 26 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'GET List((id,1), (post,2))'
+  status 200; events head 200 length=24 | body 24 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'POST List((*,a/b/c.txt))'
+  status 404; events head 404 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== redirect-and-response-code
+  status 302; events head 302 length=0 | end
+  headers Location: https://example.com/a%20b/c?x=1; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 308; events head 308 length=0 | end
+  headers Location: /new; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 403; events head 403 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 418; events head 418 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== resource-handler
+  file
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  HEAD
+  status 200; events head 200 length=6 | body 6 dropped | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-None-Match
+  status 304; events head 304 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-None-Match weak
+  status 304; events head 304 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-None-Match other
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  If-Modified-Since
+  status 304; events head 304 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-Modified-Since earlier
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  If-Match other
+  status 412; events head 412 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  If-Match *
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/css; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'body{}'
+  If-Unmodified-Since earlier
+  status 412; events head 412 length=0 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  Range
+  status 206; events head 206 length=10 | body 10 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 10-19/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<a><b><c><d><e><f><10><11><12><13>'
+  Range open
+  status 206; events head 206 length=5 | body 5 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 95-99/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '_`abc'
+  Range suffix
+  status 206; events head 206 length=3 | body 3 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 97-99/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'abc'
+  Range beyond
+  status 416; events head 416 length=0 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Range: bytes */100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  Range several
+  status 200; events head 200 length=100 | body 100 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1><2><3><4><5><6><7><8><9><a><b><c><d><e><f><10><11><12><13><14><15><16><17><18><19><1a><1b><1c><1d><1e><1f> !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abc'
+  Range malformed
+  status 200; events head 200 length=100 | body 100 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1><2><3><4><5><6><7><8><9><a><b><c><d><e><f><10><11><12><13><14><15><16><17><18><19><1a><1b><1c><1d><1e><1f> !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abc'
+  If-Range matching
+  status 206; events head 206 length=2 | body 2 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Content-Range: bytes 0-1/100; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1>'
+  If-Range not matching
+  status 200; events head 200 length=100 | body 100 | end
+  headers ETag: "64-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: application/octet-stream; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<0><1><2><3><4><5><6><7><8><9><a><b><c><d><e><f><10><11><12><13><14><15><16><17><18><19><1a><1b><1c><1d><1e><1f> !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\]^_`abc'
+  empty file
+  status 200; events head 200 length=0 | end
+  headers ETag: "0-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/plain; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  directory without slash
+  status 302; events head 302 length=0 | end
+  headers Location: /static/docs/?x=1; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  directory with slash, no welcome file
+  status 403; events head 403 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  root, welcome file
+  status 200; events head 200 length=13 | body 13 | end
+  headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Cache-Control: max-age=60; Content-Type: text/html; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '<h1>home</h1>'
+  missing
+  status 404; events head 404 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  POST
+  status 405; events head 405 length=0 | end
+  headers Allow: GET, HEAD; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  content types: List(text/html; charset=UTF-8, text/javascript; charset=UTF-8, font/woff2, application/octet-stream, application/octet-stream)
+=== session-create-and-find
+  status 200; events head 200 length=9 | body 9 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'peek None'
+  listener: created id-1
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-1; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-1 n=1'
+  listener: updated n=2 (was 1)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'session id-1 n=2'
+  status 200; events head 200 length=15 | body 15 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'peek Some(id-1)'
+  an unknown id creates a new session
+  listener: created id-2
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-2; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-2 n=1'
+  secure exchange: the cookie is Secure
+  listener: created id-3
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-3; Path=/; Secure; HttpOnly; SameSite=Lax
+  body 'session id-3 n=1'
+  sessions List(id-1, id-2, id-3); count 3
+  attributes Set(n); created true; timeout 60
+  listener: removed n (was 2)
+  after setting null: None
+=== session-expiry
+  listener: created id-1
+  listener: added n=1
+  listener: created id-2
+  listener: added n=1
+  listener: updated n=2 (was 1)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:30 GMT
+  body 'session id-1 n=2'
+  at 61 s the sweep ends id-2, whose last request was at 0 s; id-1 was used at 30 s
+  listener: destroyed id-2 (Timeout)
+  sessions List(id-1)
+  listener: destroyed id-1 (Timeout)
+  at 90 s: sessions List()
+  a session expired but not swept yet is found expired at once
+  listener: created id-1
+  listener: added n=1
+  listener: destroyed id-1 (Timeout)
+  status 200; events head 200 length=9 | body 9 | end
+  headers Date: Sun, 06 Dec 2026 00:00:01 GMT
+  body 'peek None'
+=== session-running-requests
+  listener: created long-1
+  request holds long-1; running 1
+  at 4 s, request running: sessions Set(long-1)
+  status 200; events head 200 length=4 | body 4 | end
+  headers Date: Sun, 06 Dec 2026 00:00:05 GMT; Set-Cookie: JSESSIONID=long-1; Path=/; HttpOnly; SameSite=Lax
+  body 'done'
+  running Some(0)
+  listener: destroyed long-1 (Timeout)
+  one second after the request ended: sessions Set()
+=== session-cap
+  listener: created id-1
+  listener: added n=1
+  listener: created id-2
+  listener: added n=1
+  listener: updated n=2 (was 1)
+  full: the session inactive longest (id-2) is evicted
+  listener: destroyed id-2 (Evicted)
+  listener: created id-3
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-3; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-3 n=1'
+  sessions List(id-1, id-3)
+  listener: created id-1
+  listener: added n=1
+  full and not evicting: 503
+  error listener: HttpStatusException: the session store of test is full
+  status 503; events head 503 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== session-id-change-and-invalidate
+  listener: created id-1
+  listener: added n=1
+  listener: id changed id-1 -> id-2
+  listener: updated n=2 (was 1)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-2; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-2 n=2'
+  listener: created id-3
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=id-3; Path=/; HttpOnly; SameSite=Lax
+  body 'session id-3 n=1'
+  listener: updated n=3 (was 2)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'session id-2 n=3'
+  listener: destroyed id-2 (Invalidated)
+  status 200; events head 200 length=11 | body 11 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax
+  body 'invalidated'
+  sessions Set(id-3)
+  listener: created id-4
+  listener: added n=1
+  listener: destroyed id-3 (Undeployed)
+  listener: destroyed id-4 (Undeployed)
+  after stop: 0 sessions
+  the attributes of an ended session: throws IllegalStateException (session id-4 is invalid)
+=== session-config-and-ids
+  listener: created id-1
+  listener: added n=1
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: SID=id-1; Path=/app; Domain=example.com; Max-Age=3600; Secure; HttpOnly; SameSite=Strict
+  body 'session id-1 n=1'
+  listener: updated n=2 (was 1)
+  status 200; events head 200 length=16 | body 16 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'session id-1 n=2'
+  1000 random ids: 32 hex digits each, all different: ok
+  no SessionHandler before the handler
+  error listener: IllegalStateException: no SessionHandler before this handler
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+=== application-security-headers
+  a page over http
+  status 200; events head 200 length=2 | body 2 | end
+  headers Content-Type: text/html; charset=UTF-8; X-Content-Type-Options: nosniff; X-Frame-Options: DENY; Referrer-Policy: strict-origin-when-cross-origin; Permissions-Policy: camera=(), microphone=(), geolocation=(); Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://widget.mixcloud.com https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.facebook.com; font-src 'self'; connect-src 'self' https://www.facebook.com https://connect.facebook.net; media-src 'self' blob:; frame-src 'self' https://player.twitch.tv https://player-widget.mixcloud.com https://w.soundcloud.com https://embed.beatport.com https://open.spotify.com https://www.youtube.com https://www.youtube-nocookie.com https://pro.music-worx.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; report-uri /service/security/csp-report; Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=app-session-1; Path=/; HttpOnly; SameSite=Lax
+  body 'ok'
+  a page over https: HSTS and a Secure session cookie
+  status 200; events head 200 length=2 | body 2 | end
+  headers Content-Type: text/html; charset=UTF-8; X-Content-Type-Options: nosniff; X-Frame-Options: DENY; Referrer-Policy: strict-origin-when-cross-origin; Permissions-Policy: camera=(), microphone=(), geolocation=(); Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://widget.mixcloud.com https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.facebook.com; font-src 'self'; connect-src 'self' https://www.facebook.com https://connect.facebook.net; media-src 'self' blob:; frame-src 'self' https://player.twitch.tv https://player-widget.mixcloud.com https://w.soundcloud.com https://embed.beatport.com https://open.spotify.com https://www.youtube.com https://www.youtube-nocookie.com https://pro.music-worx.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; report-uri /service/security/csp-report; Strict-Transport-Security: max-age=31536000; Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=app-session-2; Path=/; Secure; HttpOnly; SameSite=Lax
+  body 'ok'
+  JSON: no policy
+  status 200; events head 200 length=2 | body 2 | end
+  headers Content-Type: application/json; X-Content-Type-Options: nosniff; X-Frame-Options: DENY; Referrer-Policy: strict-origin-when-cross-origin; Permissions-Policy: camera=(), microphone=(), geolocation=(); Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=app-session-3; Path=/; HttpOnly; SameSite=Lax
+  body 'ok'
+  an e-book stream may be framed by the site
+  status 200; events head 200 length=2 | body 2 | end
+  headers Content-Type: application/pdf; X-Content-Type-Options: nosniff; X-Frame-Options: SAMEORIGIN; Referrer-Policy: strict-origin-when-cross-origin; Permissions-Policy: camera=(), microphone=(), geolocation=(); Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=app-session-4; Path=/; HttpOnly; SameSite=Lax
+  body 'ok'
+  the MCP connect page allows the issuer as a form action
+  status 200; events head 200 length=2 | body 2 | end
+  headers Content-Type: text/html; charset=UTF-8; X-Content-Type-Options: nosniff; X-Frame-Options: DENY; Referrer-Policy: strict-origin-when-cross-origin; Permissions-Policy: camera=(), microphone=(), geolocation=(); Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://widget.mixcloud.com https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://www.facebook.com; font-src 'self'; connect-src 'self' https://www.facebook.com https://connect.facebook.net; media-src 'self' blob:; frame-src 'self' https://player.twitch.tv https://player-widget.mixcloud.com https://w.soundcloud.com https://embed.beatport.com https://open.spotify.com https://www.youtube.com https://www.youtube-nocookie.com https://pro.music-worx.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://issuer.example; object-src 'none'; report-uri /service/security/csp-report; Date: Sun, 06 Dec 2026 00:00:00 GMT; Set-Cookie: JSESSIONID=app-session-5; Path=/; HttpOnly; SameSite=Lax
+  body 'ok'

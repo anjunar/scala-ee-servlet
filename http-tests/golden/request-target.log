@@ -1,0 +1,26 @@
+  GET / -> raw '/' query '' path '/'
+  GET /a/b?x=1&y -> raw '/a/b' query 'x=1&y' path '/a/b'
+  GET /a/./b/../c -> raw '/a/./b/../c' query '' path '/a/c'
+  GET /a/.. -> raw '/a/..' query '' path '/'
+  GET /a%20b/%C3%A4 -> raw '/a%20b/%C3%A4' query '' path '/a b/<e4>'
+  GET /%41 -> raw '/%41' query '' path '/A'
+  GET http://h/x?q -> raw '/x' query 'q' path '/x'
+  GET https://h -> raw '/' query '' path '/'
+  GET http://h?q -> raw '/' query 'q' path '/'
+  GET /a/b/. -> raw '/a/b/.' query '' path '/a/b/'
+  GET /a/b/.. -> raw '/a/b/..' query '' path '/a/'
+  OPTIONS * -> raw '*' query '' path '*'
+  GET * -> 400 asterisk form outside OPTIONS
+  GET a -> 400 request target in neither origin nor absolute form
+  GET /a#b -> 400 fragment in the request target
+  GET /.. -> 400 the path leaves its root
+  GET /a/../.. -> 400 the path leaves its root
+  GET /%2e%2e/x -> 400 encoded dot segment
+  GET /a%2Fb -> 400 encoded slash or backslash in the path
+  GET /a%5cb -> 400 encoded slash or backslash in the path
+  GET /a%00 -> 400 encoded NUL
+  GET /a%zz -> 400 malformed percent escape
+  GET /a?%z -> 400 malformed percent escape
+  GET /a\b -> 400 backslash in the path
+  GET /<e4> -> 400 illegal character in the request target
+  GET /a b -> 400 illegal character in the request target

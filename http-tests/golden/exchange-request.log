@@ -1,0 +1,14 @@
+  method GET; uri '/a/%C3%A4/../b'; path '/a/b'; relative '/a/b'
+  query 'x=1&y=a+b&x=%C3%A4&z'; parameters List((x,List(1, <e4>)), (y,List(a b)), (z,List()))
+  protocol HTTP/1.1; scheme http; host example.com; length None
+  source 192.0.2.1:40000; destination 192.0.2.2:80; canBlock false
+  status 200; events head 200 length=8 | body 8 | end
+  headers Content-Type: text/plain; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'hello <e4>'
+  method GET; uri '/p'; path '/p'; relative '/p'
+  query 'q=1'; parameters List((q,List(1)))
+  protocol HTTP/1.1; scheme https; host [::1]; length None
+  source 192.0.2.1:40000; destination 192.0.2.2:80; canBlock false
+  status 200; events head 200 length=8 | body 8 | end
+  headers Content-Type: text/plain; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'hello <e4>'

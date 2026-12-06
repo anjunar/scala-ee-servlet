@@ -1,0 +1,609 @@
+package com.anjunar.scalaee.http.internal.jvm
+
+import java.io.{BufferedOutputStream, EOFException, InputStream}
+import java.net.{InetSocketAddress, ServerSocket, Socket, SocketTimeoutException}
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.charset.StandardCharsets.ISO_8859_1
+import java.nio.file.{Path, StandardOpenOption}
+import java.util.concurrent.{ConcurrentHashMap, Executors, LinkedBlockingQueue, ScheduledExecutorService, TimeUnit}
+import java.util.concurrent.atomic.AtomicInteger
+
+import scala.concurrent.{Future, Promise}
+import scala.util.control.NonFatal
+
+import com.anjunar.scalaee.http.*
+import com.anjunar.scalaee.http.internal.{Ascii, Connectors, Framing, HeadChecks, RequestTarget}
+import com.anjunar.scalaee.http.spi.*
+
+/** The JVM's timers: one daemon platform thread; the clock is the system's. */
+final class JvmScheduler extends Scheduler:
+  private val executor = new java.util.concurrent.ScheduledThreadPoolExecutor(1, { (r: Runnable) =>
+    val t = new Thread(r, "scala-ee-http-timer")
+    t.setDaemon(true)
+    t
+  })
+  // A cancelled timer leaves the queue at once, not at its deadline.
+  executor.setRemoveOnCancelPolicy(true)
+  def now(): Long = System.currentTimeMillis()
+  def schedule(delayMillis: Long)(task: () => Unit): Cancellable =
+    val f = executor.schedule((() => try task() catch case NonFatal(_) => ()): Runnable, delayMillis, TimeUnit.MILLISECONDS)
+    () => { f.cancel(false); () }
+
+/** The JVM's engine (docs/ARCHITECTURE.md 6.2): `ServerSocket` and `Socket`, a platform thread that accepts per
+  * listener, a virtual thread per connection that reads a request, runs the handler chain, writes the response and
+  * loops. HTTP/1.1 as RFC 9112 defines it, strictly where the RFC lets a recipient choose (14). Ported from S0's
+  * experiment 2 onto the seam of `scala-ee-http`.
+  */
+final class JvmEngine extends Engine:
+  val scheduler: Scheduler                  = new JvmScheduler
+  @volatile private[jvm] var running        = false
+  @volatile private[jvm] var config: EngineConfig = null
+  private var sockets: Seq[ServerSocket]    = Nil
+  private var acceptors: Seq[Thread]        = Nil
+  private[jvm] val connections              = ConcurrentHashMap.newKeySet[ConnectionLoop]()
+  private[jvm] val activeExchanges          = new AtomicInteger
+
+  def start(c: EngineConfig): Future[Seq[ListenerInfo]] =
+    try
+      config = c
+      sockets = c.listeners.map { l =>
+        val s = new ServerSocket()
+        s.setReuseAddress(true)
+        s.bind(new InetSocketAddress(l.host, l.port), 1024)
+        s
+      }
+      running = true
+      // Platform threads, so that a program whose main returns keeps running while the server does (5.5).
+      acceptors = sockets.map(s => Thread.ofPlatform().name(s"scala-ee-http-accept-${s.getLocalPort}").start(() => acceptLoop(s)))
+      Future.successful(sockets.map { s =>
+        val a = s.getLocalSocketAddress.asInstanceOf[InetSocketAddress]
+        ListenerInfo("http", SocketAddress(a.getAddress.getHostAddress, a.getPort))
+      })
+    catch case NonFatal(t) => Future.failed(t)
+
+  private def acceptLoop(listening: ServerSocket): Unit =
+    while running do
+      try
+        val s    = listening.accept()
+        val loop = new ConnectionLoop(s, this)
+        connections.add(loop)
+        Thread.ofVirtual().name("scala-ee-http-connection").start(loop)
+      catch case NonFatal(_) => ()
+
+  /** Stops accepting, closes idle connections at once and waits up to the shutdown timeout for running exchanges. */
+  def stop(): Future[Unit] =
+    val p = Promise[Unit]()
+    running = false
+    sockets.foreach(s => try s.close() catch case NonFatal(_) => ())
+    Thread.ofPlatform().name("scala-ee-http-stop").start { () =>
+      connections.forEach(c => if !c.busy then c.closeQuietly())
+      val until = System.nanoTime() + config.options(ServerOptions.ShutdownTimeout) * 1000000L
+      while activeExchanges.get > 0 && System.nanoTime() < until do Thread.sleep(5)
+      connections.forEach(_.closeQuietly())
+      acceptors.foreach(_.join(5000))
+      p.success(())
+    }
+    p.future
+
+  def openConnections: Int = connections.size
+
+/** The connection's input with its own buffer: the parser reads lines from it, the body decoders bytes. */
+private final class Input(in: InputStream, socket: Socket):
+  private val buf = new Array[Byte](16 * 1024)
+  private var pos = 0
+  private var lim = 0
+  /** `System.nanoTime` by which the head must have arrived; 0 for none. */
+  var deadline: Long = 0L
+
+  private def fill(): Boolean =
+    if deadline != 0L then
+      val left = (deadline - System.nanoTime()) / 1000000L
+      if left <= 0 then throw new SocketTimeoutException("the head did not arrive in time")
+      socket.setSoTimeout(left.toInt.max(1))
+    val n = in.read(buf, 0, buf.length)
+    if n <= 0 then false
+    else
+      pos = 0
+      lim = n
+      true
+
+  def hasBuffered: Boolean = pos < lim
+  def awaitData(): Boolean = pos < lim || fill()
+
+  def read(): Int =
+    if pos == lim && !fill() then -1
+    else
+      val b = buf(pos) & 0xff
+      pos += 1
+      b
+
+  def read(b: Array[Byte], off: Int, len: Int): Int =
+    if len == 0 then 0
+    else if pos == lim && !fill() then -1
+    else
+      val n = math.min(len, lim - pos)
+      System.arraycopy(buf, pos, b, off, n)
+      pos += n
+      n
+
+  /** One line ending in CRLF, as ISO-8859-1 without its CRLF; null at the end of the stream before its first byte. A
+    * bare LF or a CR without LF is refused with 400, more than `max` bytes with `tooLong`.
+    */
+  def readLine(max: Int, tooLong: Int): String =
+    val sb             = new java.lang.StringBuilder(64)
+    var result: String = null
+    var first          = true
+    var done           = false
+    while !done do
+      val c = read()
+      if c < 0 then
+        if first then done = true
+        else throw new EOFException("the connection ended inside a line")
+      else
+        first = false
+        if c == '\r' then
+          if read() != '\n' then throw new HttpStatusException(400, "CR without LF")
+          result = sb.toString
+          done = true
+        else if c == '\n' then throw new HttpStatusException(400, "bare LF")
+        else if sb.length >= max then throw new HttpStatusException(tooLong, "line too long")
+        else sb.append(c.toChar)
+    result
+
+private final case class Head(method: String, target: RequestTarget, headers: HeaderMap, framing: Framing):
+  def hasBody: Boolean = framing.hasBody
+
+/** The lines of RFC 9112's request head, strict (14); the checks that do not depend on the lines are `HeadChecks`,
+  * shared with Node's engine. Every refusal is an `HttpStatusException` with its status.
+  */
+private object Parser:
+  private def bad(message: String): Nothing = throw new HttpStatusException(400, message)
+
+  def head(input: Input, o: ServerOptions): Head =
+    val maxLine = o(ServerOptions.MaxRequestLine)
+    var line    = input.readLine(maxLine, 414)
+    var empties = 0
+    // RFC 9112 2.2: a server SHOULD ignore at least one empty line before the request line.
+    while line != null && line.isEmpty do
+      empties += 1
+      if empties > 4 then bad("empty lines before the request line")
+      line = input.readLine(maxLine, 414)
+    if line == null then null
+    else
+      val sp1 = line.indexOf(' ')
+      val sp2 = if sp1 < 0 then -1 else line.indexOf(' ', sp1 + 1)
+      if sp1 <= 0 || sp2 < 0 || line.indexOf(' ', sp2 + 1) >= 0 then bad("malformed request line")
+      val method  = line.substring(0, sp1)
+      val target  = line.substring(sp1 + 1, sp2)
+      val version = HeadChecks.version(line.substring(sp2 + 1))
+      if target.isEmpty then bad("empty request target")
+      val headers = fields(input, o(ServerOptions.MaxHeaderSize), o(ServerOptions.MaxHeaders), 431)
+      val framing = HeadChecks.check(method, version, headers, o(ServerOptions.MaxHeaders))
+      Head(method, RequestTarget.parse(method, target), headers, framing)
+
+  /** Header or trailer fields: name, colon, optional white space, value; no folding, no control characters. */
+  def fields(input: Input, maxBytes: Int, maxCount: Int, tooLarge: Int): HeaderMap =
+    val headers = new HeaderMap
+    var total   = 0
+    var count   = 0
+    var done    = false
+    while !done do
+      val l = input.readLine(maxBytes, tooLarge)
+      if l == null then throw new EOFException("the connection ended inside the head")
+      if l.isEmpty then done = true
+      else
+        total += l.length + 2
+        count += 1
+        if total > maxBytes || count > maxCount then throw new HttpStatusException(tooLarge, "header section too large")
+        val c0 = l.charAt(0)
+        if c0 == ' ' || c0 == '\t' then bad("obsolete line folding")
+        val colon = l.indexOf(':')
+        if colon <= 0 then bad("header line without a name")
+        val name = l.substring(0, colon)
+        if !Ascii.isToken(name) then bad("illegal header name")
+        var s = colon + 1
+        var e = l.length
+        while s < e && (l.charAt(s) == ' ' || l.charAt(s) == '\t') do s += 1
+        while e > s && (l.charAt(e - 1) == ' ' || l.charAt(e - 1) == '\t') do e -= 1
+        var i = s
+        while i < e do
+          val ch = l.charAt(i)
+          if ch != '\t' && (ch < ' ' || ch == 0x7f) then bad("control character in a header value")
+          i += 1
+        headers.add(name, l.substring(s, e))
+    headers
+
+/** A body of `Content-Length` bytes. */
+private final class FixedInput(in: Input, length: Long) extends InputStream:
+  private var left = length
+  def read(): Int =
+    val one = new Array[Byte](1)
+    if read(one, 0, 1) < 0 then -1 else one(0) & 0xff
+  override def read(b: Array[Byte], off: Int, len: Int): Int =
+    if len == 0 then 0
+    else if left == 0 then -1
+    else
+      val n = in.read(b, off, math.min(len.toLong, left).toInt)
+      if n < 0 then throw new HttpStatusException(400, "the body is shorter than its Content-Length")
+      left -= n
+      n
+
+/** A chunked body (RFC 9112 7.1): sizes in hex, extensions bounded, CRLF strict, trailers read and dropped. */
+private final class ChunkedInput(in: Input, o: ServerOptions) extends InputStream:
+  private var left     = 0L
+  private var needCrlf = false
+  private var done     = false
+  private def bad(message: String): Nothing = throw new HttpStatusException(400, message)
+
+  private def advance(): Unit =
+    if needCrlf then
+      if in.read() != '\r' || in.read() != '\n' then bad("chunk data not followed by CRLF")
+      needCrlf = false
+    val line = in.readLine(o(ServerOptions.MaxChunkLine), 400)
+    if line == null then throw new HttpStatusException(400, "the connection ended before the last chunk")
+    val semi = line.indexOf(';')
+    var size = if semi < 0 then line else line.substring(0, semi)
+    // BWS before ';' is allowed (chunk-ext); nothing else may follow the size.
+    if semi >= 0 then size = size.reverse.dropWhile(c => c == ' ' || c == '\t').reverse
+    if size.isEmpty || size.length > 15 || !size.forall(Ascii.isHex) then bad("malformed chunk size")
+    if semi >= 0 && line.substring(semi).exists(c => c != '\t' && (c < ' ' || c == 0x7f)) then bad("control character in a chunk extension")
+    left = java.lang.Long.parseLong(size, 16)
+    if left == 0 then
+      val max = o(ServerOptions.MaxTrailerSize)
+      Parser.fields(in, max, max, 400)
+      done = true
+    else needCrlf = true
+
+  def read(): Int =
+    val one = new Array[Byte](1)
+    if read(one, 0, 1) < 0 then -1 else one(0) & 0xff
+
+  override def read(b: Array[Byte], off: Int, len: Int): Int =
+    if len == 0 then 0
+    else
+      while left == 0 && !done do advance()
+      if done then -1
+      else
+        val n = in.read(b, off, math.min(len.toLong, left).toInt)
+        if n < 0 then throw new HttpStatusException(400, "the connection ended inside a chunk")
+        left -= n
+        n
+
+private object Wire:
+  val CRLF: Array[Byte]      = "\r\n".getBytes(ISO_8859_1)
+  val LastChunk: Array[Byte] = "0\r\n\r\n".getBytes(ISO_8859_1)
+  val Continue: Array[Byte]  = "HTTP/1.1 100 Continue\r\n\r\n".getBytes(ISO_8859_1)
+  val Wake: () => Unit       = () => ()
+
+/** One request's side of the seam (6.1). Reads block on the connection's virtual thread; writes block on whichever
+  * thread writes, serialised by the connection's lock.
+  */
+private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) extends ExchangeConnection:
+  val tasks                     = new LinkedBlockingQueue[() => Unit]()
+  @volatile var keep            = head.framing.keepAlive
+  @volatile var finished        = false
+  @volatile var upgradeListener: UpgradedConnection => Unit = null
+  @volatile var continueSent    = false
+  @volatile var bodyRead        = false
+  private var body: InputStream = null
+  private var paused            = false
+  private var bodyEnded         = false
+  private var onData: Array[Byte] => Unit = _ => ()
+  private var onEnd: () => Unit           = () => ()
+  private var onError: Throwable => Unit  = _ => ()
+  private var started           = false
+  private var bodyless          = false
+  private var chunkedResponse   = false
+  private var declared          = -1L
+  private var written           = 0L
+
+  def bodyInput(): InputStream =
+    if body == null then
+      // RFC 9110 10.1.1 lets a server omit 100 Continue when some of the body has already arrived (Undertow does); this
+      // engine sends it all the same, as Node's does, so that both answer alike and the connection stays open.
+      if head.framing.expectContinue && head.hasBody && !started then
+        conn.writeLock.synchronized {
+          conn.out.write(Wire.Continue)
+          conn.out.flush()
+        }
+        continueSent = true
+      body = if head.framing.chunked then new ChunkedInput(conn.input, conn.options) else new FixedInput(conn.input, head.framing.contentLength)
+    body
+
+  def startBody(data: Array[Byte] => Unit, end: () => Unit, error: Throwable => Unit): Unit =
+    onData = data
+    onEnd = end
+    onError = error
+    pump()
+
+  private def pump(): Unit =
+    val buf = new Array[Byte](16 * 1024)
+    try
+      val in = bodyInput()
+      while !paused && !bodyEnded do
+        val n = in.read(buf, 0, buf.length)
+        if n < 0 then
+          bodyEnded = true
+          bodyRead = true
+          onEnd()
+        else onData(java.util.Arrays.copyOf(buf, n))
+    catch
+      case NonFatal(t) =>
+        keep = false
+        bodyEnded = true
+        onError(t)
+
+  def pauseBody(): Unit = paused = true
+  def resumeBody(): Unit =
+    if paused then
+      paused = false
+      execute(() => pump())
+
+  def blockingInput(): InputStream = bodyInput()
+
+  def writeHead(status: Int, headers: Seq[(String, String)], contentLength: Option[Long]): Unit =
+    conn.writeLock.synchronized {
+      started = true
+      bodyless = head.method == Methods.Head || status < 200 || status == 204 || status == 304
+      // RFC 9110 10.1.1: a final status without 100 Continue leaves it open whether the body comes; close after.
+      if head.framing.expectContinue && head.hasBody && !continueSent then keep = false
+      val sb = new java.lang.StringBuilder(256)
+      sb.append("HTTP/1.1 ").append(status).append(' ').append(StatusCodes.reason(status)).append("\r\n")
+      for (n, v) <- headers do
+        if Ascii.equalsIgnoreCase(n, Headers.Connection) && Ascii.list(Seq(v)).exists(t => Ascii.equalsIgnoreCase(t, "close")) then
+          keep = false
+        sb.append(n).append(": ").append(v).append("\r\n")
+      // RFC 9110 8.6: no Content-Length in a 1xx or 204 response; none in a 304, which has no body here (8.6, 15.4.5).
+      if status < 200 || status == 204 || status == 304 then ()
+      else
+        contentLength match
+          case Some(n) =>
+            declared = n
+            sb.append("Content-Length: ").append(n).append("\r\n")
+          case None =>
+            if bodyless then ()
+            else if head.framing.version == "HTTP/1.1" then
+              chunkedResponse = true
+              sb.append("Transfer-Encoding: chunked\r\n")
+            else keep = false
+      if !keep && status != 101 && !headers.exists((n, _) => Ascii.equalsIgnoreCase(n, Headers.Connection)) then
+        sb.append("Connection: close\r\n")
+      sb.append("\r\n")
+      conn.out.write(sb.toString.getBytes(ISO_8859_1))
+    }
+
+  private def writeFramed(bytes: Array[Byte], off: Int, len: Int): Unit =
+    if !bodyless && len > 0 then
+      if chunkedResponse then
+        conn.out.write(Integer.toHexString(len).getBytes(ISO_8859_1))
+        conn.out.write(Wire.CRLF)
+        conn.out.write(bytes, off, len)
+        conn.out.write(Wire.CRLF)
+      else
+        if declared >= 0 && written + len > declared then
+          throw new IllegalStateException(s"the body exceeds its Content-Length of $declared")
+        conn.out.write(bytes, off, len)
+      written += len
+
+  def writeBody(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
+    val ok =
+      try
+        conn.writeLock.synchronized {
+          writeFramed(bytes, 0, bytes.length)
+          conn.out.flush()
+        }
+        true
+      catch
+        case NonFatal(t) =>
+          keep = false
+          error(t)
+          false
+    if ok then done()
+
+  /** A file is copied from its channel in 64 kB pieces, never as one array (6.5). `transferTo` would need a
+    * `SocketChannel`; the engine's sockets are streams.
+    */
+  override def writeResource(resource: Resource, offset: Long, length: Long, done: () => Unit, error: Throwable => Unit): Unit =
+    resource.filePath match
+      case None => super.writeResource(resource, offset, length, done, error)
+      case Some(file) =>
+        val ok =
+          try
+            val ch = FileChannel.open(Path.of(file), StandardOpenOption.READ)
+            try
+              val buf  = ByteBuffer.allocate(64 * 1024)
+              var pos  = offset
+              val end  = offset + length
+              conn.writeLock.synchronized {
+                while pos < end do
+                  buf.clear()
+                  buf.limit(math.min(buf.capacity.toLong, end - pos).toInt)
+                  val n = ch.read(buf, pos)
+                  if n < 0 then throw new EOFException(s"$file ended before $end bytes")
+                  writeFramed(buf.array, 0, n)
+                  pos += n
+                conn.out.flush()
+              }
+            finally ch.close()
+            true
+          catch
+            case NonFatal(t) =>
+              keep = false
+              error(t)
+              false
+        if ok then done()
+
+  def finish(): Unit =
+    try
+      conn.writeLock.synchronized {
+        if chunkedResponse then conn.out.write(Wire.LastChunk)
+        // A body shorter than its Content-Length: the client cannot find the next response.
+        if declared >= 0 && !bodyless && written < declared then keep = false
+        conn.out.flush()
+      }
+    catch case NonFatal(_) => keep = false
+    finally
+      finished = true
+      tasks.offer(Wire.Wake)
+
+  def abort(cause: Throwable): Unit =
+    keep = false
+    conn.closeQuietly()
+    finished = true
+    tasks.offer(Wire.Wake)
+
+  def execute(task: () => Unit): Unit = tasks.offer(task)
+  def canBlock: Boolean               = true
+
+  override def upgrade(listener: UpgradedConnection => Unit): Unit =
+    conn.writeLock.synchronized(conn.out.flush())
+    upgradeListener = listener
+    finished = true
+    tasks.offer(Wire.Wake)
+
+  def sourceAddress: SocketAddress      = conn.remote
+  def destinationAddress: SocketAddress = conn.local
+  def secure: Boolean                   = false
+  def scheduler: Scheduler              = conn.engine.scheduler
+
+/** A connection's virtual thread: request after request until the connection is closed or not reusable. */
+private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extends Runnable:
+  val config: EngineConfig      = engine.config
+  val options: ServerOptions    = config.options
+  val remote: SocketAddress     = address(socket.getRemoteSocketAddress)
+  val local: SocketAddress      = address(socket.getLocalSocketAddress)
+  val writeLock                 = new Object
+  var input: Input              = null
+  var out: BufferedOutputStream = null
+  @volatile var busy            = false
+
+  private def address(a: java.net.SocketAddress): SocketAddress = a match
+    case i: InetSocketAddress => SocketAddress(if i.getAddress != null then i.getAddress.getHostAddress else i.getHostString, i.getPort)
+    case other                => SocketAddress(String.valueOf(other), 0)
+
+  def run(): Unit =
+    try
+      socket.setTcpNoDelay(true)
+      input = new Input(socket.getInputStream, socket)
+      out = new BufferedOutputStream(socket.getOutputStream, 16 * 1024)
+      var again = true
+      while again && engine.running do again = serveOne()
+    catch case NonFatal(_) => ()
+    finally
+      closeGracefully()
+      engine.connections.remove(this)
+
+  private def serveOne(): Boolean =
+    input.deadline = 0L
+    socket.setSoTimeout(options(ServerOptions.IdleTimeout))
+    val hasData = try input.awaitData() catch case _: SocketTimeoutException => false
+    if !hasData || !engine.running then false
+    else
+      busy = true
+      try
+        input.deadline = System.nanoTime() + options(ServerOptions.HeadTimeout) * 1000000L
+        val head =
+          try Parser.head(input, options)
+          catch
+            case b: HttpStatusException =>
+              refuse(b.status)
+              null
+            case _: SocketTimeoutException =>
+              refuse(408)
+              null
+            case _: EOFException => null
+        if head == null then false
+        else
+          input.deadline = 0L
+          socket.setSoTimeout(options(ServerOptions.BodyTimeout))
+          val c        = new JvmExchangeConnection(this, head)
+          val exchange = Connectors.create(config, c, head.method, head.target, head.framing.version, head.headers)
+          engine.activeExchanges.incrementAndGet()
+          try
+            Connectors.serve(config, exchange)
+            // A dispatched exchange parks this virtual thread until whoever completes it wakes it (6.2).
+            while !c.finished do
+              val task = c.tasks.take()
+              exchange.guard(task())
+            var rest = c.tasks.poll()
+            while rest != null do
+              try rest() catch case NonFatal(_) => ()
+              rest = c.tasks.poll()
+          finally engine.activeExchanges.decrementAndGet()
+          if c.upgradeListener != null then
+            raw(c.upgradeListener)
+            false
+          else c.keep && drain(c)
+      finally busy = false
+
+  /** Reads and drops what nobody read of the body, so that the next request can be found; false if it is too long. */
+  private def drain(c: JvmExchangeConnection): Boolean =
+    if !c.head.hasBody || c.bodyRead then true
+    else if c.head.framing.expectContinue && !c.continueSent then false
+    else
+      try
+        val in    = c.bodyInput()
+        val buf   = new Array[Byte](8192)
+        var total = 0L
+        val max   = options(ServerOptions.MaxDrain)
+        var n     = in.read(buf, 0, buf.length)
+        while n >= 0 && total <= max do
+          total += n
+          n = in.read(buf, 0, buf.length)
+        n < 0
+      catch case NonFatal(_) => false
+
+  private def refuse(status: Int): Unit =
+    try
+      writeLock.synchronized {
+        out.write(s"HTTP/1.1 $status ${StatusCodes.reason(status)}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(ISO_8859_1))
+        out.flush()
+      }
+    catch case NonFatal(_) => ()
+
+  /** After a 101 the connection belongs to the upgrade listener (10.5); this thread reads for it. */
+  private def raw(listener: UpgradedConnection => Unit): Unit =
+    socket.setSoTimeout(0)
+    var data: Array[Byte] => Unit = null
+    var end: () => Unit           = () => ()
+    val connection = new UpgradedConnection:
+      def onData(callback: Array[Byte] => Unit, onEnd: () => Unit): Unit =
+        data = callback
+        end = onEnd
+      def write(bytes: Array[Byte]): Unit = writeLock.synchronized {
+        out.write(bytes)
+        out.flush()
+      }
+      def close(): Unit = closeQuietly()
+    listener(connection)
+    if data != null then
+      val buf = new Array[Byte](8192)
+      try
+        var n = input.read(buf, 0, buf.length)
+        while n >= 0 do
+          data(java.util.Arrays.copyOf(buf, n))
+          n = input.read(buf, 0, buf.length)
+      catch case NonFatal(_) => ()
+      end()
+
+  def closeQuietly(): Unit = try socket.close() catch case NonFatal(_) => ()
+
+  /** Closes without discarding a response the client has not read yet: output shut, unread input drained briefly. A
+    * plain close with unread input would reset the connection and the client could lose the last response.
+    */
+  private def closeGracefully(): Unit =
+    try
+      if !socket.isClosed then
+        if out != null then writeLock.synchronized(out.flush())
+        socket.shutdownOutput()
+        socket.setSoTimeout(200)
+        val in    = socket.getInputStream
+        val buf   = new Array[Byte](8192)
+        var total = 0
+        var n     = in.read(buf)
+        while n >= 0 && total < 256 * 1024 do
+          total += n
+          n = in.read(buf)
+    catch case NonFatal(_) => ()
+    finally closeQuietly()

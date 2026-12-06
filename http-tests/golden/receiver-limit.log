@@ -1,0 +1,22 @@
+  declared length beyond the limit
+  error callback: RequestTooBigException
+  error listener: RequestTooBigException: the request body exceeds 10 bytes
+  status 413; events head 413 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  chunked beyond the limit
+  error callback: RequestTooBigException
+  error listener: RequestTooBigException: the request body exceeds 10 bytes
+  status 413; events head 413 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  exactly the limit
+  status 200; events head 200 length=8 | body 8 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '10 bytes'
+  a handler raises its exchange's limit
+  status 200; events head 200 length=8 | body 8 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body '23 bytes'
+  the error callback answers itself
+  status 400; events head 400 length=13 | body 13 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'my own answer'
