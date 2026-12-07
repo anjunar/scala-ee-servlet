@@ -124,3 +124,23 @@ Passen die so?"
 | B-S4 | At most 2.5 kB allocated per request beyond the core's, measured in bytes, and independent of the deployment's size (measured: 1.8 to 2.0 kB) | 15.2 |
 
 Not decided with it: when S3 starts.
+
+## 2026-12-06: the start of S3
+
+**Put to him** by the coordinator: "Die Budgets sind eingetragen. Soll scala-ee-servlet mit S3 weitermachen? Das wären
+HttpSession, Formulare, Multipart und das Default-Servlet mit Welcome-Files."
+
+**His answer** (2026-12-06, 19:35 UTC, in reply to that message):
+
+> okay
+
+**Recorded as.** S3 (18.2) starts. Nothing else is decided with it.
+
+The work was interrupted once by the usage limit of the session that did it, with the sessions, the forms, multipart and
+the default servlet written and the conformance program not yet run on four targets. His word to go on (2026-12-07,
+00:00 UTC, passed on by the coordinator as "Falls S3 (HttpSession, Formulare, Multipart, Default-Servlet) noch nicht
+fertig ist, bitte dort weitermachen"):
+
+> dann mal weiter, das kontingent ist wieder da
+
+**Recorded as.** S3 goes on where it stopped; nothing else is decided with it. S3's report is `docs/s3/report.md`.

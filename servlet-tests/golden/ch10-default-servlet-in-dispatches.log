@@ -1,0 +1,45 @@
+  a forward: any method, WEB-INF too, the client's validators count
+  status 200; events head 200 length=10 | body 10 | end
+  headers ETag: "a-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8
+  body '0123456789'
+  status 200; events head 200 length=6 | body 6 | end
+  headers ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8
+  body 'hidden'
+  status 206; events head 206 length=1 | body 1 | end
+  headers ETag: "a-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Content-Range: bytes 0-0/10
+  body '0'
+  status 200; events head 200 length=13 | body 13 | end
+  headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8
+  body '<h1>docs</h1>'
+  status 404; events head 404 length=17 | body 17 | end
+  headers Content-Type: text/html; charset=UTF-8
+  body '<h1>not here</h1>'
+  an include writes the file into the response; a resource that is not there fails it
+  status 200; events head 200 length=25 | body 25 | end
+  headers Content-Type: text/html;charset=UTF-8
+  body '[before]0123456789[after]'
+  error listener: IOException: no resource at /none.txt to include
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  the default servlet by name serves the path of the request
+  status 200; events head 200 length=1 | body 1 | end
+  headers ETag: "1-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8
+  body 'x'
+  no dispatcher of another name: None
+  a static error page keeps the status of the error
+  status 404; events head 404 length=17 | body 17 | end
+  headers Content-Type: text/html; charset=UTF-8
+  body '<h1>not here</h1>'
+  status 404; events head 404 length=17 | body 17 | end
+  headers Content-Type: text/html; charset=UTF-8
+  body '<h1>not here</h1>'
+  through the wrapper of a filter the file is written through the response
+  filter: after the chain the response is committed true; type Some(text/css;charset=UTF-8)
+  status 200; events head 200 length=18 | body 18 | end
+  headers Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; ETag: "12-1a243802000"; Content-Type: text/css;charset=UTF-8
+  body 'body { margin: 0 }'
+  without a resource manager the default servlet answers 404
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'

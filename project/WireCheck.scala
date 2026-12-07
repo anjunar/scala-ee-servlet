@@ -8,7 +8,7 @@ import scala.jdk.CollectionConverters.*
 import sbt.*
 import sbt.util.Logger
 
-/** The wire check of S1 (docs/ARCHITECTURE.md 18.2, 18.3): the wire server on each engine (the JVM's; Node's, linked to
+/** The wire checks of S1 and S3 (docs/ARCHITECTURE.md 18.2, 18.3; the core's and the container's): the wire server on each engine (the JVM's; Node's, linked to
   * JavaScript and to WebAssembly), the same JVM client against each, every case one line. Each engine's lines are
   * compared with its golden file (`jvm.log`; `node.log` for both Node rows), and every case where the JVM's engine and
   * Node's answer differently must be listed with its reason in `expected-differences.txt`: a difference is recorded,
@@ -60,7 +60,8 @@ object WireCheck {
 
   private def key(line: String): String = line.takeWhile(_ != ':')
 
-  def run(jvmCp: Seq[File], mainClass: String, nodes: Seq[(String, File)], dir: File, out: File, log: Logger): Unit = {
+  def run(jvmCp: Seq[File], mainClass: String, nodes: Seq[(String, File)], dir: File, out: File, log: Logger,
+          title: String = "S1 wire check (docs/ARCHITECTURE.md 18.2, 18.3): the wire tests and the malformed-request corpus against both engines"): Unit = {
     IO.createDirectory(out)
     val update = sys.env.get("SCALA_EE_UPDATE_GOLDEN").exists(_.nonEmpty)
     val serverArgs = argFile(out, "jvm-server.args", jvmCp, mainClass, Seq("wire-server"))
@@ -77,7 +78,7 @@ object WireCheck {
 
     val summary  = mutable.ArrayBuffer.empty[String]
     var failures = 0
-    summary += "S1 wire check (docs/ARCHITECTURE.md 18.2, 18.3): the wire tests and the malformed-request corpus against both engines"
+    summary += title
     for ((label, lines) <- runs) {
       val golden = dir / s"${if (label == "jvm") "jvm" else "node"}.log"
       val cases  = lines.count(l => !l.startsWith("==="))

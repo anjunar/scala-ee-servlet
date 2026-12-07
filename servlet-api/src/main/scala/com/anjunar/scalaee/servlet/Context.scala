@@ -96,7 +96,7 @@ object FilterRegistration:
   trait Dynamic extends FilterRegistration:
     def setAsyncSupported(supported: Boolean): Unit
 
-/** The multipart configuration of a servlet (`@MultipartConfig`, Spec 3.2; parts arrive in S3). Sizes in bytes; -1 is
+/** The multipart configuration of a servlet (`@MultipartConfig`, Spec 3.2; docs/ARCHITECTURE.md 8.8). Sizes in bytes; -1 is
   * unlimited within the deployment's entity limit.
   */
 final case class MultipartConfigElement(

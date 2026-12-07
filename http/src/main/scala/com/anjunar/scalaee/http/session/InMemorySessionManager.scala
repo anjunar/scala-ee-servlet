@@ -122,10 +122,15 @@ final class InMemorySessionManager(
     s.requestStarted()
     exchange.addExchangeCompleteListener(e => s.requestDone(e))
 
+  /** Ends a session once. It leaves the store first, so that no new request finds it; the listeners then see it still
+    * valid, with its attributes (the servlet container's `sessionDestroyed` reads them, Spec 11.3.4, as Undertow's
+    * bridge does); only then is it invalid.
+    */
   private[session] def destroy(s: InMemorySession, exchange: Option[HttpServerExchange], reason: SessionDestroyedReason): Unit =
-    if s.markInvalid() then
+    if s.claimEnd() then
       sessions.remove(s.id, s)
       each(_.sessionDestroyed(s, exchange, reason))
+      s.markInvalid()
 
   private[session] def changeId(s: InMemorySession, exchange: HttpServerExchange, config: SessionConfig): String =
     val oldId = s.id
@@ -152,6 +157,7 @@ private final class InMemorySession(owner: InMemorySessionManager, firstId: Stri
   private val maxIdle    = new AtomicInteger(timeoutSeconds)
   private val running    = new AtomicInteger(0)
   private val valid      = new AtomicBoolean(true)
+  private val ending     = new AtomicBoolean(false)
   private val attributes = new ConcurrentHashMap[String, Any]()
 
   def id: String                = currentId.get
@@ -190,7 +196,7 @@ private final class InMemorySession(owner: InMemorySessionManager, firstId: Stri
     attributes.keySet.asScala.toSet
 
   def invalidate(exchange: Option[HttpServerExchange]): Unit =
-    val wasValid = valid.get
+    val wasValid = !ending.get
     owner.destroy(this, exchange, SessionDestroyedReason.Invalidated)
     if wasValid then
       exchange.foreach { e =>
@@ -213,7 +219,9 @@ private final class InMemorySession(owner: InMemorySessionManager, firstId: Stri
     val idle = maxIdle.get
     running.get == 0 && idle > 0 && now - accessed.get >= idle * 1000L
 
-  private[session] def markInvalid(): Boolean = valid.compareAndSet(true, false)
+  /** True for the one caller that ends the session. */
+  private[session] def claimEnd(): Boolean = ending.compareAndSet(false, true)
+  private[session] def markInvalid(): Unit = valid.set(false)
   private[session] def rename(newId: String): Unit = currentId.set(newId)
 
   override def toString: String = s"Session($id)"

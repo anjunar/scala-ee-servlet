@@ -198,7 +198,10 @@ final class ResourceHandler(
                 exchange.endExchange()
         case Some(r) => serve(exchange, r)
 
-  private def serve(exchange: HttpServerExchange, r: Resource): Unit =
+  /** Answers with `r`: validators, the conditional requests, one range, the content type. Public for a caller that
+    * found the resource itself (the servlet container's default servlet, 8.4).
+    */
+  def serve(exchange: HttpServerExchange, r: Resource): Unit =
     val h        = exchange.requestHeaders
     val etag     = r.eTag
     val modified = r.lastModified.map(m => m - m % 1000)

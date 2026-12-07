@@ -1,0 +1,11 @@
+  listener: created <id1>
+  session <id1>; new true
+  listener: created <id2>
+  session <id2>; new true
+  -- the first session is used again, so the second is the one inactive longest
+  session <id1>; new false
+  -- a third session evicts it
+  listener: destroyed <id2>, attributes List()
+  listener: created <id3>
+  session <id3>; new true
+  first true; second false; count 2

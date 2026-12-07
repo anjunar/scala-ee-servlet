@@ -1,0 +1,8 @@
+Forbidden-API scan (docs/ARCHITECTURE.md 4.2, 13) of scala-ee-servlet (JVM row)
+exempt for these class files: java/util/concurrent/atomic/
+allowed packages: java/io/, com/anjunar/scalaee/http/, com/anjunar/scalaee/reflection/
+directory: classes; 123 class files scanned, 3 class files of platform code skipped, 5799 references checked, 391 invokedynamic constants
+  package com/anjunar/scalaee/servlet/container: 42 class files
+  package com/anjunar/scalaee/servlet/container/internal: 81 class files
+packages referenced outside the own package: com/anjunar/scalaee/http, com/anjunar/scalaee/http/handlers, com/anjunar/scalaee/http/session, com/anjunar/scalaee/http/spi, com/anjunar/scalaee/reflection, java/io, java/lang, java/lang/invoke, java/nio, java/nio/charset, java/util, java/util/concurrent, java/util/concurrent/atomic, java/util/function, scala, scala/annotation, scala/collection, scala/collection/immutable, scala/collection/mutable, scala/concurrent, scala/deriving, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util/control, scala/util/hashing
+result: PASS (0 violations)

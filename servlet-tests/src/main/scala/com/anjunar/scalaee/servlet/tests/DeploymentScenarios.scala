@@ -121,6 +121,13 @@ object DeploymentScenarios:
       }
     }
 
+    scenario("deploy-W113-limits") {
+      expect("W113", "a negative number of parameters", Servlets.deployment.setMaxParameters(-1))
+      expect("W113", "a negative number of parts", Servlets.deployment.setMaxParts(-1))
+      expect("W113", "a negative size of a part's head", Servlets.deployment.setMaxPartHeaderSize(-1))
+      check("zero is legal: it allows none", problemsOf(Servlets.deployment.setMaxParameters(0).setMaxParts(0).setMaxPartHeaderSize(0)).isEmpty)
+    }
+
     scenario("deploy-all-problems-together") {
       val info = Servlets.deployment.setContextPath("bad/")
         .addServlet(servlet("a", "/x", "nope"))

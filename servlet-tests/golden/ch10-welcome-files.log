@@ -1,0 +1,14 @@
+  the names in order; a resource of the directory before a servlet mapped to a name
+  status 200; events head 200 length=13 | body 13 | end
+  headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8
+  body '<h1>docs</h1>'
+  no resource of any name: the first name a servlet is mapped to
+  welcome servlet: Forward; servlet path /empty/index.do; forwarded from Some(/empty/)
+  status 200; events head 200 length=16 | body 16 | end
+  body 'from the servlet'
+  welcome servlet: Forward; servlet path /empty/index.do; forwarded from Some(/empty/)
+  status 200; events head 200 length=16 | body 16 | end
+  body 'from the servlet'
+  W112: a welcome page is a name
+  names: W112 illegal welcome page '/index.html': a name without a leading or a trailing slash (Spec 10.10); W112 illegal welcome page 'dir/': a name without a leading or a trailing slash (Spec 10.10); W112 illegal welcome page '': a name without a leading or a trailing slash (Spec 10.10)
+  a path below the directory: deployed without problems

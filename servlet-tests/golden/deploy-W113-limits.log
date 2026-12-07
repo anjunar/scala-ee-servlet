@@ -1,0 +1,7 @@
+  W113 a negative number of parameters: ok
+    W113 maxParameters, maxParts and maxPartHeaderSize cannot be negative
+  W113 a negative number of parts: ok
+    W113 maxParameters, maxParts and maxPartHeaderSize cannot be negative
+  W113 a negative size of a part's head: ok
+    W113 maxParameters, maxParts and maxPartHeaderSize cannot be negative
+  zero is legal: it allows none: ok

@@ -1,0 +1,98 @@
+  -- contract B (the body is buffered)
+  the query comes before the body; + is a space; a name without a value
+  map List((a,List(query, body)), (b,List(x y)), (c,List()), (d,List()), (e,List(<e4>=)), (q,List(1))); a Some(query); encoding None
+  the stream after the parameters holds 0 bytes
+  status 200; events head 200 length=0 | end
+  UTF-8 where the client names no charset; the charset of the Content-Type; the one set before the first read
+  map List((a,List(<e4>))); a Some(<e4>); encoding None
+  the stream after the parameters holds 0 bytes
+  status 200; events head 200 length=0 | end
+  map List((a,List(<e4>)), (b,List(<e4>))); a Some(<e4>); encoding Some(ISO-8859-1)
+  the stream after the parameters holds 0 bytes
+  status 200; events head 200 length=0 | end
+  error listener: RequestBodyException: a form parameter is not text in UTF-8
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  only POST with the form's type is read as parameters
+  map List((q,List(1))); a None; encoding None
+  the stream after the parameters holds 3 bytes
+  status 200; events head 200 length=0 | end
+  map List((q,List(1))); a None; encoding None
+  the stream after the parameters holds 3 bytes
+  status 200; events head 200 length=0 | end
+  read 3 bytes first; then the parameters are the query's: List((q,List(1)))
+  status 200; events head 200 length=0 | end
+  a body that is no form: 400, or an IllegalStateException for a servlet that catches it
+  error listener: RequestBodyException: a form parameter has a broken percent escape
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: a form parameter is not text in UTF-8
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: a form parameter has no name
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: the request has more than 7 parameters
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: the request has more than 7 parameters
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  getParameter: throws RequestBodyException (a form parameter has a broken percent escape)
+  and again: throws RequestBodyException (a form parameter has a broken percent escape)
+  status 204; events head 204 length=0 | end
+  -- contract A (the body is read as it arrives)
+  the query comes before the body; + is a space; a name without a value
+  map List((a,List(query, body)), (b,List(x y)), (c,List()), (d,List()), (e,List(<e4>=)), (q,List(1))); a Some(query); encoding None
+  the stream after the parameters holds 0 bytes
+  status 200; events head 200 length=0 | end
+  UTF-8 where the client names no charset; the charset of the Content-Type; the one set before the first read
+  map List((a,List(<e4>))); a Some(<e4>); encoding None
+  the stream after the parameters holds 0 bytes
+  status 200; events head 200 length=0 | end
+  map List((a,List(<e4>)), (b,List(<e4>))); a Some(<e4>); encoding Some(ISO-8859-1)
+  the stream after the parameters holds 0 bytes
+  status 200; events head 200 length=0 | end
+  error listener: RequestBodyException: a form parameter is not text in UTF-8
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  only POST with the form's type is read as parameters
+  map List((q,List(1))); a None; encoding None
+  the stream after the parameters holds 3 bytes
+  status 200; events head 200 length=0 | end
+  map List((q,List(1))); a None; encoding None
+  the stream after the parameters holds 3 bytes
+  status 200; events head 200 length=0 | end
+  read 3 bytes first; then the parameters are the query's: List((q,List(1)))
+  status 200; events head 200 length=0 | end
+  a body that is no form: 400, or an IllegalStateException for a servlet that catches it
+  error listener: RequestBodyException: a form parameter has a broken percent escape
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: a form parameter is not text in UTF-8
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: a form parameter has no name
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: the request has more than 7 parameters
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: RequestBodyException: the request has more than 7 parameters
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  getParameter: throws RequestBodyException (a form parameter has a broken percent escape)
+  and again: throws RequestBodyException (a form parameter has a broken percent escape)
+  status 204; events head 204 length=0 | end

@@ -1,0 +1,103 @@
+total ms 30118
+--- self
+ 56.9%  (idle) :-1
+ 18.9%  writev :-1
+  1.6%  (program) :-1
+  1.5%  $charAt main.js:395
+  1.2%  $ac_B main.js:720
+  0.8%  (garbage collector) :-1
+  0.6%  $c_ju_regex_Pattern main.js:44044
+  0.5%  writevGeneric stream_base_commons:120
+  0.4%   main.js:4650
+  0.4%  _storeHeader node:_http_outgoing:429
+  0.3%   main.js:33392
+  0.3%   main.js:33567
+  0.3%  $f_T__indexOf__I__I main.js:74543
+  0.3%  setHeader node:_http_outgoing:673
+  0.3%   main.js:3963
+  0.3%  wrapSafe loader:1833
+  0.3%  $ct_Ljava_nio_charset_CharsetEncoder__Ljava_nio_charset_Charset__F__F__ main.js:24138
+  0.3%   main.js:92254
+  0.3%  nextTick task_queues:112
+  0.2%   main.js:4311
+  0.2%   main.js:41870
+  0.2%  createWriteWrap stream_base_commons:107
+  0.2%  processTicksAndRejections task_queues:71
+  0.2%   main.js:1485
+  0.2%   main.js:744
+  0.2%   main.js:999
+  0.2%  clearIncoming node:_http_server:1172
+  0.2%  onwrite writable:614
+  0.2%  resOnFinish node:_http_server:1185
+  0.2%   main.js:44072
+  0.2%  _addListener node:events:539
+  0.2%  $n main.js:71
+  0.2%  end node:_http_outgoing:1075
+  0.2%  writeHead node:_http_server:407
+  0.2%   main.js:1526
+  0.2%  parserOnHeadersComplete node:_http_common:76
+  0.2%  parserOnIncoming node:_http_server:1255
+  0.2%   main.js:1472
+  0.2%  checkIsHttpToken node:_http_common:242
+  0.2%  $isInt main.js:552
+--- inclusive
+100.0%  (root)
+ 56.9%  (idle)
+ 38.1%  parserOnHeadersComplete
+ 38.0%  emit
+ 37.8%  parserOnIncoming
+ 37.4%  
+ 36.8%  $p_Lcom_anjunar_scalaee_http_internal_node_NodeEngine__serve__Lcom_anjunar_scalaee_http_internal_node_IncomingMessage__Lcom_anjunar_scalaee_http_internal_node_ServerResponse__Z__V
+ 31.8%  $p_Lcom_anjunar_scalaee_servlet_container_internal_ServletInitialHandler__run__Lcom_anjunar_scalaee_http_HttpServerExchange__Lcom_anjunar_scalaee_servlet_container_internal_Matched__s_Option__V
+ 21.0%  end
+ 20.2%  Writable.uncork
+ 20.2%  clearBuffer
+ 20.1%  doWrite
+ 20.1%  Socket._writeGeneric
+ 20.1%  Socket._writev
+ 20.0%  writevGeneric
+ 18.9%  writev
+  3.1%  $p_Lcom_anjunar_scalaee_http_internal_node_NodeEngine__checked__Lcom_anjunar_scalaee_http_internal_node_IncomingMessage__T3
+  2.0%  processTicksAndRejections
+  1.6%  $f_T__split__T__I__AT
+  1.6%  (program)
+  1.5%  $charAt
+  1.3%  $c_Lcom_anjunar_scalaee_servlet_container_internal_ContainerResponse$$anon$5
+  1.3%  $ct_Ljava_io_OutputStreamWriter__Ljava_io_OutputStream__Ljava_nio_charset_Charset__
+  1.2%  $ac_B
+  1.2%  $dp_hashCode__I
+  1.1%  afterWriteTick
+  1.1%  afterWrite
+  1.1%  callback
+  1.1%  $f_T__hashCode__I
+  1.0%  onFinish
+  1.0%  resOnFinish
+  1.0%  $ct_Ljava_io_OutputStreamWriter__Ljava_io_OutputStream__Ljava_nio_charset_CharsetEncoder__
+  0.8%  $p_Lcom_anjunar_scalaee_servlet_container_internal_ContainerResponse__prepareHead__V
+  0.8%  $p_Lcom_anjunar_scalaee_servlet_container_internal_ContainerResponse__drainWriter__V
+  0.8%  (garbage collector)
+  0.7%  $p_Lcom_anjunar_scalaee_http_internal_node_NodeEngine__headers__Lcom_anjunar_scalaee_http_internal_node_IncomingMessage__Lcom_anjunar_scalaee_http_HeaderMap
+  0.7%  $p_Lcom_anjunar_scalaee_http_HeaderMap__check__T__T__V
+  0.7%  writeHead
+  0.6%  $c_ju_regex_Pattern
+  0.6%  setHeader
+  0.5%  write_
+  0.5%  $c_Lcom_anjunar_scalaee_http_HttpServerExchange
+  0.5%  $f_sc_IterableOnceOps__mkString__T__T__T__T
+  0.5%  setStreamTimeout
+  0.5%  _storeHeader
+  0.5%  $f_sc_IterableOnceOps__addString__scm_StringBuilder__T__T__T__scm_StringBuilder
+  0.5%  _send
+  0.5%  $f_T__indexOf__I__I
+  0.4%  afterWriteDispatched
+  0.4%  WritableState.onwrite
+  0.4%  executeUserEntryPoint
+  0.4%  nextTick
+  0.4%  wrapModuleLoad
+  0.4%  $p_scm_LinkedHashMap__put0__O__O__Z__s_Some
+  0.3%  onwrite
+  0.3%  _writeRaw
+  0.3%  setUnrefTimeout
+  0.3%  clearIncoming
+  0.3%  assignSocket
+  0.3%  $c_Ljava_nio_charset_UTF＿8$Encoder

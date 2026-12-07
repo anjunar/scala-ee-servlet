@@ -81,12 +81,14 @@ private[container] final class Mapping(
       case Some(Kind.Extension)   => extensions.update(p.drop(2), s)
       case None                   => ()
 
-  /** The servlet `/` is mapped to, or the built-in one that answers 404 (the default servlet of S3 replaces it). */
+  /** The servlet `/` is mapped to, or the built-in default servlet (8.4). */
   val defaultServlet: ServletEntry = default.getOrElse(notFound)
 
   private val byName: Map[String, ServletEntry] = servlets.map(s => s.name -> s).toMap
 
-  def servletNamed(name: String): Option[ServletEntry] = byName.get(name)
+  /** A servlet by name; `default` is the built-in default servlet unless the deployment names one of its own so. */
+  def servletNamed(name: String): Option[ServletEntry] =
+    byName.get(name).orElse(if name == notFound.name then Some(notFound) else None)
 
   private val cache = new java.util.concurrent.ConcurrentHashMap[String, Matched]()
 

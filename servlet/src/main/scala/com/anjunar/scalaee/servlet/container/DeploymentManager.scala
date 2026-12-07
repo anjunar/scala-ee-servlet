@@ -37,6 +37,13 @@ final class DeploymentManager(val info: DeploymentInfo):
     * threw (Spec 2.3.2.1).
     */
   def startReport: Seq[String]             = startProblems.toSeq
+  /** The session store of the started deployment (9.3): its own, or the application's. */
+  def sessionManager: com.anjunar.scalaee.http.session.SessionManager =
+    if running == null || running.sessions == null then throw new IllegalStateException("the deployment is not started")
+    running.sessions.sessionManager
+  /** What session listeners threw outside a request: at a timeout, an eviction or the deployment's stop (Spec 11.6). */
+  def sessionReport: Seq[String] =
+    if running == null || running.sessions == null then Nil else running.sessions.failures
 
   private[container] def runtime: Runtime         = running
   private[container] def runtimeOrNull: Runtime   = running
@@ -96,7 +103,7 @@ final class DeploymentManager(val info: DeploymentInfo):
         case FilterMappingInfo.Target.UrlPattern(p) =>
           if Patterns.kind(p).isEmpty then problem("W103", s"filter ${fm.filterName}: illegal URL pattern '$p' (Spec 12.2)")
         case FilterMappingInfo.Target.ServletName(n) =>
-          if n != "*" && !info.servlets.exists(_.name == n) then problem("W102", s"filter ${fm.filterName} is mapped to the unknown servlet $n")
+          if n != "*" && n != "default" && !info.servlets.exists(_.name == n) then problem("W102", s"filter ${fm.filterName} is mapped to the unknown servlet $n")
 
     if !ContainerPlatform.canStream then
       info.servlets.foreach { s =>
@@ -117,6 +124,13 @@ final class DeploymentManager(val info: DeploymentInfo):
     info.errorPages.flatMap(_.code).groupBy(identity).foreach((c, cs) => if cs.size > 1 then problem("W107", s"status $c has ${cs.size} error pages"))
     info.errorPages.flatMap(_.exceptionType).groupBy(identity).foreach((c, cs) =>
       if cs.size > 1 then problem("W107", s"${c.getName} has ${cs.size} error pages"))
+
+    info.welcomePages.foreach { w =>
+      if w.isEmpty || w.startsWith("/") || w.endsWith("/") then
+        problem("W112", s"illegal welcome page '$w': a name without a leading or a trailing slash (Spec 10.10)")
+    }
+    if info.maxParameters < 0 || info.maxParts < 0 || info.maxPartHeaderSize < 0 then
+      problem("W113", "maxParameters, maxParts and maxPartHeaderSize cannot be negative")
 
     info.listeners.foreach { l =>
       l.source match
@@ -184,6 +198,8 @@ final class DeploymentManager(val info: DeploymentInfo):
       running = null
       throw new DeploymentException(problems)
     context.phase = ContainerContext.Phase.Started
+    r.sessions = new SessionSupport(this, r.listeners)
+    r.sessions.start()
 
     val filters = info.filters.toSeq.map { f =>
       val e = new FilterEntry(f)
@@ -194,8 +210,9 @@ final class DeploymentManager(val info: DeploymentInfo):
       e
     }
     val servlets = info.servlets.toSeq.map(s => new ServletEntry(s, builtIn = false))
-    val notFound = new ServletEntry(new ServletInfo("default", Source.Factory(InstanceFactory.immediate(NotFoundServlet))), builtIn = true)
-    notFound.servlet = NotFoundServlet
+    val builtIn  = new DefaultServlet(this)
+    val notFound = new ServletEntry(new ServletInfo("default", Source.Factory(InstanceFactory.immediate(builtIn))), builtIn = true)
+    notFound.servlet = builtIn
     r.servlets = servlets
     r.filters = filters
     r.mapping = new Mapping(servlets, filters.map(f => f.name -> f).toMap, info.filterMappings.toSeq, notFound, info.mappingCacheSize)
@@ -263,6 +280,9 @@ final class DeploymentManager(val info: DeploymentInfo):
       val r = running
       r.servlets.reverseIterator.foreach(s => if s.servlet != null && s.unavailable.isEmpty then safely(s.servlet.destroy()))
       r.filters.reverseIterator.foreach(f => safely(f.filter.destroy()))
+      // Session listeners hear of the end of the sessions before context listeners hear of the end of the context
+      // (Spec 11.3.4).
+      safely(r.sessions.stop())
       val event = new ServletContextEvent(context)
       r.listeners.contextListeners.reverseIterator.foreach(l => safely(l.contextDestroyed(event)))
       (r.servlets.flatMap(s => Option(s.handle)) ++ r.filters.map(_.handle) ++ r.handles).foreach(h => safely(h.release()))
@@ -294,12 +314,4 @@ private[container] final class Runtime:
   var servlets: Seq[ServletEntry]  = Nil
   var filters: Seq[FilterEntry]    = Nil
   var mapping: Mapping             = null
-
-/** The built-in default servlet of S2: 404 for every path no servlet is mapped to. S3 serves resources here. */
-private[container] object NotFoundServlet extends Servlet:
-  def init(config: ServletConfig): Unit = ()
-  def servletConfig: ServletConfig      = throw new IllegalStateException("the built-in default servlet has no configuration")
-  def destroy(): Unit                   = ()
-  def service(request: ServletRequest, response: ServletResponse): Unit = response match
-    case r: com.anjunar.scalaee.servlet.http.HttpServletResponse => r.sendError(404)
-    case _                                                       => ()
+  var sessions: SessionSupport     = null

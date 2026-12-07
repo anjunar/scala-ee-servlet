@@ -38,7 +38,7 @@ import com.anjunar.scalaee.servlet.DispatcherType
 
 @reflect final class WebInitParam(val name: String, val value: String, val description: String = "") extends StaticAnnotation
 
-/** Sizes in bytes; -1 is unlimited within the deployment's entity limit (Spec 8.1.5; parts arrive in S3). */
+/** Sizes in bytes; -1 is unlimited within the deployment's entity limit (Spec 8.1.5; docs/ARCHITECTURE.md 8.8). */
 @reflect final class MultipartConfig(
     val location: String = "",
     val maxFileSize: Long = -1L,

@@ -190,11 +190,11 @@ private[container] final class Dispatcher(manager: DeploymentManager, target: Di
             ) ++ rq.pathInfo.map(RequestDispatcher.ForwardPathInfo -> _) ++ rq.queryString.map(RequestDispatcher.ForwardQueryString -> _)
         new DispatchedRequest(rq, DispatcherType.Forward, Some(m -> path), query, extra, manager)
       case Target.Named(_) => new DispatchedRequest(rq, DispatcherType.Forward, None, None, Map.empty, manager)
-    run(wrapped, response, DispatcherType.Forward)
+    run(origin, wrapped, response, DispatcherType.Forward)
     origin.response.closeOutput()
 
   def include(request: ServletRequest, response: ServletResponse): Unit =
-    base(request)
+    val origin = base(request)
     val rq = http(request)
     val wrapped = target match
       case Target.ToPath(m, path, query) =>
@@ -206,13 +206,21 @@ private[container] final class Dispatcher(manager: DeploymentManager, target: Di
         ) ++ m.pathInfo.map(RequestDispatcher.IncludePathInfo -> _) ++ query.map(RequestDispatcher.IncludeQueryString -> _)
         new DispatchedRequest(rq, DispatcherType.Include, Some(m -> path), query, extra, manager)
       case Target.Named(_) => new DispatchedRequest(rq, DispatcherType.Include, None, None, Map.empty, manager)
-    run(wrapped, new IncludeResponse(httpResponse(response)), DispatcherType.Include)
+    run(origin, wrapped, new IncludeResponse(httpResponse(response)), DispatcherType.Include)
 
-  private def run(request: ServletRequest, response: ServletResponse, kind: DispatcherType): Unit =
+  /** While the target runs, it is the servlet whose multipart configuration reads the request's parts (Spec 3.2). */
+  private def run(origin: ContainerRequest, request: ServletRequest, response: ServletResponse, kind: DispatcherType): Unit =
     val mapping = manager.runtime.mapping
-    target match
-      case Target.ToPath(m, _, _) => new ChainRun(m.chain(kind), m.servlet).doFilter(request, response)
-      case Target.Named(s)        => new ChainRun(mapping.namedChain(s, kind), s).doFilter(request, response)
+    val before  = origin.dispatchServlet
+    try
+      target match
+        case Target.ToPath(m, _, _) =>
+          origin.dispatchServlet = m.servlet
+          new ChainRun(m.chain(kind), m.servlet).doFilter(request, response)
+        case Target.Named(s) =>
+          origin.dispatchServlet = s
+          new ChainRun(mapping.namedChain(s, kind), s).doFilter(request, response)
+    finally origin.dispatchServlet = before
 
 private[container] object Dispatcher:
   enum Target:
@@ -268,6 +276,7 @@ private[container] object ErrorPages:
   def statusFor(t: Throwable): Int = rootCause(t) match
     case u: UnavailableException => if u.isPermanent then 404 else 503
     case h: HttpStatusException  => h.status
+    case s: HasStatus            => s.status
     case _                       => 500
 
   private def pageFor(pages: Seq[ErrorPage], t: Throwable): Option[ErrorPage] =
@@ -361,7 +370,9 @@ private[container] final class ServletInitialHandler(manager: DeploymentManager,
     exchange.putAttachment(ServletInitialHandler.Key, request)
     manager.turn(request, first = true) {
       var failure: Throwable = null
-      try next.handleRequest(exchange)
+      try
+        manager.runtime.sessions.begin(exchange)
+        next.handleRequest(exchange)
       catch case NonFatal(t) => failure = t
       try ErrorPages.complete(manager, request, Option(failure))
       catch case NonFatal(t) => exchange.reportError(t)

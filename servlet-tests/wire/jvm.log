@@ -1,0 +1,43 @@
+=== uploads within the limits
+upload-fields-and-a-small-file: 200; title=6/1f6aa931 file(a.bin)=10/2f702f40 note=1/fd0c5087 temporary=0 title=zw<f6>lf
+upload-every-byte-value: 200; file(all.bin)=70000/4859de temporary=1 title=-
+upload-a-file-of-exactly-the-limit: 200; file(max.bin)=200000/f3812e89 temporary=1 title=-
+upload-a-request-just-inside-its-limit: 200; a(a.bin)=149000/7133f65a b(b.bin)=150000/9c5996d6 temporary=2 title=-
+upload-chunked: 200; title=7/d31f4213 file(c.bin)=100000/3971476 temporary=1 title=chunked
+upload-and-write-a-large-part: 200; file(w.bin)=120000/42b69b86 temporary=1 written=120000/42b69b86 title=-
+upload-and-write-a-small-part: 200; file(w.bin)=100/db23aea1 temporary=0 written=100/db23aea1 title=-
+upload-an-empty-file-and-fifty-parts: 200; file()=0/811c9dc5 f1=1/f30c40c9 f2=1/f30c40c9 f3=1/f30c40c9 ... 763/bdb3c7a4
+=== uploads beyond the limits
+upload-a-file-one-byte-over: 413; 413 Content Too Large
+upload-a-request-over-its-limit: 413; 413 Content Too Large
+upload-chunked-over-the-request-limit: 413; 413 Content Too Large
+upload-over-the-entity-limit: 413; 413 Content Too Large
+upload-fifty-one-parts: 413; 413 Content Too Large
+upload-a-part-header-over-its-limit: 413; 413 Content Too Large
+upload-cut-off-inside-a-part: 400; 400 Bad Request
+upload-without-a-boundary-line: 400; 400 Bad Request
+upload-to-a-servlet-without-a-configuration: 200; 
+=== no temporary file is left
+temporary-files: 200; files=0
+=== forms
+form-utf-8: 200; a=query,zw<f6>lf&b=x y&c=
+form-latin-1: 200; a=<f6>
+form-chunked: 200; a=1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,... 405/fcbfed3a
+form-broken-escape: 400; 400 Bad Request
+form-too-many-parameters: 400; 400 Bad Request
+=== sessions
+session-new: 200; Set-Cookie: JSESSIONID=<id>; Path=/app; HttpOnly; SameSite=Lax; n=1 new=true
+session-joined: 200; n=2 new=false
+session-id-changed: 200; Set-Cookie: JSESSIONID=<id>; Path=/app; HttpOnly; SameSite=Lax; n=3 new=false
+session-old-id: 200; Set-Cookie: JSESSIONID=<id>; Path=/app; HttpOnly; SameSite=Lax; n=1 new=true
+session-ended: 200; Set-Cookie: JSESSIONID=; Path=/app; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax; n=4 new=false
+session-after-its-end: 200; Set-Cookie: JSESSIONID=<id>; Path=/app; HttpOnly; SameSite=Lax; n=1 new=true
+=== the default servlet
+static-welcome-file: 200; Content-Type: text/html; charset=UTF-8; Content-Length: 13; ETag: "d-1a248a67c00"; <h1>home</h1>
+static-file: 200; Content-Type: application/octet-stream; Content-Length: 1000; ETag: "3e8-1a248a67c00"; !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\... 1000/655c5ffd
+static-range: 206; Content-Type: application/octet-stream; Content-Length: 10; Content-Range: bytes 65-74/1000; ETag: "3e8-1a248a67c00"; ABCDEFGHIJ
+static-not-modified: 304; ETag: "3e8-1a248a67c00"; 
+static-head: 200; Content-Type: application/octet-stream; Content-Length: 1000; ETag: "3e8-1a248a67c00"; 
+static-directory-without-slash: 302; Content-Length: 0; Location: /app/files/; 
+static-missing: 404; Content-Type: text/plain;charset=UTF-8; Content-Length: 14; 404 Not Found
+static-post: 405; Allow: GET, HEAD; 405 Method Not Allowed

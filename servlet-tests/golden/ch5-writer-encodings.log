@@ -1,0 +1,20 @@
+  -- UTF-8: a, a-umlaut, the euro sign, a pair of surrogates; the pair in two writes, a char, a part of an array; surrogates alone
+  text  61 c3 a4 e2 82 ac f0 9f 98 80
+  split f0 9f 98 80 c3 a4 79 7a
+  lone  3f 61 3f 62
+  long  6500 bytes, events 3, ends 39 e2 82 ac
+  -- ISO-8859-1: a, a-umlaut, the euro sign, a pair of surrogates; the pair in two writes, a char, a part of an array; surrogates alone
+  text  61 e4 3f 3f
+  split 3f e4 79 7a
+  lone  3f 61 3f 62
+  long  5500 bytes, events 3, ends 37 38 39 3f
+  -- US-ASCII: a, a-umlaut, the euro sign, a pair of surrogates; the pair in two writes, a char, a part of an array; surrogates alone
+  text  61 3f 3f 3f
+  split 3f 3f 79 7a
+  lone  3f 61 3f 62
+  long  5500 bytes, events 3, ends 37 38 39 3f
+  -- UTF-16BE: a, a-umlaut, the euro sign, a pair of surrogates; the pair in two writes, a char, a part of an array; surrogates alone
+  text  00 61 00 e4 20 ac d8 3d de 00
+  split d8 3d de 00 00 e4 00 79 00 7a
+  lone  ff fd 00 61 ff fd 00 62
+  long  11000 bytes, events 4, ends 00 39 20 ac

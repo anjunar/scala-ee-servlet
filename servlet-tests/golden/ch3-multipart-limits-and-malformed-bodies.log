@@ -1,0 +1,140 @@
+  -- contract B (the body is buffered)
+  within the limits: a part of 100 bytes, three parts
+  parts List(a:100, b:1, c:1)
+  status 200; events head 200 length=0 | end
+  beyond them: 413
+  error listener: RequestBodyException: the part a is larger than the 100 bytes its multipart configuration allows
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the part a is larger than the 100 bytes its multipart configuration allows
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the request is larger than the 1000 bytes its multipart configuration allows
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the request has more than 3 parts
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the headers of a part are larger than 120 bytes
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  parts: throws RequestBodyException (the part a is larger than the 100 bytes its multipart configuration allows)
+  and again: throws RequestBodyException (the part a is larger than the 100 bytes its multipart configuration allows)
+  getParameter: throws RequestBodyException (the part a is larger than the 100 bytes its multipart configuration allows)
+  status 204; events head 204 length=0 | end
+  malformed: 400
+  error listener: HttpStatusException: multipart/form-data without a boundary
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: the multipart body has no boundary line
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: the multipart body ends inside a part
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: the multipart body ends inside the headers of a part
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a part has no Content-Disposition: form-data with a name (RFC 7578 4.2)
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a part has no Content-Disposition: form-data with a name (RFC 7578 4.2)
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a boundary line of the multipart body is not ended by CRLF
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a header line of a part is broken
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a boundary line of the multipart body is broken
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  parts: throws HttpStatusException (the multipart body ends inside the headers of a part)
+  and again: throws HttpStatusException (the multipart body ends inside the headers of a part)
+  getParameter: throws RequestBodyException (the multipart body ends inside the headers of a part)
+  status 204; events head 204 length=0 | end
+  -- contract A (the body is read as it arrives)
+  within the limits: a part of 100 bytes, three parts
+  parts List(a:100, b:1, c:1)
+  status 200; events head 200 length=0 | end
+  beyond them: 413
+  error listener: RequestBodyException: the part a is larger than the 100 bytes its multipart configuration allows
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the part a is larger than the 100 bytes its multipart configuration allows
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the request is larger than the 1000 bytes its multipart configuration allows
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the request has more than 3 parts
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  error listener: RequestBodyException: the headers of a part are larger than 120 bytes
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  parts: throws RequestBodyException (the part a is larger than the 100 bytes its multipart configuration allows)
+  and again: throws RequestBodyException (the part a is larger than the 100 bytes its multipart configuration allows)
+  getParameter: throws RequestBodyException (the part a is larger than the 100 bytes its multipart configuration allows)
+  status 204; events head 204 length=0 | end
+  malformed: 400
+  error listener: HttpStatusException: multipart/form-data without a boundary
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: the multipart body has no boundary line
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: the multipart body ends inside a part
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: the multipart body ends inside the headers of a part
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a part has no Content-Disposition: form-data with a name (RFC 7578 4.2)
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a part has no Content-Disposition: form-data with a name (RFC 7578 4.2)
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a boundary line of the multipart body is not ended by CRLF
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a header line of a part is broken
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  error listener: HttpStatusException: a boundary line of the multipart body is broken
+  status 400; events head 400 length=16 | body 16 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '400 Bad Request<a>'
+  parts: throws HttpStatusException (the multipart body ends inside the headers of a part)
+  and again: throws HttpStatusException (the multipart body ends inside the headers of a part)
+  getParameter: throws RequestBodyException (the multipart body ends inside the headers of a part)
+  status 204; events head 204 length=0 | end

@@ -22,6 +22,22 @@ object PlatformTests:
 
   def nanoTime(): Long = System.nanoTime()
 
+  /** A path under the platform's temporary directory, where a relative multipart location is (Spec 3.2). */
+  def tempPath(parts: String*): String =
+    parts.foldLeft(java.nio.file.Path.of(System.getProperty("java.io.tmpdir")))(_.resolve(_)).toString
+
+  def slurp(path: String): Array[Byte] = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(path))
+
+  def remove(path: String): Unit = java.nio.file.Files.deleteIfExists(java.nio.file.Path.of(path))
+
+  /** The number of entries of a directory; 0 for one that does not exist. */
+  def fileCount(directory: String): Int =
+    val names = new java.io.File(directory).list()
+    if names == null then 0 else names.length
+
+  /** The servlet wire tests against a running `ServletWireServer`: the client is the JVM's. */
+  def wireClient(port: Int): Unit = ServletWireClient.run(port)
+
   /** Milliseconds since the process started, where the platform tells. */
   def uptimeMillis(): Option[Long] =
     val start = ProcessHandle.current().info().startInstant()

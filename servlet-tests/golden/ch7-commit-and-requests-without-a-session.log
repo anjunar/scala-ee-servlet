@@ -1,0 +1,11 @@
+  a new session after the commit: throws IllegalStateException (getSession(true) after the response was committed: the cookie cannot be set (Spec 7.1))
+  status 200; events head 200 chunked | body 9 | end
+  body 'committed'
+  the session the request has, after the commit: k Some(v)
+  status 200; events head 200 chunked | body 9 | end
+  body 'committed'
+  -- a request that names a session counts as an access even if no servlet asks for it
+  a servlet that asks for no session: false
+  a servlet that asks for no session: true
+  status 200; events head 200 length=0 | end
+  last access 60000; running requests 0

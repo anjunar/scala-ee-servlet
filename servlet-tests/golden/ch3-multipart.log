@@ -1,0 +1,76 @@
+  -- contract B (the body is buffered)
+  part title; file None; type None; size 6; headers List(Content-Disposition)
+    content 'zw<f6>lf'
+  part file; file Some(a "b" c:\dir\x.txt); type Some(text/plain); size 48; headers List(Content-Disposition, Content-Type)
+    content 'line one<d><a>--Xy is no<2026> 48 characters'
+  part latin; file None; type Some(text/plain; charset=ISO-8859-1); size 1; headers List(content-disposition, Content-Type, X-Extra)
+    content 'x'
+  part title; file None; type None; size 14; headers List(Content-Disposition)
+    content 'after the file'
+  part big; file Some(big.bin); type Some(application/octet-stream); size 20000; headers List(Content-Disposition, Content-Type)
+    content '01234567890123456789<2026> 20000 characters'
+  part empty; file Some(); type Some(application/octet-stream); size 0; headers List(Content-Disposition, Content-Type)
+    content ''
+  getPart Some(Some(a "b" c:\dir\x.txt)); missing None
+  parameters List((latin,List(x)), (title,List(query, zw<f6>lf, after the file)))
+  the stream after the parts holds 0 bytes
+  status 200; events head 200 length=0 | end
+  a preamble, an epilogue, padding after the boundary, a quoted boundary, a body in small chunks
+  part x; file None; type None; size 1; headers List(Content-Disposition)
+    content '1'
+  getPart None; missing None
+  parameters List((x,List(1)))
+  the stream after the parts holds 0 bytes
+  status 200; events head 200 length=0 | end
+  a servlet without a configuration; a request that is not multipart; a forward to the servlet with one
+  parts without a multipart configuration: throws IllegalStateException (servlet plain has no multipart configuration (Spec 3.2))
+  and no parameters from the body: List((q,List(1)))
+  status 200; events head 200 length=0 | end
+  error listener: ServletException: the request is not multipart/form-data (Spec 3.2)
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  part a; file None; type None; size 1; headers List(Content-Disposition)
+    content '1'
+  getPart None; missing None
+  parameters List((a,List(1)))
+  the stream after the parts holds 0 bytes
+  status 200; events head 200 length=0 | end
+  -- contract A (the body is read as it arrives)
+  part title; file None; type None; size 6; headers List(Content-Disposition)
+    content 'zw<f6>lf'
+  part file; file Some(a "b" c:\dir\x.txt); type Some(text/plain); size 48; headers List(Content-Disposition, Content-Type)
+    content 'line one<d><a>--Xy is no<2026> 48 characters'
+  part latin; file None; type Some(text/plain; charset=ISO-8859-1); size 1; headers List(content-disposition, Content-Type, X-Extra)
+    content 'x'
+  part title; file None; type None; size 14; headers List(Content-Disposition)
+    content 'after the file'
+  part big; file Some(big.bin); type Some(application/octet-stream); size 20000; headers List(Content-Disposition, Content-Type)
+    content '01234567890123456789<2026> 20000 characters'
+  part empty; file Some(); type Some(application/octet-stream); size 0; headers List(Content-Disposition, Content-Type)
+    content ''
+  getPart Some(Some(a "b" c:\dir\x.txt)); missing None
+  parameters List((latin,List(x)), (title,List(query, zw<f6>lf, after the file)))
+  the stream after the parts holds 0 bytes
+  status 200; events head 200 length=0 | end
+  a preamble, an epilogue, padding after the boundary, a quoted boundary, a body in small chunks
+  part x; file None; type None; size 1; headers List(Content-Disposition)
+    content '1'
+  getPart None; missing None
+  parameters List((x,List(1)))
+  the stream after the parts holds 0 bytes
+  status 200; events head 200 length=0 | end
+  a servlet without a configuration; a request that is not multipart; a forward to the servlet with one
+  parts without a multipart configuration: throws IllegalStateException (servlet plain has no multipart configuration (Spec 3.2))
+  and no parameters from the body: List((q,List(1)))
+  status 200; events head 200 length=0 | end
+  error listener: ServletException: the request is not multipart/form-data (Spec 3.2)
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  part a; file None; type None; size 1; headers List(Content-Disposition)
+    content '1'
+  getPart None; missing None
+  parameters List((a,List(1)))
+  the stream after the parts holds 0 bytes
+  status 200; events head 200 length=0 | end

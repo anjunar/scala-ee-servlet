@@ -4,6 +4,7 @@ import scala.collection.mutable
 
 import com.anjunar.scalaee.http.{HandlerWrapper, ResourceManager}
 import com.anjunar.scalaee.http.handlers.MimeMappings
+import com.anjunar.scalaee.http.session.{SessionConfig, SessionManager}
 import com.anjunar.scalaee.reflection.{ClassDescriptor, Invocability, Reflection}
 import com.anjunar.scalaee.servlet.*
 import com.anjunar.scalaee.servlet.annotation.*
@@ -153,10 +154,34 @@ final class DeploymentInfo:
   var maxPendingResponseBytes: Long         = 16L * 1024 * 1024
   /** Entries of the mapping cache (8.4); the cache is cleared when it is full. */
   var mappingCacheSize: Int                 = 1024
-  /** Minutes; for the sessions of S3. */
+  /** Minutes without a request after which a session of the deployment's own store expires; 0 or less: never (9.3). */
   var defaultSessionTimeout: Int            = 30
+  /** The session store (9.3). `None`: an in-memory store of the deployment's own, started with its first session and
+    * stopped with the deployment. An application's store is the application's to configure, start and stop; its
+    * sessions outlive the deployment.
+    */
+  var sessionManager: Option[SessionManager] = None
+  /** How the session id travels (9.2). `None`: the cookie `JSESSIONID` on the context path, `HttpOnly`, `SameSite=Lax`,
+    * `Secure` on a secure request.
+    */
+  var sessionConfig: Option[SessionConfig]  = None
+  /** The cap of the deployment's own session store; beyond it the session inactive longest is evicted. -1: no cap. */
+  var maxSessions: Int                      = -1
+  /** The most parameters of a request, the query's and the body's together (14). */
+  var maxParameters: Int                    = 1000
+  /** The most parts of a `multipart/form-data` request (14). */
+  var maxParts: Int                         = 50
+  /** The most bytes of the header section of one part (14). */
+  var maxPartHeaderSize: Int                = 1024
+  /** The multipart configuration of servlets that declare none; `None`: such a servlet reads no parts (Spec 3.2). */
+  var defaultMultipartConfig: Option[MultipartConfigElement] = None
   var mimeMappings: Map[String, String]     = MimeMappings.defaults
+  /** What the default servlet serves (8.4); `None`: it answers 404. */
   var resourceManager: Option[ResourceManager] = None
+  /** The names tried, in order, on a directory of the resource manager (Spec 10.10): a resource first, then a servlet
+    * mapped to the name.
+    */
+  var welcomePages: Seq[String]             = Seq("index.html")
   var serverInfo: String                    = "Scala EE Servlet/1.0"
   /** Creates the classes of the deployment; the CDI module replaces it (12.2). */
   var classInstanceFactory: ClassDescriptor[?] => InstanceFactory[Any] = d => InstanceFactory.reflective(d.asInstanceOf[ClassDescriptor[Any]])
@@ -195,6 +220,15 @@ final class DeploymentInfo:
   def setMaxPendingResponseBytes(bytes: Long): DeploymentInfo = { maxPendingResponseBytes = bytes; this }
   def setDefaultSessionTimeout(minutes: Int): DeploymentInfo = { defaultSessionTimeout = minutes; this }
   def setResourceManager(m: ResourceManager): DeploymentInfo = { resourceManager = Some(m); this }
+  def setWelcomePages(names: String*): DeploymentInfo     = { welcomePages = names.toSeq; this }
+  def addWelcomePage(name: String): DeploymentInfo        = { welcomePages = welcomePages :+ name; this }
+  def setSessionManager(m: SessionManager): DeploymentInfo = { sessionManager = Some(m); this }
+  def setSessionConfig(c: SessionConfig): DeploymentInfo  = { sessionConfig = Some(c); this }
+  def setMaxSessions(n: Int): DeploymentInfo              = { maxSessions = n; this }
+  def setMaxParameters(n: Int): DeploymentInfo            = { maxParameters = n; this }
+  def setMaxParts(n: Int): DeploymentInfo                 = { maxParts = n; this }
+  def setMaxPartHeaderSize(bytes: Int): DeploymentInfo    = { maxPartHeaderSize = bytes; this }
+  def setDefaultMultipartConfig(c: MultipartConfigElement): DeploymentInfo = { defaultMultipartConfig = Some(c); this }
   def setClassInstanceFactory(f: ClassDescriptor[?] => InstanceFactory[Any]): DeploymentInfo = { classInstanceFactory = f; this }
 
   private def dispatcherSet(ds: Seq[DispatcherType]): Set[DispatcherType] =

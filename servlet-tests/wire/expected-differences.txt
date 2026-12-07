@@ -1,0 +1,10 @@
+# Cases where the container answers differently on the JVM's engine and on Node's (docs/ARCHITECTURE.md 7.3, 8.8, 18.3).
+# One line per case: its key, then why. Each comes from the contract the engine gives: the JVM reads a body as it arrives
+# (contract A) and keeps a file part beyond fileSizeThreshold in a temporary file; Node.js has the body buffered before the
+# servlet runs (contract B) and keeps every part in memory. What the application sees of the parts is the same.
+upload-every-byte-value: the JVM keeps the file part in a temporary file while the request runs (temporary=1); Node.js keeps it in memory
+upload-a-file-of-exactly-the-limit: the JVM keeps the file part in a temporary file while the request runs (temporary=1); Node.js keeps it in memory
+upload-a-request-just-inside-its-limit: the JVM keeps both file parts in temporary files while the request runs (temporary=2); Node.js keeps them in memory
+upload-chunked: the JVM keeps the file part in a temporary file while the request runs (temporary=1); Node.js keeps it in memory
+upload-and-write-a-large-part: the JVM keeps the file part in a temporary file, which Part.write moves (temporary=1); Node.js writes it from memory
+upload-over-the-entity-limit: under contract B the body is refused while it is buffered, before the servlet and without an error page (8.4); under contract A the servlet's read fails and the error page answers

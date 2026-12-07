@@ -1,0 +1,26 @@
+  listener: created <id1>
+  listener: added b=x
+  listener: added a=1
+  listener: replaced a, old 1
+  names List(a, b); a Some(2); missing None
+  listener: removed b, was x
+  an attribute without a name: throws IllegalArgumentException (an attribute needs a name)
+  listener: added c=kept until the end
+  -- invalidate
+  listener: destroyed <id1>, attributes List(a, c)
+  listener: removed a, was 2
+  listener: removed c, was kept until the end
+  id of the invalid session <id1>; interval 1800
+  getAttribute: throws IllegalStateException (the session <id1> is invalid (Spec 7.6))
+  setAttribute: throws IllegalStateException (the session <id1> is invalid (Spec 7.6))
+  attributeNames: throws IllegalStateException (the session <id1> is invalid (Spec 7.6))
+  creationTime: throws IllegalStateException (the session <id1> is invalid (Spec 7.6))
+  lastAccessedTime: throws IllegalStateException (the session <id1> is invalid (Spec 7.6))
+  isNew: throws IllegalStateException (the session <id1> is invalid (Spec 7.6))
+  invalidate: throws IllegalStateException (the session <id1> is invalid (Spec 7.6))
+  after invalidate: None
+  listener: created <id2>
+  a new session <id2>; new true; another true
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=<id2>; Path=/; HttpOnly; SameSite=Lax
+  the store holds 1 session

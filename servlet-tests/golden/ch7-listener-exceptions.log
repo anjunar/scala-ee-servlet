@@ -1,0 +1,20 @@
+  the next listener: created
+  the next listener: added good
+  an attribute listener that throws, under setAttribute: throws IllegalArgumentException (attribute refused)
+  the attribute is set all the same: Some(1)
+  a listener that throws, under invalidate: throws IllegalArgumentException (destroyed refused)
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax
+  -- sessionCreated throws under getSession: the request fails with 500 (Spec 11.6)
+  error listener: IllegalArgumentException: created refused
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8; Set-Cookie: JSESSIONID=<id1>; Path=/; HttpOnly; SameSite=Lax
+  body '500 Internal Server Error<a>'
+  -- sessionDestroyed throws at a timeout: nobody to throw to, the deployment reports it
+  the next listener: created
+  the next listener: added good
+  an attribute listener that throws, under setAttribute: throws IllegalArgumentException (attribute refused)
+  the attribute is set all the same: Some(1)
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=<id2>; Path=/; HttpOnly; SameSite=Lax
+  report List(sessionDestroyed (Timeout): IllegalArgumentException: destroyed refused, sessionDestroyed (Timeout): IllegalArgumentException: destroyed refused)

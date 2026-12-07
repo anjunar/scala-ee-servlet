@@ -1,0 +1,147 @@
+package com.anjunar.scalaee.servlet.tests
+
+import java.io.InputStream
+import java.nio.charset.StandardCharsets.UTF_8
+
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.util.{Failure, Success}
+
+import com.anjunar.scalaee.http.*
+import com.anjunar.scalaee.servlet.*
+import com.anjunar.scalaee.servlet.container.*
+import com.anjunar.scalaee.servlet.http.*
+
+/** The deployment the servlet wire check talks to over sockets (docs/ARCHITECTURE.md 18.2 S3): uploads within and
+  * beyond the limits, forms, sessions and the default servlet on the platform's engine, the JVM's or Node's. One program
+  * for both, so that what differs between them is the engine and the contract of 7.3: the JVM reads a body as it
+  * arrives and keeps large file parts in temporary files, Node.js buffers it. It prints `listening <port>` once bound
+  * and stops on `GET /shutdown`.
+  */
+object ServletWireServer:
+  /** The multipart location, under the platform's temporary directory. */
+  val Location = "scala-ee-s3-wire"
+
+  /** FNV-1a over the bytes, as eight hexadecimal digits. */
+  def hash(bytes: Array[Byte], length: Int, seed: Int): Int =
+    var h = seed
+    var i = 0
+    while i < length do
+      h = (h ^ (bytes(i) & 0xff)) * 16777619
+      i += 1
+    h
+
+  def describe(in: InputStream): String =
+    val buffer = new Array[Byte](8192)
+    var h      = 0x811c9dc5
+    var total  = 0L
+    var n      = in.read(buffer)
+    while n >= 0 do
+      h = hash(buffer, n, h)
+      total += n
+      n = in.read(buffer)
+    in.close()
+    s"$total/${Integer.toHexString(h)}"
+
+  def describe(bytes: Array[Byte]): String = s"${bytes.length}/${Integer.toHexString(hash(bytes, bytes.length, 0x811c9dc5))}"
+
+  def deployment(stop: () => Unit): DeploymentInfo =
+    val upload = Program.fn { (rq, rs) =>
+      val out = new StringBuilder
+      rq.parts.foreach(p => out ++= s"${p.name}${p.submittedFileName.fold("")(f => s"($f)")}=${describe(p.inputStream)} ")
+      // What the container keeps in the location while the request runs: the JVM's temporary files, none on Node.js.
+      out ++= s"temporary=${PlatformTests.fileCount(PlatformTests.tempPath(Location))} "
+      rq.getParameter("write").foreach { name =>
+        rq.getPart("file").get.write(name)
+        val path = PlatformTests.tempPath(Location, name)
+        out ++= s"written=${describe(PlatformTests.slurp(path))} "
+        PlatformTests.remove(path)
+      }
+      out ++= s"title=${rq.getParameter("title").getOrElse("-")}"
+      rs.contentType = "text/plain"
+      rs.writer.print(out.toString)
+    }
+    val form = Program.fn { (rq, rs) =>
+      rs.contentType = "text/plain"
+      rs.writer.print(rq.parameterMap.toSeq.sortBy(_._1).map((k, v) => s"$k=${v.mkString(",")}").mkString("&"))
+    }
+    val session = Program.fn { (rq, rs) =>
+      val s = rq.getSession()
+      val n = s.getAttribute("n").fold(1)(_.asInstanceOf[Int] + 1)
+      s.setAttribute("n", n)
+      if rq.getParameter("change").isDefined then rq.changeSessionId()
+      if rq.getParameter("end").isDefined then s.invalidate()
+      rs.contentType = "text/plain"
+      rs.writer.print(s"n=$n new=${rq.getParameter("end").isEmpty && s.isNew}")
+    }
+    val temp = Program.fn { (rq, rs) =>
+      rs.contentType = "text/plain"
+      rs.writer.print(s"files=${PlatformTests.fileCount(PlatformTests.tempPath(Location))}")
+    }
+    val shutdown = Program.fn { (rq, rs) =>
+      rs.writer.print("bye")
+      rs.flushBuffer()
+      stop()
+    }
+    val resources = ResourceManager.inMemory(Map(
+      "/index.html"      -> "<h1>home</h1>".getBytes(UTF_8),
+      "/files/data.bin"  -> Array.tabulate[Byte](1000)(i => (i % 256).toByte),
+      "/files/index.html" -> "<h1>files</h1>".getBytes(UTF_8)
+    ), Program.Start)
+    Servlets.deployment.setContextPath("/app").setMaxEntitySize(500000).setResourceManager(resources)
+      .addServlet(Servlets.servlet("upload", upload).addMapping("/upload")
+        .setMultipartConfig(MultipartConfigElement(Location, maxFileSize = 200000, maxRequestSize = 300000, fileSizeThreshold = 1024)))
+      .addServlet(Servlets.servlet("form", form).addMapping("/form"))
+      .addServlet(Servlets.servlet("session", session).addMapping("/session"))
+      .addServlet(Servlets.servlet("temp", temp).addMapping("/temp"))
+      .addServlet(Servlets.servlet("shutdown", shutdown).addMapping("/shutdown"))
+
+  def run(): Unit =
+    var server: HttpServer = null
+    val manager = Servlets.newContainer().addDeployment(deployment(() => server.stop()))
+    manager.deploy()
+    val root = new handlers.PathHandler().addPrefixPath("/app", manager.start())
+    server = HttpServer.builder
+      .addHttpListener(0, "127.0.0.1")
+      .setOption(ServerOptions.RequestTimeout, 10000)
+      .setOption(ServerOptions.IdleTimeout, 5000)
+      .setOption(ServerOptions.ShutdownTimeout, 2000)
+      .onError((_, _) => ())
+      .setHandler(root)
+      .build()
+    server.start().onComplete {
+      case Success(listeners) => PlatformTests.announce(s"listening ${listeners.head.address.port}")
+      case Failure(t)         => PlatformTests.announce(s"failed ${t.getMessage}")
+    }
+
+/** B-S3's servlet path (docs/ARCHITECTURE.md 15.2): the smallest servlet, what `servlet-bench`'s `Hello` is on the JVM,
+  * on the platform's engine. `GET /hello` answers 13 bytes of `text/plain`; it prints `listening <port>` and stops on
+  * `GET /shutdown`.
+  */
+object ServletBenchServer:
+  final class Hello extends HttpServlet:
+    override protected def doGet(request: HttpServletRequest, response: HttpServletResponse): Unit =
+      response.contentType = "text/plain"
+      response.writer.write("Hello, World!")
+
+  def run(): Unit =
+    var server: HttpServer = null
+    val shutdown = Program.fn { (rq, rs) =>
+      rs.writer.print("bye")
+      rs.flushBuffer()
+      server.stop()
+    }
+    val manager = Servlets.newContainer().addDeployment(Servlets.deployment
+      .addServlet(Servlets.servlet("hello", new Hello).addMapping("/hello"))
+      .addServlet(Servlets.servlet("shutdown", shutdown).addMapping("/shutdown")))
+    manager.deploy()
+    server = HttpServer.builder
+      .addHttpListener(0, "127.0.0.1")
+      .setOption(ServerOptions.RequestTimeout, 300000)
+      .setOption(ServerOptions.IdleTimeout, 5000)
+      .onError((_, _) => ())
+      .setHandler(manager.start())
+      .build()
+    server.start().onComplete {
+      case Success(listeners) => PlatformTests.announce(s"listening ${listeners.head.address.port}")
+      case Failure(t)         => PlatformTests.announce(s"failed ${t.getMessage}")
+    }

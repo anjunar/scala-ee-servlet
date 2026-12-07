@@ -1,0 +1,41 @@
+  a file: type by extension, validators, HEAD, a conditional request, a range
+  status 200; events head 200 length=10 | body 10 | end
+  headers ETag: "a-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8
+  body '0123456789'
+  status 200; events head 200 length=10 | body 10 dropped | end
+  headers ETag: "a-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8
+  status 304; events head 304 length=0 | end
+  headers ETag: "a-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes
+  status 304; events head 304 length=0 | end
+  headers ETag: "a-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes
+  status 206; events head 206 length=4 | body 4 | end
+  headers ETag: "a-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Content-Range: bytes 2-5/10
+  body '2345'
+  status 200; events head 200 length=18 | body 18 | end
+  headers ETag: "12-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/css; charset=UTF-8
+  body 'body { margin: 0 }'
+  only GET and HEAD; nothing at the path; no listing; nothing from WEB-INF
+  status 405; events head 405 length=23 | body 23 | end
+  headers Allow: GET, HEAD; Content-Type: text/plain;charset=UTF-8
+  body '405 Method Not Allowed<a>'
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+  status 403; events head 403 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '403 Forbidden<a>'
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+  status 404; events head 404 length=14 | body 14 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '404 Not Found<a>'
+  a directory without its slash is redirected; with it, the welcome file answers
+  status 302; events head 302 length=0 | end
+  headers Location: /ctx/docs/?x=1
+  status 200; events head 200 length=13 | body 13 | end
+  headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8
+  body '<h1>docs</h1>'
+  status 200; events head 200 length=13 | body 13 | end
+  headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8
+  body '<h1>root</h1>'

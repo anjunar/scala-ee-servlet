@@ -1,0 +1,12 @@
+Forbidden-API scan (docs/ARCHITECTURE.md 4.2, 13) of scala-ee-http's shared code (JVM row; the JVM's engine and Platform in internal/jvm are platform code, 13)
+exempt for these class files: java/util/concurrent/atomic/
+allowed packages: java/io/
+directory: classes; 119 class files scanned, 18 class files of platform code skipped, 5017 references checked, 263 invokedynamic constants
+  package com/anjunar/scalaee/http: 53 class files
+  package com/anjunar/scalaee/http/handlers: 15 class files
+  package com/anjunar/scalaee/http/internal: 13 class files
+  package com/anjunar/scalaee/http/session: 18 class files
+  package com/anjunar/scalaee/http/spi: 10 class files
+  package com/anjunar/scalaee/http/testing: 10 class files
+packages referenced outside the own package: java/io, java/lang, java/lang/invoke, java/nio/charset, java/util, java/util/concurrent, java/util/concurrent/atomic, java/util/function, scala, scala/collection, scala/collection/convert, scala/collection/immutable, scala/collection/mutable, scala/concurrent, scala/deriving, scala/jdk, scala/math, scala/reflect, scala/runtime, scala/runtime/function, scala/runtime/java8, scala/util, scala/util/control, scala/util/hashing
+result: PASS (0 violations)

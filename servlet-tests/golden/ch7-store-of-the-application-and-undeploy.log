@@ -1,0 +1,17 @@
+  -- the application's store, shared with a handler of the core
+  listener: created <id1>
+  handler: session <id1>; from the servlet None
+  servlet: session <id1>; from the handler Some(seen); interval 600
+  status 200; events head 200 length=0 | end
+  handler: session <id1>; from the servlet Some(seen)
+  status 200; events head 200 length=0 | end
+  -- the deployment stops: the application's sessions stay
+  listener: context destroyed
+  the store holds 1 session
+  -- the deployment's own store: stopping ends the sessions, before the context is destroyed
+  listener: created <id2>
+  servlet: session <id2>; from the handler None; interval 1800
+  servlet: session <id2>; from the handler None; interval 1800
+  status 200; events head 200 length=0 | end
+  listener: destroyed <id2>, attributes List(servlet)
+  listener: context destroyed

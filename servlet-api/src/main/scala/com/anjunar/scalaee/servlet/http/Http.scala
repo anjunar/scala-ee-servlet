@@ -95,7 +95,7 @@ trait HttpServletRequest extends ServletRequest:
   def remoteUser: Option[String]
   def authType: Option[String]
 
-  // Sessions (9): S3.
+  // Sessions (9).
   def getSession(create: Boolean): Option[HttpSession]
   def getSession(): HttpSession
   def changeSessionId(): String
@@ -103,7 +103,7 @@ trait HttpServletRequest extends ServletRequest:
   def isRequestedSessionIdValid: Boolean
   def isRequestedSessionIdFromCookie: Boolean
 
-  // Parts (8.8): S3.
+  // Parts (8.8).
   def parts: Seq[Part]
   def getPart(name: String): Option[Part]
 
@@ -246,7 +246,7 @@ enum MappingMatch:
   */
 final case class HttpServletMapping(matchValue: String, pattern: String, servletName: String, mappingMatch: MappingMatch)
 
-/** A session (Spec ch. 7; 9): a view of the core's session. Its implementation arrives with S3. */
+/** A session (Spec ch. 7; 9): a view of the core's session. */
 trait HttpSession:
   def id: String
   def creationTime: Long
@@ -278,7 +278,7 @@ trait HttpSessionAttributeListener extends com.anjunar.scalaee.servlet.EventList
 trait HttpSessionIdListener extends com.anjunar.scalaee.servlet.EventListener:
   def sessionIdChanged(event: HttpSessionEvent, oldSessionId: String): Unit
 
-/** A part of a `multipart/form-data` request (Spec 3.2; S3). */
+/** A part of a `multipart/form-data` request (Spec 3.2; 8.8). */
 trait Part:
   def name: String
   def submittedFileName: Option[String]
@@ -288,7 +288,9 @@ trait Part:
   def getHeader(name: String): Option[String]
   def getHeaders(name: String): Seq[String]
   def headerNames: Seq[String]
-  /** Writes the part to `fileName` under the multipart location (JVM only). */
+  /** Writes the part to `fileName`, resolved against the multipart location (Spec 3.2). A part the container kept in a
+    * temporary file is moved there: write it once, and read it before, not after.
+    */
   def write(fileName: String): Unit
   def delete(): Unit
 

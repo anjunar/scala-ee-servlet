@@ -1,0 +1,27 @@
+  requested None; valid false; from cookie false
+  without creating: None
+  session <id1>; new true; count None; same view true
+  context /app; interval 1800; created 0
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=<id1>; Path=/app; HttpOnly; SameSite=Lax
+  -- the client joins the session
+  requested Some(<id1>); valid true; from cookie true
+  without creating: Some(HttpSession(<id1>))
+  session <id1>; new false; count Some(1); same view true
+  context /app; interval 1800; created 0
+  status 200; events head 200 length=0 | end
+  -- an id the store does not know is never taken over
+  requested Some(<id2>); valid false; from cookie true
+  without creating: None
+  session <id3>; new true; count None; same view true
+  context /app; interval 1800; created 0
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=<id3>; Path=/app; HttpOnly; SameSite=Lax
+  -- a secure request gets a secure cookie
+  requested None; valid false; from cookie false
+  without creating: None
+  session <id4>; new true; count None; same view true
+  context /app; interval 1800; created 0
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=<id4>; Path=/app; Secure; HttpOnly; SameSite=Lax
+  the store holds 3 sessions

@@ -22,7 +22,13 @@ object Program:
   def esc(s: String): String =
     s.flatMap(c => if c >= 32 && c < 127 then c.toString else "<" + Integer.toHexString(c.toInt) + ">")
 
-  def say(s: String): Unit = println("  " + esc(s))
+  /** Session ids are random: the log names them `<id1>`, `<id2>`, … in the order a scenario shows them. */
+  private val ids       = mutable.LinkedHashMap.empty[String, String]
+  private val idPattern = "[0-9a-f]{32}".r
+  private def maskIds(s: String): String =
+    idPattern.replaceAllIn(s, m => ids.getOrElseUpdate(m.matched, s"<id${ids.size + 1}>"))
+
+  def say(s: String): Unit = println("  " + esc(maskIds(s)))
   def check(label: String, ok: Boolean): Unit = say(s"$label: ${if ok then "ok" else "FAIL"}")
 
   def throws(label: String)(body: => Any): Unit =
@@ -87,17 +93,21 @@ object Program:
   def run(): Unit =
     Chapter2.register()
     Chapter3.register()
+    Bodies.register()
     Chapter4.register()
     Chapter5.register()
     Chapter6.register()
+    Chapter7.register()
     Chapter9.register()
     ErrorPagesScenarios.register()
+    Chapter10.register()
     Chapter11.register()
     Chapter12.register()
     DeploymentScenarios.register()
     Contracts.register()
     for (name, body) <- scenarios do
       println(s"=== $name")
+      ids.clear()
       try body()
       catch case NonFatal(t) => say(s"FAIL: unexpected ${t.getClass.getSimpleName}: ${t.getMessage}")
 
@@ -107,4 +117,7 @@ object Main:
       case Seq()               => Program.run()
       case Seq("alloc-probe")  => AllocationProbe.run()
       case Seq("start-probe")  => StartProbe.run()
+      case Seq("wire-server")  => ServletWireServer.run()
+      case Seq("bench-server") => ServletBenchServer.run()
+      case Seq("wire-client", port) => PlatformTests.wireClient(port.toInt)
       case other               => throw new IllegalArgumentException(s"unknown arguments ${other.mkString(" ")}")

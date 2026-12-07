@@ -1,0 +1,25 @@
+  the default is 30 minutes; a listener sets 2
+  the timeout after the context started: throws IllegalStateException (setSessionTimeout: the servlet context has been initialised (Spec 4.4))
+  -- a new session gets the deployment's timeout
+  listener: created <id1>
+  session <id1>; interval 120; last access 0; new true
+  -- 119 seconds later the session lives; the request counts as an access
+  session <id1>; interval 120; last access 119000; new false
+  status 200; events head 200 length=0 | end
+  -- 121 seconds without a request: the sweep ends it, no request needed
+  listener: destroyed <id1>, attributes List()
+  the store holds 0 sessions
+  no session
+  status 200; events head 200 length=0 | end
+  -- between two sweeps a request that names an expired session ends it: the check is exact
+  listener: created <id2>
+  session <id2>; interval 3; last access 240500; new true
+  the store holds 1 session
+  listener: destroyed <id2>, attributes List()
+  no session
+  status 200; events head 200 length=0 | end
+  -- an interval of 0 never expires
+  listener: created <id3>
+  session <id3>; interval 0; last access 243500; new true
+  session <id3>; interval 0; last access 605043500; new false
+  status 200; events head 200 length=0 | end

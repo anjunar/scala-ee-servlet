@@ -35,8 +35,8 @@ object Chapter3:
       }
       val d = deploy(Servlets.deployment.addServlet(Servlets.servlet("probe", probe).addMapping("/p")))
       d.show("/p?a=1&b=x+y&a=%C3%A4&c&d=")
-      say("-- a form body is read in S3; in S2 the query alone gives parameters")
-      show(d.send(TestRequest.post("/p?q=1", "a=2", "Content-Type" -> "application/x-www-form-urlencoded")))
+      say("-- the query is decoded leniently, as the core reads it: a broken escape stays as it is")
+      d.show("/p?a=%zz&b=%E4")
     }
 
     scenario("ch3-headers-and-cookies") {

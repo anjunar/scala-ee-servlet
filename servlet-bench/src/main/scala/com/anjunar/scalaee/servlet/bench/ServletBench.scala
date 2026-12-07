@@ -41,9 +41,71 @@ object ServletBench:
         Files.createDirectories(out)
         val ok = bench(out)
         System.exit(if ok then 0 else 1)
+      case "node" :: dir :: js :: wasm :: bare :: coreJs :: coreWasm :: Nil =>
+        val out = Path.of(dir)
+        Files.createDirectories(out)
+        val ok = benchNode(out, js, wasm, bare, coreJs, coreWasm)
+        System.exit(if ok then 0 else 1)
       case _ =>
-        System.err.println("usage: serve scala-ee-servlet | serve undertow-servlet | all <dir>")
+        System.err.println("usage: serve scala-ee-servlet | serve undertow-servlet | all <dir> | node <dir> <servlet main.js> <servlet main.mjs> <bare.mjs> <core main.js> <core main.mjs>")
         System.exit(2)
+
+  /** S3's half of B-S3 (docs/ARCHITECTURE.md 15.2): the servlet path on Node.js, linked to JavaScript and to WebAssembly,
+    * against a bare `node:http` handler; the core alone beside it, from the same run, to tell the container's share.
+    * Writes `b-s3-servlet.md` and `budgets-node.txt`; the floor is 0.65 of the bare handler on the first round.
+    */
+  private def benchNode(dir: Path, js: String, wasm: String, bare: String, coreJs: String, coreWasm: String): Boolean =
+    val warmup  = sys.env.get("S1_BENCH_WARMUP").map(_.toInt).getOrElse(8)
+    val seconds = sys.env.get("S1_BENCH_SECONDS").map(_.toInt).getOrElse(12)
+    val servers = Seq(
+      "node-http"             -> Seq("node", bare, "hello"),
+      "scala-ee-http-js"      -> Seq("node", coreJs, "bench-server"),
+      "scala-ee-servlet-js"   -> Seq("node", js, "bench-server"),
+      "scala-ee-http-wasm"    -> Seq("node", coreWasm, "bench-server"),
+      "scala-ee-servlet-wasm" -> Seq("node", wasm, "bench-server")
+    )
+    val node    = new String(new ProcessBuilder("node", "--version").redirectErrorStream(true).start().getInputStream.readAllBytes(), UTF_8).trim
+    val rounds  = Seq(64, 64, 4)
+    val lines   = mutable.ArrayBuffer.empty[String]
+    val results = mutable.Map.empty[(Int, String), Load.Result]
+    def log(s: String): Unit = { println(s); lines += s }
+    log("# S3: B-S3's servlet path, a 13-byte text/plain servlet response over kept-alive connections, the container on Node's engine against a bare node:http handler")
+    log("")
+    log(s"Node.js $node, ${Runtime.getRuntime.availableProcessors} processors, ${System.getProperty("os.name")}; load from a JVM on the " +
+      s"same machine; warm-up $warmup s, measured $seconds s; rounds with ${rounds.mkString(", ")} connections. The Scala.js programs " +
+      "are linked with fullLinkJS. The rows scala-ee-http-* are the core's handler alone, for the container's share. The ratios " +
+      "are judged on the first round, as in S1 (15.2).")
+    log("")
+    log("```")
+    for (connections, round) <- rounds.zipWithIndex; (kind, command) <- servers do
+      val child = new BenchMain.Child(command)
+      try
+        val r = Load.run(child.port, "/hello", connections, warmup, seconds)
+        results((round, kind)) = r
+        log(f"round ${round + 1} $kind%-22s ${r.show}")
+      finally child.stop()
+    log("```")
+    def ratio(round: Int, kind: String): Double = results((round, kind)).rps / results((round, "node-http")).rps
+    val jsRatio   = ratio(0, "scala-ee-servlet-js")
+    val wasmRatio = ratio(0, "scala-ee-servlet-wasm")
+    val errors    = results.values.forall(_.errors == 0)
+    val ok        = jsRatio >= 0.65 && wasmRatio >= 0.65
+    log("")
+    log(f"Round 1: the servlet path $jsRatio%.3f of node:http on JavaScript and $wasmRatio%.3f on WebAssembly; the core alone " +
+      f"${ratio(0, "scala-ee-http-js")}%.3f and ${ratio(0, "scala-ee-http-wasm")}%.3f. The servlet path is " +
+      f"${results((0, "scala-ee-servlet-js")).rps / results((0, "scala-ee-http-js")).rps}%.3f of its core on JavaScript and " +
+      f"${results((0, "scala-ee-servlet-wasm")).rps / results((0, "scala-ee-http-wasm")).rps}%.3f on WebAssembly.")
+    log(f"Round 2: ${ratio(1, "scala-ee-servlet-js")}%.3f and ${ratio(1, "scala-ee-servlet-wasm")}%.3f; round 3 (4 connections): " +
+      f"${ratio(2, "scala-ee-servlet-js")}%.3f and ${ratio(2, "scala-ee-servlet-wasm")}%.3f.")
+    Files.writeString(dir.resolve("b-s3-servlet.md"), lines.mkString("", "\n", "\n"), UTF_8)
+    val budgets = Seq(
+      f"B-S3 servlet path throughput: $jsRatio%.3f (JavaScript), $wasmRatio%.3f (WebAssembly) of node:http (floor 0.65): ${if ok then "within" else "MISSED"}",
+      s"B-S3 servlet path errors: ${if errors then "none" else "SOME"}",
+      if ok && errors then "result: PASS" else "result: FAIL"
+    )
+    Files.writeString(dir.resolve("budgets-node.txt"), budgets.mkString("", "\n", "\n"), UTF_8)
+    budgets.foreach(println)
+    ok && errors
 
   private def serveOurs(): Unit =
     val manager = Servlets.newContainer().addDeployment(Servlets.deployment.addServlet(Servlets.servlet("hello", new Hello).addMapping("/hello")))

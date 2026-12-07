@@ -13,8 +13,10 @@
 //   servlet      scala-ee-servlet (8): deployment and discovery, mapping, filters, listeners, the servlet context,
 //                request and response, error pages, dispatch; contracts A and B (7.3).
 //   servlet-tests the container's test programs, not published: the conformance program by chapter of Servlet 6.1 on the
-//                in-memory engine (four targets), the deployment problems as negative tests, the probes of B-S2 and B-S4.
-//   servlet-bench B-S1's servlet path against Undertow's servlet module (15.2), HotSpot only.
+//                in-memory engine (four targets), the deployment problems as negative tests, the probes of B-S2 and B-S4,
+//                the wire server and client of S3, the bench server of B-S3's servlet path.
+//   servlet-bench B-S1's servlet path against Undertow's servlet module (15.2), HotSpot only; B-S3's servlet path on
+//                Node.js against a bare node:http handler.
 //   s0/          the survey's proof of concept, a build of its own; untouched.
 //
 // Checks (all uncached, so that each run runs):
@@ -24,8 +26,10 @@
 //   forbiddenApiCheck  the class files of the shared code (4.2, 13): the core, and since S2 the API and the container
 //   servletConformanceCheck  the container's conformance program on four targets against servlet-tests/golden/ (same
 //                      variables)
-//   sourceScan         the sources of the shared code and the dependencies (4.1)
-//   benchCheck, servletBenchCheck  B-S1 and B-S3 (S1); B-S1's servlet path (S2)
+//   servletWireCheck   the container's wire tests (S3: uploads within and beyond the limits, forms, sessions, the
+//                      default servlet) against both engines, compared with servlet-tests/wire/
+//   sourceScan        the sources of the shared code and the dependencies (4.1)
+//   benchCheck, servletBenchCheck, servletNodeBenchCheck  B-S1 and B-S3 (S1); B-S1's servlet path (S2); B-S3's (S3)
 
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
@@ -171,6 +175,7 @@ lazy val servletBench = project
 
 lazy val conformanceCheck  = taskKey[Unit]("The core's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with http-tests/golden/.")
 lazy val servletConformanceCheck = taskKey[Unit]("The container's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with servlet-tests/golden/.")
+lazy val servletWireCheck  = taskKey[Unit]("The container's wire tests (uploads, forms, sessions, the default servlet) against the JVM's and Node's engines, compared with servlet-tests/wire/.")
 lazy val wireCheck         = taskKey[Unit]("The wire tests and the malformed-request corpus against the JVM's and Node's engines, compared with http-tests/wire/.")
 lazy val forbiddenApiCheck = taskKey[Unit]("The forbidden-API scan of the shared code's class files (docs/ARCHITECTURE.md 4.2, 13).")
 lazy val sourceScan        = taskKey[Unit]("The source and dependency scan of scala-ee-http (docs/ARCHITECTURE.md 4.1).")
@@ -178,6 +183,8 @@ lazy val sourceScan        = taskKey[Unit]("The source and dependency scan of sc
 lazy val benchCheck        = taskKey[Unit]("B-S1 and B-S3 (docs/ARCHITECTURE.md 15.2).")
 @transient
 lazy val servletBenchCheck = taskKey[Unit]("B-S1's servlet path against Undertow's servlet module (docs/ARCHITECTURE.md 15.2).")
+@transient
+lazy val servletNodeBenchCheck = taskKey[Unit]("B-S3's servlet path on Node.js against a bare node:http handler (docs/ARCHITECTURE.md 15.2).")
 
 lazy val root = project
   .in(file("."))
@@ -219,9 +226,27 @@ lazy val root = project
         Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
         sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
         base / "servlet-tests" / "golden",
-        base / "target" / "s2" / "conformance",
+        base / "target" / "servlet" / "conformance",
         streams.value.log,
-        title = "S2 conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the container's program by chapter of Servlet 6.1 on the in-memory engine, compared with servlet-tests/golden/"
+        title = "Servlet conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the container's program by chapter of Servlet 6.1 on the in-memory engine, compared with servlet-tests/golden/"
+      )
+    },
+    servletWireCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val jvmCp   = (servletTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (servletTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (servletTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (servletTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (servletTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val base    = (ThisBuild / baseDirectory).value
+      WireCheck.run(
+        jvmCp,
+        "com.anjunar.scalaee.servlet.tests.Main",
+        Seq("node-javascript" -> jsDir / "main.js", "node-wasm" -> wasmDir / "main.mjs"),
+        base / "servlet-tests" / "wire",
+        base / "target" / "servlet" / "wire",
+        streams.value.log,
+        title = "Servlet wire check (docs/ARCHITECTURE.md 18.2 S3, 18.3): uploads within and beyond the limits, forms, sessions and the default servlet over sockets against both engines, compared with servlet-tests/wire/"
       )
     },
     wireCheck := Def.uncached {
@@ -274,7 +299,9 @@ lazy val root = project
           subject = s"scala-ee-$label (JVM row)",
           own = "com/anjunar/scalaee/servlet/",
           exempt = Set("java/util/concurrent/atomic/"),
-          allowedPrefixes = Seq("java/io/", "com/anjunar/scalaee/http/", "com/anjunar/scalaee/reflection/")
+          allowedPrefixes = Seq("java/io/", "com/anjunar/scalaee/http/", "com/anjunar/scalaee/reflection/"),
+          // S3: the container's one piece of platform code, the temporary files of multipart and `Part.write` (8.8, 13).
+          skip = _.startsWith("com/anjunar/scalaee/servlet/container/internal/MultipartPlatform")
         )
     },
     sourceScan := Def.uncached {
@@ -303,5 +330,21 @@ lazy val root = project
     servletBenchCheck := Def.taskDyn {
       val base = (ThisBuild / baseDirectory).value
       (servletBench / Compile / run).toTask(" all " + (base / "target" / "s2" / "bench").getAbsolutePath)
+    }.value,
+    // S3's half of B-S3 (15.2): the servlet path on Node.js against a bare node:http handler, the core alone beside it.
+    // About 5 minutes; the results go to target/servlet/bench.
+    servletNodeBenchCheck := Def.taskDyn {
+      val _        = (servletTests.js(scalaV) / Compile / fullLinkJS).value
+      val jsDir    = (servletTests.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      val _        = (servletTestsWasm / Compile / fullLinkJS).value
+      val wasmDir  = (servletTestsWasm / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      val _        = (httpTests.js(scalaV) / Compile / fullLinkJS).value
+      val coreJs   = (httpTests.js(scalaV) / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      val _        = (httpTestsWasm / Compile / fullLinkJS).value
+      val coreWasm = (httpTestsWasm / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      val base     = (ThisBuild / baseDirectory).value
+      val args     = Seq(base / "target" / "servlet" / "bench", jsDir / "main.js", wasmDir / "main.mjs",
+        base / "http-bench" / "src" / "main" / "node" / "bare.mjs", coreJs / "main.js", coreWasm / "main.mjs")
+      (servletBench / Compile / run).toTask(" node " + args.map(_.getAbsolutePath).mkString(" "))
     }.value
   )

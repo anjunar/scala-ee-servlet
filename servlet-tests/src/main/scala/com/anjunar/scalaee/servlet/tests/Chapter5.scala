@@ -138,6 +138,36 @@ object Chapter5:
       say(s"bytes ${r.bytes.map(b => (b & 0xff).toHexString).mkString(" ")}")
     }
 
+    scenario("ch5-writer-encodings") {
+      // The writer encodes UTF-8, ISO-8859-1 and US-ASCII itself (8.8); every other charset goes through the platform's.
+      val euro     = "€"
+      val smile    = "😀"
+      val loneHigh = "\ud83d"
+      val loneLow  = "\ude00"
+      def hex(r: com.anjunar.scalaee.http.testing.TestResponse): String = r.bytes.map(b => f"${b & 0xff}%02x").mkString(" ")
+      def servlet(body: java.io.PrintWriter => Unit) = fn { (rq, rs) =>
+        rs.characterEncoding = rq.getParameter("cs").get
+        body(rs.writer)
+      }
+      val d = deploy(Servlets.deployment
+        .addServlet(Servlets.servlet("text", servlet(_.write("aä" + euro + smile))).addMapping("/text"))
+        .addServlet(Servlets.servlet("split", servlet { w =>
+          w.write(smile.substring(0, 1))
+          w.write(smile.substring(1))
+          w.write('ä'.toInt)
+          w.write(Array('x', 'y', 'z'), 1, 2)
+        }).addMapping("/split"))
+        .addServlet(Servlets.servlet("lone", servlet(_.write(loneHigh + "a" + loneLow + "b" + loneHigh))).addMapping("/lone"))
+        .addServlet(Servlets.servlet("long", servlet(w => w.write(("0123456789" + euro) * 500))).addMapping("/long")))
+      for cs <- Seq("UTF-8", "ISO-8859-1", "US-ASCII", "UTF-16BE") do
+        say(s"-- $cs: a, a-umlaut, the euro sign, a pair of surrogates; the pair in two writes, a char, a part of an array; surrogates alone")
+        say(s"text  ${hex(d.get(s"/text?cs=$cs"))}")
+        say(s"split ${hex(d.get(s"/split?cs=$cs"))}")
+        say(s"lone  ${hex(d.get(s"/lone?cs=$cs"))}")
+        val long = d.get(s"/long?cs=$cs")
+        say(s"long  ${long.bytes.length} bytes, events ${long.events.size}, ends ${long.bytes.takeRight(4).map(b => f"${b & 0xff}%02x").mkString(" ")}")
+    }
+
     scenario("ch5-redirects") {
       def redirect(body: HttpServletResponse => Unit) = fn((_, rs) => body(rs))
       val info = Servlets.deployment.setContextPath("/app")

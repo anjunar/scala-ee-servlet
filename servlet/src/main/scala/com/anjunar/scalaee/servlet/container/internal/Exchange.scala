@@ -14,14 +14,75 @@ import com.anjunar.scalaee.servlet.http.*
 private[container] object Text:
   def lower(s: String): String = s.map(c => if c >= 'A' && c <= 'Z' then (c + 32).toChar else c)
 
+  /** The pieces between semicolons, as `String.split` gives them (no empty pieces at the end), without the regular
+    * expression that `split` compiles on every call on Scala.js: this runs for every response (B-S3).
+    */
+  private def pieces(value: String): Seq[String] =
+    val out  = mutable.ArrayBuffer.empty[String]
+    var from = 0
+    var at   = value.indexOf(';')
+    while at >= 0 do
+      out += value.substring(from, at)
+      from = at + 1
+      at = value.indexOf(';', from)
+    out += value.substring(from)
+    while out.length > 1 && out.last.isEmpty do out.remove(out.length - 1)
+    if out.length == 1 && out.head.isEmpty && value.nonEmpty then out.clear()
+    out.toSeq
+
+  private def isCharset(piece: String): Boolean = lower(piece).startsWith("charset=")
+
   /** The value of a `charset` parameter of a media type, unquoted. */
   def charsetOf(contentType: String): Option[String] =
-    contentType.split(';').iterator.drop(1).map(_.trim).find(p => lower(p).startsWith("charset="))
-      .map(_.substring(8).trim.stripPrefix("\"").stripSuffix("\"")).filter(_.nonEmpty)
+    if contentType.indexOf(';') < 0 then None
+    else
+      pieces(contentType).iterator.drop(1).map(_.trim).find(isCharset)
+        .map(_.substring(8).trim.stripPrefix("\"").stripSuffix("\"")).filter(_.nonEmpty)
 
   /** The media type without its `charset` parameter; other parameters are kept. */
   def withoutCharset(contentType: String): String =
-    contentType.split(';').iterator.map(_.trim).filterNot(p => lower(p).startsWith("charset=")).mkString(";")
+    if contentType.indexOf(';') < 0 then
+      val one = contentType.trim
+      if one.length >= 8 && isCharset(one) then "" else one
+    else pieces(contentType).iterator.map(_.trim).filterNot(isCharset).mkString(";")
+
+  /** The media type of a `Content-Type` or the disposition of a `Content-Disposition`: lower case, without parameters. */
+  def mediaType(value: String): String =
+    val semicolon = value.indexOf(';')
+    lower((if semicolon < 0 then value else value.substring(0, semicolon)).trim)
+
+  /** The parameters of a header value after its first `;`, names in lower case; a quoted value is unquoted, and of
+    * the backslash escapes only `\"` and `\\` are read, so that a Windows path in a file name stays what it is.
+    */
+  def parameters(value: String): Seq[(String, String)] =
+    val out = mutable.ArrayBuffer.empty[(String, String)]
+    val n   = value.length
+    var i   = value.indexOf(';')
+    while i >= 0 && i < n do
+      i += 1
+      val start = i
+      while i < n && value.charAt(i) != '=' && value.charAt(i) != ';' do i += 1
+      val name = lower(value.substring(start, i).trim)
+      if i < n && value.charAt(i) == '=' then
+        i += 1
+        if i < n && value.charAt(i) == '"' then
+          i += 1
+          val b = new java.lang.StringBuilder
+          while i < n && value.charAt(i) != '"' do
+            if value.charAt(i) == '\\' && i + 1 < n && (value.charAt(i + 1) == '"' || value.charAt(i + 1) == '\\') then
+              b.append(value.charAt(i + 1))
+              i += 2
+            else
+              b.append(value.charAt(i))
+              i += 1
+          while i < n && value.charAt(i) != ';' do i += 1
+          out += name -> b.toString
+        else
+          val from = i
+          while i < n && value.charAt(i) != ';' do i += 1
+          out += name -> value.substring(from, i).trim
+      else if name.nonEmpty then out += name -> ""
+    out.toSeq
 
   def checkCharset(name: String): Charset =
     try Charset.forName(name)
@@ -64,6 +125,14 @@ private[container] final class ContainerRequest(
   private var stream: ServletInputStream                     = null
   private var bufferedReader: BufferedReader                 = null
   private var id: String                                     = null
+  private var params: Map[String, Seq[String]]               = null
+  private var paramFailure: RuntimeException                 = null
+  private var partList: Seq[ContainerPart]                   = null
+  private var partsFailure: Throwable                        = null
+  /** The parameters or the parts took the body: the stream and the reader are empty (Spec 3.1.1). */
+  private var bodyTaken                                      = false
+  /** The servlet a forward or an include is running, for its multipart configuration. */
+  var dispatchServlet: ServletEntry                          = null
   /** Whether the filters of the request's chain and its servlet allow `startAsync`. */
   var asyncSupported: Boolean = false
   /** Set once the request listeners were told of the request, so that they are told of its end. */
@@ -164,7 +233,7 @@ private[container] final class ContainerRequest(
     if encoding == null then encoding = contentType.flatMap(Text.charsetOf)
     encoding
   def characterEncoding_=(value: String): Unit =
-    if bufferedReader == null then
+    if bufferedReader == null && params == null then
       Text.checkCharset(value)
       encoding = Some(value)
 
@@ -177,6 +246,7 @@ private[container] final class ContainerRequest(
   private def openStream(): ServletInputStream =
     if stream == null then
       stream = body match
+        case _ if bodyTaken => new BodyStream(new ByteArrayInputStream(Array.emptyByteArray))
         case Some(bytes) => new BodyStream(new ByteArrayInputStream(bytes))
         case None        => new BodyStream(exchange.startBlocking().inputStream)
     stream
@@ -188,9 +258,64 @@ private[container] final class ContainerRequest(
       bufferedReader = new BufferedReader(new InputStreamReader(openStream(), cs))
     bufferedReader
 
-  // -- parameters (Spec 3.1): the query in S2; a form body joins in S3 --------------------------------------------------------
+  // -- parameters (Spec 3.1): the query, then the body of a form or the text parts of a multipart request -----------------------
 
-  def parameterMap: Map[String, Seq[String]]        = exchange.queryParameters
+  /** Read once, on the first call of the parameter family. A body that cannot be read as parameters throws an
+    * `IllegalStateException` here and on every later call (Servlet 6.1), answered with 400 or 413 when nothing handles it.
+    */
+  def parameterMap: Map[String, Seq[String]] =
+    if paramFailure != null then throw paramFailure
+    if params == null then
+      try params = loadParameters()
+      catch
+        case e: RuntimeException =>
+          paramFailure = e
+          throw e
+    params
+
+  private def loadParameters(): Map[String, Seq[String]] =
+    val query = exchange.queryParameters
+    val max   = info.maxParameters
+    var count = 0
+    if query.nonEmpty then
+      query.valuesIterator.foreach(count += _.size)
+      if count > max then throw new RequestBodyException(400, s"the request has more than $max parameters")
+    val media = if method == "POST" && stream == null && bufferedReader == null then contentType.map(Text.mediaType).getOrElse("") else ""
+    // The parts may have been read already; a form body is read here and nowhere else.
+    val form      = media == "application/x-www-form-urlencoded" && !bodyTaken
+    val multipart = media == "multipart/form-data" && multipartConfig.isDefined
+    if !form && !multipart then query
+    else
+      val merged = mutable.LinkedHashMap.empty[String, mutable.ArrayBuffer[String]]
+      query.foreach((k, v) => merged.update(k, mutable.ArrayBuffer.from(v)))
+      if multipart then
+        val fields =
+          try parts.collect { case p: ContainerPart if p.submittedFileName.isEmpty => p }
+          catch
+            case e: IllegalStateException => throw e
+            case e: com.anjunar.scalaee.http.HttpStatusException => throw new RequestBodyException(e.status, e.getMessage, e)
+            case e: (java.io.IOException | ServletException) => throw new RequestBodyException(400, e.getMessage, e)
+        val cs = charset
+        fields.foreach { p =>
+          count += 1
+          if count > max then throw new RequestBodyException(400, s"the request has more than $max parameters")
+          merged.getOrElseUpdate(p.name, mutable.ArrayBuffer.empty) += p.text(cs)
+        }
+      else
+        val cs    = charset
+        val bytes =
+          try
+            body.getOrElse {
+              val in = exchange.startBlocking().inputStream
+              in.readAllBytes()
+            }
+          catch
+            case e: com.anjunar.scalaee.http.HttpStatusException => throw new RequestBodyException(e.status, e.getMessage, e)
+            case e: java.io.IOException => throw new RequestBodyException(400, s"the form body could not be read: ${e.getMessage}", e)
+        bodyTaken = true
+        Forms.parse(bytes, cs, merged, count, max)
+      merged.view.mapValues(_.toSeq).toMap
+
   def getParameter(name: String): Option[String]    = parameterMap.get(name).flatMap(_.headOption)
   def getParameterValues(name: String): Seq[String] = parameterMap.getOrElse(name, Nil)
   def parameterNames: Seq[String]                   = parameterMap.keys.toSeq
@@ -212,7 +337,7 @@ private[container] final class ContainerRequest(
   def isAsyncSupported: Boolean = asyncSupported
   def asyncContext: AsyncContext = throw new IllegalStateException("the request is not asynchronous")
 
-  // -- security (Q-S7), sessions and parts (S3), upgrade (S4) ---------------------------------------------------------------
+  // -- security (Q-S7) ------------------------------------------------------------------------------------------------------
 
   def userPrincipal: Option[UserPrincipal] = None
   def remoteUser: Option[String]           = None
@@ -220,14 +345,78 @@ private[container] final class ContainerRequest(
 
   private def notYet(what: String, phase: String) =
     new UnsupportedOperationException(s"$what arrives with $phase (docs/ARCHITECTURE.md 18.2)")
-  def getSession(create: Boolean): Option[HttpSession] = throw notYet("HttpSession", "S3")
-  def getSession(): HttpSession                        = throw notYet("HttpSession", "S3")
-  def changeSessionId(): String                        = throw notYet("HttpSession", "S3")
-  def requestedSessionId: Option[String]               = throw notYet("HttpSession", "S3")
-  def isRequestedSessionIdValid: Boolean               = throw notYet("HttpSession", "S3")
-  def isRequestedSessionIdFromCookie: Boolean          = throw notYet("HttpSession", "S3")
-  def parts: Seq[Part]                                 = throw notYet("multipart", "S3")
-  def getPart(name: String): Option[Part]              = throw notYet("multipart", "S3")
+
+  // -- sessions (Spec ch. 7; 9) ---------------------------------------------------------------------------------------------
+
+  private var session: ContainerSession = null
+
+  /** One view per request, while the session lives; after `invalidate`, a new session may be created (Spec 7.3). */
+  def getSession(create: Boolean): Option[HttpSession] =
+    if session != null && session.isLive then Some(session)
+    else
+      val sessions = manager.runtime.sessions
+      session = sessions.find(exchange).orNull
+      if session == null && create then
+        if response.isCommitted then
+          throw new IllegalStateException("getSession(true) after the response was committed: the cookie cannot be set (Spec 7.1)")
+        session = sessions.create(exchange)
+      Option(session)
+  def getSession(): HttpSession = getSession(true).get
+  def changeSessionId(): String =
+    getSession(false) match
+      case Some(s: ContainerSession) => s.changeId(exchange)
+      case _ => throw new IllegalStateException("changeSessionId: the request has no session (Spec 7.1)")
+  def requestedSessionId: Option[String] = manager.runtime.sessions.requestedId(exchange)
+  /** Whether the id the client sent names a session of the store that lives. */
+  def isRequestedSessionIdValid: Boolean =
+    requestedSessionId.exists(id => manager.runtime.sessions.sessionManager.find(id).isDefined)
+  /** The id travels by cookie only (9.2). */
+  def isRequestedSessionIdFromCookie: Boolean = requestedSessionId.isDefined
+
+  // -- parts (Spec 3.2; 8.8) ------------------------------------------------------------------------------------------------
+
+  private def multipartConfig: Option[MultipartConfigElement] =
+    val servlet = if dispatchServlet != null then dispatchServlet else matched.servlet
+    servlet.info.multipartConfig.orElse(info.defaultMultipartConfig)
+
+  /** Parsed once. `ServletException` for a request that is not `multipart/form-data`; `IllegalStateException` without a
+    * multipart configuration or beyond one of its limits (413); `IOException` for a malformed body (400).
+    */
+  def parts: Seq[Part] =
+    if partsFailure != null then throw partsFailure
+    if partList == null then
+      try partList = loadParts()
+      catch
+        case scala.util.control.NonFatal(t) =>
+          partsFailure = t
+          throw t
+    partList
+  def getPart(name: String): Option[Part] = parts.find(_.name == name)
+
+  private def loadParts(): Seq[ContainerPart] =
+    val declared = contentType.getOrElse("")
+    if Text.mediaType(declared) != "multipart/form-data" then throw new ServletException("the request is not multipart/form-data (Spec 3.2)")
+    val servlet = if dispatchServlet != null then dispatchServlet else matched.servlet
+    val config  = multipartConfig.getOrElse(
+      throw new IllegalStateException(s"servlet ${servlet.name} has no multipart configuration (Spec 3.2)"))
+    if stream != null || bufferedReader != null || bodyTaken then
+      throw new IllegalStateException("the body was read before the parts were asked for")
+    val boundary = Text.parameters(declared).collectFirst { case ("boundary", b) if b.nonEmpty => b }
+      .getOrElse(throw Multipart.malformed("multipart/form-data without a boundary"))
+    if config.maxRequestSize >= 0 && contentLength.exists(_ > config.maxRequestSize) then
+      throw Multipart.tooLarge(s"the request is larger than the ${config.maxRequestSize} bytes its multipart configuration allows")
+    val limits = new Multipart.Limits(config.maxRequestSize, config.maxFileSize, info.maxParts, info.maxPartHeaderSize)
+    bodyTaken = true
+    val parsed = body match
+      case Some(bytes) => Multipart.parse(new ByteArrayInputStream(bytes), boundary, limits, _ => new Multipart.SliceSink(bytes))
+      case None =>
+        Multipart.parse(exchange.startBlocking().inputStream, boundary, limits,
+          head => new Multipart.StoreSink(config.fileSizeThreshold, head.fileName.isDefined, config.location))
+    val list = parsed.map((head, data) => new ContainerPart(head, data, config.location))
+    // The storage of the parts ends with the request.
+    exchange.addExchangeCompleteListener(_ => list.foreach(p => try p.delete() catch case scala.util.control.NonFatal(_) => ()))
+    list
+
   def upgrade[T <: HttpUpgradeHandler](handlerClass: ClassDescriptor[T]): T = throw notYet("upgrade", "S4")
   /** The core reads no trailers in 1.0: the map is empty once the body is read. */
   def trailerFields: Map[String, String] = Map.empty
@@ -261,6 +450,8 @@ private[container] final class ContainerResponse(
   private var pending                         = 0L
   /** `sendError`, `sendRedirect`, a forward that ended or a reached `Content-Length`: later output is ignored. */
   private var closed                          = false
+  /** The default servlet gave the exchange to the core, which sends a resource and ends it (8.4). */
+  private var handedOver                      = false
   /** The error `sendError` asked for, answered when the request ends (8.7). */
   var pendingError: Option[(Int, String)]     = None
 
@@ -337,11 +528,113 @@ private[container] final class ContainerResponse(
       if stream != null && !usingWriter then throw new IllegalStateException("getOutputStream() was called before getWriter()")
       val cs = Text.checkCharset(characterEncoding)
       usingWriter = true
-      printWriter = new PrintWriter(new OutputStreamWriter(rawStream, cs), false):
+      val out: java.io.Writer = cs.name match
+        case "UTF-8"      => new DirectWriter(0)
+        case "ISO-8859-1" => new DirectWriter(1)
+        case "US-ASCII"   => new DirectWriter(2)
+        case _            => new OutputStreamWriter(rawStream, cs)
+      printWriter = new PrintWriter(out, false):
         // Closing the writer ends the response as closing the stream does, without the flush a writer does first, so
         // that a response that fits the buffer keeps its Content-Length (as Undertow's close does).
         override def close(): Unit = if !draining then closeOutput()
     printWriter
+
+  /** The writer for the three charsets nearly every response uses. It encodes straight into the response's buffer, where
+    * `OutputStreamWriter` brings an encoder and a buffer of its own for every response (B-S3, B-S4), and it is the same
+    * code on every platform. A surrogate without its partner and a character the charset lacks become `?`, as the JDK's
+    * encoder replaces them; a high surrogate at the end of a write waits for the next one.
+    */
+  private final class DirectWriter(kind: Int) extends java.io.Writer:
+    private var high: Char       = 0
+    private var out: Array[Byte] = null
+    private var n                = 0
+
+    /** Room for `chars` characters: at most three bytes each, and four for one that completes a waiting surrogate. */
+    private def room(chars: Int): Unit =
+      val need = chars * 3 + 4
+      if out == null || out.length < need then out = new Array[Byte](need)
+
+    private def emit(): Unit =
+      if n > 0 then
+        val k = n
+        n = 0
+        bytes(out, 0, k)
+
+    private def put(c: Char): Unit =
+      if high == 0 then plain(c)
+      else
+        val h = high
+        high = 0
+        if !Character.isLowSurrogate(c) then
+          // The high surrogate had no partner.
+          out(n) = '?'
+          n += 1
+          plain(c)
+        else if kind == 0 then
+          val cp = Character.toCodePoint(h, c)
+          out(n) = (0xf0 | (cp >> 18)).toByte
+          out(n + 1) = (0x80 | ((cp >> 12) & 0x3f)).toByte
+          out(n + 2) = (0x80 | ((cp >> 6) & 0x3f)).toByte
+          out(n + 3) = (0x80 | (cp & 0x3f)).toByte
+          n += 4
+        else
+          out(n) = '?'
+          n += 1
+
+    private def plain(c: Char): Unit =
+      if c < 0x80 then
+        out(n) = c.toByte
+        n += 1
+      else if Character.isHighSurrogate(c) then high = c
+      else if Character.isLowSurrogate(c) then
+        out(n) = '?'
+        n += 1
+      else if kind == 0 then
+        if c < 0x800 then
+          out(n) = (0xc0 | (c >> 6)).toByte
+          out(n + 1) = (0x80 | (c & 0x3f)).toByte
+          n += 2
+        else
+          out(n) = (0xe0 | (c >> 12)).toByte
+          out(n + 1) = (0x80 | ((c >> 6) & 0x3f)).toByte
+          out(n + 2) = (0x80 | (c & 0x3f)).toByte
+          n += 3
+      else
+        out(n) = if kind == 1 && c < 0x100 then c.toByte else '?'
+        n += 1
+
+    override def write(c: Int): Unit =
+      room(1)
+      put(c.toChar)
+      emit()
+
+    def write(chars: Array[Char], off: Int, len: Int): Unit =
+      var i   = off
+      val end = off + len
+      while i < end do
+        val stop = math.min(end, i + 2048)
+        room(stop - i)
+        while i < stop do
+          put(chars(i))
+          i += 1
+        emit()
+
+    override def write(s: String): Unit = write(s, 0, s.length)
+
+    override def write(s: String, off: Int, len: Int): Unit =
+      var i   = off
+      val end = off + len
+      while i < end do
+        val stop = math.min(end, i + 2048)
+        room(stop - i)
+        while i < stop do
+          put(s.charAt(i))
+          i += 1
+        emit()
+
+    /** The servlet flushes its writer: the response is flushed, as through the stream. */
+    def flush(): Unit = if !draining then flushBuffer()
+    def close(): Unit = ()
 
   def bufferSize: Int = size
   def bufferSize_=(value: Int): Unit =
@@ -449,7 +742,8 @@ private[container] final class ContainerResponse(
     if !exchange.isComplete then
       drainWriter()
       closed = true
-      finish()
+      // An error the target of a forward asked for is answered when the request ends (8.7).
+      if pendingError.isEmpty then finish()
 
   /** Clears the error state so that an error page can write the answer (8.7). */
   def beginErrorPage(): Unit =
@@ -474,9 +768,18 @@ private[container] final class ContainerResponse(
       val b = text.getBytes(java.nio.charset.StandardCharsets.UTF_8)
       bytes(b, 0, b.length)
 
+  /** Whether nothing was written yet, so that the core may answer in the response's place. */
+  def canHandOver: Boolean =
+    !isCommitted && { drainWriter(); count == 0 }
+
+  /** The core answers from here on: the response takes no more output and does not end the exchange. */
+  def handOver(): Unit =
+    handedOver = true
+    closed = true
+
   /** Ends the exchange: what is buffered goes out, with a `Content-Length` when nothing was sent yet. */
   def finish(): Unit =
-    if !exchange.isComplete then
+    if !handedOver && !exchange.isComplete then
       drainWriter()
       if !exchange.isResponseStarted then
         prepareHead()

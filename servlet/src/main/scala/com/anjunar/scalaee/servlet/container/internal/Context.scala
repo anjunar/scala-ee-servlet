@@ -197,14 +197,18 @@ private[container] final class Listeners:
   val contextAttributeListeners = scala.collection.mutable.ArrayBuffer.empty[ServletContextAttributeListener]
   val requestListeners          = scala.collection.mutable.ArrayBuffer.empty[ServletRequestListener]
   val requestAttributeListeners = scala.collection.mutable.ArrayBuffer.empty[ServletRequestAttributeListener]
-  val sessionListeners          = scala.collection.mutable.ArrayBuffer.empty[com.anjunar.scalaee.servlet.EventListener]
+  val httpSessionListeners          = scala.collection.mutable.ArrayBuffer.empty[com.anjunar.scalaee.servlet.http.HttpSessionListener]
+  val httpSessionAttributeListeners = scala.collection.mutable.ArrayBuffer.empty[com.anjunar.scalaee.servlet.http.HttpSessionAttributeListener]
+  val httpSessionIdListeners        = scala.collection.mutable.ArrayBuffer.empty[com.anjunar.scalaee.servlet.http.HttpSessionIdListener]
 
   def add(l: com.anjunar.scalaee.servlet.EventListener): Unit =
     l match { case x: ServletContextListener => contextListeners += x; case _ => () }
     l match { case x: ServletContextAttributeListener => contextAttributeListeners += x; case _ => () }
     l match { case x: ServletRequestListener => requestListeners += x; case _ => () }
     l match { case x: ServletRequestAttributeListener => requestAttributeListeners += x; case _ => () }
-    if Listeners.isSessionListener(l) then sessionListeners += l
+    l match { case x: com.anjunar.scalaee.servlet.http.HttpSessionListener => httpSessionListeners += x; case _ => () }
+    l match { case x: com.anjunar.scalaee.servlet.http.HttpSessionAttributeListener => httpSessionAttributeListeners += x; case _ => () }
+    l match { case x: com.anjunar.scalaee.servlet.http.HttpSessionIdListener => httpSessionIdListeners += x; case _ => () }
 
 private[container] object Listeners:
   import com.anjunar.scalaee.servlet.http.*

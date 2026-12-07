@@ -1,0 +1,18 @@
+  changeSessionId without a session: throws IllegalStateException (changeSessionId: the request has no session (Spec 7.1))
+  first: created
+  second: created
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=<id1>; Path=/; HttpOnly; SameSite=Lax
+  first: id changed from <id1> to <id2>
+  second: id changed from <id1> to <id2>
+  changed <id1> to <id2>; the view follows true; user Some(anonymous); new false
+  requested Some(<id1>); valid false; from cookie true
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=<id2>; Path=/; HttpOnly; SameSite=Lax
+  -- the old id names nothing; the new one names the session
+  old false; new true
+  -- invalidate: listeners in reverse order, and the cookie is cleared
+  second: destroyed
+  first: destroyed
+  status 200; events head 200 length=0 | end
+  headers Set-Cookie: JSESSIONID=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax
