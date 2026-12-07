@@ -82,6 +82,12 @@ trait ServletRequest:
   /** Whether the container read the whole body before calling the servlet (contract B of 7.3). */
   def isBodyBuffered: Boolean
 
+  /** The timers and the clock of the request's server (XR-RS1 point 9): `now()` in milliseconds since the epoch, and
+    * `schedule`, whose task runs on the server's timer execution, not as a turn of this request; use
+    * `AsyncContext.schedule` for that. The test kit's manual clock drives both.
+    */
+  def scheduler: com.anjunar.scalaee.http.spi.Scheduler
+
 /** A response, independent of the protocol (Spec ch. 5). */
 trait ServletResponse:
   /** The charset of the writer: set explicitly, through `contentType` or the deployment's default (UTF-8). */
@@ -202,11 +208,47 @@ object LanguageTag:
     }
     entries.sortBy(e => (-e._2, e._3)).map(_._1).distinct
 
-/** The authenticated user of a request (11.1), in place of `java.security.Principal`. The container sets none in 1.0
-  * (Q-S7): a filter that authenticates wraps the request.
-  */
+/** The authenticated user of a request (11.1), in place of `java.security.Principal`. */
 trait UserPrincipal:
   def name: String
+
+object UserPrincipal:
+  def apply(name: String): UserPrincipal =
+    val n = name
+    new UserPrincipal:
+      def name: String              = n
+      override def toString: String = s"UserPrincipal($n)"
+
+/** Who a request is authenticated as (Q-S7, XR-RS1 point 10): the principal, how, and its roles. An authentication
+  * mechanism the application installs sets it: a filter with `HttpServletRequest.setAuthentication`, or a handler of
+  * the core in front of the deployment with the exchange attachment `Authentication.Key`. The container checks no
+  * credentials and declares no roles itself (no `login` or `authenticate` in 1.0).
+  */
+trait Authentication:
+  def principal: UserPrincipal
+  /** `BASIC`, `FORM`, `CLIENT_CERT`, `DIGEST` or a mechanism's own name. */
+  def authType: String
+  def isUserInRole(role: String): Boolean
+
+object Authentication:
+  /** The exchange attachment a core handler sets; the request's `setAuthentication` sets the same. */
+  val Key: com.anjunar.scalaee.http.AttachmentKey[Authentication] =
+    com.anjunar.scalaee.http.AttachmentKey[Authentication]("scala-ee.servlet.authentication")
+
+  val BasicAuth      = "BASIC"
+  val FormAuth       = "FORM"
+  val ClientCertAuth = "CLIENT_CERT"
+  val DigestAuth     = "DIGEST"
+
+  /** A user `name` in a fixed set of `roles`. */
+  def apply(name: String, authType: String, roles: Set[String]): Authentication =
+    val p = UserPrincipal(name)
+    val t = authType
+    new Authentication:
+      def principal: UserPrincipal            = p
+      def authType: String                    = t
+      def isUserInRole(role: String): Boolean = roles.contains(role)
+      override def toString: String           = s"Authentication($name, $t, ${roles.toSeq.sorted.mkString(",")})"
 
 /** Wraps a request and delegates everything (Spec 6.2.2); a filter overrides what it changes. */
 class ServletRequestWrapper(private var wrapped: ServletRequest) extends ServletRequest:
@@ -257,6 +299,7 @@ class ServletRequestWrapper(private var wrapped: ServletRequest) extends Servlet
   def protocolRequestId: String                          = wrapped.protocolRequestId
   def servletConnection: ServletConnection               = wrapped.servletConnection
   def isBodyBuffered: Boolean                            = wrapped.isBodyBuffered
+  def scheduler: com.anjunar.scalaee.http.spi.Scheduler  = wrapped.scheduler
 
 /** Wraps a response and delegates everything (Spec 6.2.2). */
 class ServletResponseWrapper(private var wrapped: ServletResponse) extends ServletResponse:

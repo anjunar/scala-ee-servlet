@@ -95,6 +95,8 @@ final class TestResponse:
   var aborted: Option[String]        = None
   var upgraded                       = false
   val events                         = mutable.ArrayBuffer.empty[String]
+  /** What the engine tells when the client goes away (`InMemoryEngine.disconnect`), once the core watches. */
+  private[testing] var gone: () => Unit = null
 
   def header(name: String): Option[String] = headers.find(h => Ascii.equalsIgnoreCase(h._1, name)).map(_._2)
   def headerValues(name: String): Seq[String] = headers.filter(h => Ascii.equalsIgnoreCase(h._1, name)).map(_._2)
@@ -137,6 +139,20 @@ final class InMemoryEngine(
     held.clear()
     if autoRun then scheduler.runAll()
     n
+
+  /** The client of `response` goes away (XR-RS1 point 10): the exchange, if it is still open after its root handler,
+    * is told on its execution (posted; run before this returns with `autoRun`). Records "client gone". False if the
+    * response had already ended or was aborted, or nothing watches.
+    */
+  def disconnect(response: TestResponse): Boolean =
+    if response.complete || response.aborted.nonEmpty || response.gone == null then false
+    else
+      response.events += "client gone"
+      val g = response.gone
+      response.gone = null
+      scheduler.post(response, g)
+      if autoRun then scheduler.runAll()
+      true
 
   /** Serves one request; the response may still be open if the handler dispatched it. */
   def send(request: TestRequest): TestResponse =
@@ -220,6 +236,7 @@ private final class InMemoryConnection(request: TestRequest, response: TestRespo
     response.events += "abort"
 
   def execute(task: () => Unit): Unit = sched.post(response, task)
+  override def watchClient(gone: () => Unit): Unit = response.gone = gone
   def canBlock: Boolean               = blocking
 
   def blockingInput(): InputStream =

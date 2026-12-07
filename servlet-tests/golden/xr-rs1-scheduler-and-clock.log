@@ -1,0 +1,21 @@
+  -- AsyncContext.schedule: a later turn after 5 s on the manual clock
+  in the first turn: now 0 ms after the start
+  status 0; events 
+  open
+  after 4999 ms:
+  status 0; events 
+  open
+  scheduled turn: now 5000 ms; async started true
+  later: onComplete
+  after 5000 ms:
+  status 200; events head 200 length=18 | body 18 | end
+  body 'after five seconds'
+  -- a cancelled task does not run
+  status 200; events head 200 length=29 | body 29 | end
+  body 'the cancelled one did not run'
+  -- a task of a request that completed does not run
+  status 200; events head 200 length=17 | body 17 | end
+  body 'completed at once'
+  -- the request's clock in a synchronous request, after 8 s
+  status 200; events head 200 length=8 | body 8 | end
+  body 'now 8000'

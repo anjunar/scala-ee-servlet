@@ -118,6 +118,7 @@ final class HttpServerExchange private[http] (
   private val committing                = new AtomicBoolean(false)
   private val started                   = new AtomicBoolean(false)
   private val complete                  = new AtomicBoolean(false)
+  private var gone                      = false
   private var dispatched                = false
   private var resumed                   = false
   private var dispatchTask: HttpHandler = null
@@ -134,6 +135,11 @@ final class HttpServerExchange private[http] (
 
   def isResponseStarted: Boolean = started.get
   def isComplete: Boolean        = complete.get
+  /** The client went away before the response ended (XR-RS1 point 10): the engine saw its connection close while the
+    * exchange was open after the root handler. The exchange is then complete, its connection closed, and the
+    * completion listeners have run or are running; nothing was reported to the error listener.
+    */
+  def isClientGone: Boolean      = gone
   def isDispatched: Boolean      = dispatched
   /** Reads or writes with callbacks are under way: they keep the exchange open when the handler returns (rule 1). */
   def isResumed: Boolean         = resumed
@@ -312,6 +318,14 @@ final class HttpServerExchange private[http] (
       if blocking != null then blocking.discard()
       endExchange()
     else abortQuietly(t)
+
+  /** The engine saw the client go away (`ExchangeConnection.watchClient`): the exchange ends as aborted, with
+    * `isClientGone` set before the completion listeners run. Not a failure of the server: not reported.
+    */
+  private[http] def clientGone(): Unit =
+    if !complete.get then
+      gone = true
+      abortQuietly(new ClientAbortException("the client closed the connection before the response ended"))
 
   /** Ends the exchange by closing its connection; the completion listeners run as for an exchange that ended. */
   private def abortQuietly(t: Throwable): Unit =

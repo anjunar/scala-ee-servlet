@@ -108,6 +108,7 @@ object Program:
     Asynchronous.register()
     NonBlocking.register()
     Modules.register()
+    XrRs1.register()
     for (name, body) <- scenarios do
       println(s"=== $name")
       ids.clear()

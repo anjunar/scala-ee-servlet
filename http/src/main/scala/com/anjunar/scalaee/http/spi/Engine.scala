@@ -97,6 +97,13 @@ trait ExchangeConnection:
   def upgrade(listener: UpgradedConnection => Unit): Unit =
     throw new UnsupportedOperationException("this engine has no upgrade")
 
+  /** Watches for the client going away while the exchange is open after its root handler returned (XR-RS1 point 10):
+    * `gone` runs once, on the exchange's execution, when the connection closes or the client ends its side before the
+    * response ended. Called by the core at most once per exchange; the engine stops watching when the response ends.
+    * An engine that cannot tell does nothing (the default).
+    */
+  def watchClient(gone: () => Unit): Unit = ()
+
   def sourceAddress: SocketAddress
   def destinationAddress: SocketAddress
   def secure: Boolean

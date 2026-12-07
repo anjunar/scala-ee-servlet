@@ -129,6 +129,26 @@ object ServletWireClient:
         println(clean(s"$name: ${a.status}${if headers.isEmpty then "" else headers.mkString("; ", "; ", "")}; $body"))
     answer.toOption
 
+  /** Sends a request to `/app/gone`, which goes asynchronous and answers nothing, and closes the connection; then asks
+    * what its listener heard, until it heard the end or two seconds passed.
+    */
+  private def clientGone(port: Int): Unit =
+    val socket = new Socket()
+    try
+      socket.connect(new InetSocketAddress("127.0.0.1", port), 5000)
+      val out = socket.getOutputStream
+      out.write("GET /app/gone HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(ISO_8859_1))
+      out.flush()
+      Thread.sleep(300)
+    finally socket.close()
+    var heard = ""
+    var tries = 0
+    while !heard.contains("onComplete") && tries < 20 do
+      Thread.sleep(100)
+      heard = send(port, request("GET", "/app/gone-report")).toOption.map(a => new String(a.body, UTF_8)).getOrElse("")
+      tries += 1
+    println(clean(s"client-gone: $heard"))
+
   def run(port: Int): Unit =
     def get(name: String, target: String, headers: Seq[(String, String)] = Nil, show: Seq[String] = Nil) =
       line(name, port, request("GET", target, headers), show)
@@ -193,5 +213,8 @@ object ServletWireClient:
     line("stream-chunked", port, request("POST", "/app/stream", Nil, content(100000), chunkSize = 7000))
     line("stream-over-the-entity-limit", port, request("POST", "/app/stream", Nil, content(600000)))
     get("large-response-with-flushes", "/app/large", show = Seq("Transfer-Encoding"))
+
+    println("=== the client goes away from an asynchronous request (XR-RS1 point 10)")
+    clientGone(port)
 
     send(port, request("GET", "/app/shutdown"))

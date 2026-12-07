@@ -36,6 +36,10 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
   /** The attributes of the first asynchronous dispatch, kept for the later ones (Spec 9.7.2). */
   private var asyncAttributes: Map[String, Any] = null
 
+  // XR-RS1 point 10: the core tells an exchange left open after its first turn that its client went away; the request
+  // hears it as `onError` with a `ClientAbortException`, then completes.
+  exchange.addExchangeCompleteListener(e => if e.isClientGone then clientGone())
+
   // -- the turns ---------------------------------------------------------------------------------------------------------
 
   def isCompleted: Boolean = state == Completed
@@ -140,7 +144,8 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
   private def completeNow(): Unit =
     state = Completed
     cancelTimer()
-    try ErrorPages.complete(manager, origin, None)
+    // An exchange that was aborted (a broken response, a client gone) takes no error page any more.
+    try if !exchange.isComplete then ErrorPages.complete(manager, origin, None)
     catch case NonFatal(t) => exchange.reportError(t)
     try origin.response.finish()
     catch case NonFatal(t) => exchange.fail(t)
@@ -154,6 +159,14 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
     state match
       case Sync => syncEnd(Some(t))
       case Completed => exchange.reportError(t)
+      case _ if exchange.isResponseStarted =>
+        // XR-RS1 point 8: the response has started and cannot carry the error. As in the first turn (ErrorPages), the
+        // exchange fails: reported, and the connection closed, so that the client sees a cut response, never one that
+        // ended normally. The listeners hear `onError`, then the request completes whatever they asked for.
+        tell((l, e) => l.onError(e), Some(t))
+        cancelTimer()
+        exchange.fail(t)
+        if state != Completed then completeNow()
       case _ =>
         tell((l, e) => l.onError(e), Some(t))
         state match
@@ -162,11 +175,21 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
           case Queued | Completed => ()
           case _ =>
             cancelTimer()
-            try
-              if exchange.isResponseStarted then exchange.reportError(t)
-              else ErrorPages.complete(manager, origin, Some(t))
+            try ErrorPages.complete(manager, origin, Some(t))
             catch case NonFatal(e) => exchange.reportError(e)
             completeNow()
+
+  /** The client went away while the request waited between turns (XR-RS1 point 10): the exchange is already aborted.
+    * The listeners hear `onError` with a `ClientAbortException` (Tomcat's sign), then `onComplete`, then the request
+    * listeners; nothing is written. Queued turns do not run any more.
+    */
+  private def clientGone(): Unit =
+    if state == Waiting || state == Queued then
+      turn(first = false) {
+        cancelTimer()
+        tell((l, e) => l.onError(e), Some(new com.anjunar.scalaee.http.ClientAbortException("the client went away")))
+        if state != Completed then completeNow()
+      }
 
   private def timedOut(): Unit =
     if state == Waiting then
@@ -303,6 +326,10 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
   def start(body: => Unit): Unit =
     val run: () => Unit = () => body
     later(run())
+
+  def schedule(delayMillis: Long)(body: => Unit): Cancellable =
+    val run: () => Unit = () => body
+    exchange.scheduler.schedule(delayMillis)(() => later(run()))
 
   def addListener(listener: AsyncListener): Unit =
     if !isStarted then throw new IllegalStateException("addListener: the request is not asynchronous")

@@ -21,6 +21,9 @@ object ServletWireServer:
   /** The multipart location, under the platform's temporary directory. */
   val Location = "scala-ee-s3-wire"
 
+  /** What the listener of `/gone` heard (XR-RS1 point 10). */
+  val heard = new java.util.concurrent.atomic.AtomicReference[String]("")
+
   /** FNV-1a over the bytes, as eight hexadecimal digits. */
   def hash(bytes: Array[Byte], length: Int, seed: Int): Int =
     var h = seed
@@ -114,6 +117,21 @@ object ServletWireServer:
         out.write(block)
         out.flush()
     }
+    // XR-RS1 point 10: an asynchronous request the client leaves; what its listener heard, asked for by the next request.
+    val gone = Program.fn { (rq, rs) =>
+      val ctx = rq.startAsync()
+      ctx.timeout = 10000
+      ctx.addListener(new AsyncListener:
+        override def onError(event: AsyncEvent): Unit =
+          heard.set(heard.get + s"onError ${event.throwable.map(_.getClass.getSimpleName).getOrElse("")}; ")
+        override def onComplete(event: AsyncEvent): Unit = heard.set(heard.get + "onComplete")
+        override def onTimeout(event: AsyncEvent): Unit  = heard.set(heard.get + "onTimeout; ")
+      )
+    }
+    val goneReport = Program.fn { (_, rs) =>
+      rs.contentType = "text/plain"
+      rs.writer.print(heard.get)
+    }
     val info =
       Servlets.deployment.setContextPath("/app").setMaxEntitySize(500000).setResourceManager(resources)
         .addServlet(Servlets.servlet("upload", upload).addMapping("/upload")
@@ -123,6 +141,8 @@ object ServletWireServer:
         .addServlet(Servlets.servlet("temp", temp).addMapping("/temp"))
         .addServlet(Servlets.servlet("shutdown", shutdown).addMapping("/shutdown"))
         .addServlet(Servlets.servlet("large", large).addMapping("/large"))
+        .addServlet(Servlets.servlet("gone", gone).addMapping("/gone").setAsyncSupported(true))
+        .addServlet(Servlets.servlet("gone-report", goneReport).addMapping("/gone-report"))
     if streaming then info.addServlet(Servlets.servlet("stream", stream).addMapping("/stream").setStreaming(true))
     else info
 

@@ -99,6 +99,10 @@ final class JvmEngine extends Engine:
 private object Connections:
   /** Milliseconds a connection waits idle with its buffers before it gives them up. */
   val IdleRelease = 1000
+  /** Milliseconds a client watcher (XR-RS1 point 10) reads at a time before it looks whether the exchange ended: what the
+    * connection may wait after an open exchange ended before it reads the next request, if none came.
+    */
+  val WatchPoll = 100
 
 /** The connection's output, buffered as `BufferedOutputStream` is, with a buffer that an idle connection gives up
   * (B-S6). Written under the connection's write lock.
@@ -407,6 +411,8 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
         if n < 0 then
           bodyEnded = true
           bodyRead = true
+          // On the connection thread, which alone starts a watcher and joins it.
+          if gone != null then execute(() => startWatcher())
           onEnd()
         else onData(java.util.Arrays.copyOf(buf, n))
     catch
@@ -535,6 +541,20 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
     tasks.offer(Wire.Wake)
 
   def execute(task: () => Unit): Unit = tasks.offer(task)
+
+  // XR-RS1 point 10: a virtual thread reads ahead on the idle connection of an open exchange whose body was read. Data
+  // (the next request) ends the watch and stays in the input; the end of the stream or an error is the client gone.
+  @volatile var gone: () => Unit = null
+  @volatile var watcher: Thread  = null
+
+  override def watchClient(onGone: () => Unit): Unit =
+    gone = onGone
+    startWatcher()
+
+  private def startWatcher(): Unit =
+    if gone != null && watcher == null && !finished && (!head.hasBody || bodyRead) && !conn.input.hasBuffered then
+      watcher = Thread.ofVirtual().name("scala-ee-http-client-watch").start(() => conn.watch(this))
+
   def canBlock: Boolean               = true
 
   override def upgrade(listener: UpgradedConnection => Unit): Unit =
@@ -621,6 +641,8 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
             while !c.finished do
               val task = c.tasks.take()
               exchange.guard(task())
+            // The watcher returns once the next request arrives, the client is gone or a poll ends (WatchPoll).
+            if c.watcher != null then c.watcher.join()
             var rest = c.tasks.poll()
             while rest != null do
               try rest() catch case NonFatal(_) => ()
@@ -681,6 +703,21 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
           n = input.read(buf, 0, buf.length)
       catch case NonFatal(_) => ()
       end()
+
+  /** The client watcher of `c` (XR-RS1 point 10), on its own virtual thread while the connection thread is parked: reads
+    * ahead until data comes, the stream ends or fails, or the exchange ended. The connection thread joins it before it
+    * reads again; it sets its own timeouts then.
+    */
+  def watch(c: JvmExchangeConnection): Unit =
+    try
+      socket.setSoTimeout(Connections.WatchPoll)
+      var watching = true
+      while watching && !c.finished do
+        try
+          watching = false
+          if !input.awaitData() && !c.finished then c.execute(c.gone)
+        catch case _: SocketTimeoutException => watching = true
+    catch case NonFatal(_) => if !c.finished then c.execute(c.gone)
 
   def closeQuietly(): Unit = try socket.close() catch case NonFatal(_) => ()
 

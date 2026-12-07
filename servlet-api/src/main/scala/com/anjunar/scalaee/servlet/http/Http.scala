@@ -91,10 +91,24 @@ trait HttpServletRequest extends ServletRequest:
   /** The request's cookies, name and value only. */
   def cookies: Seq[Cookie]
 
-  /** `None` in 1.0 unless a filter wraps the request (Q-S7). */
+  // Security (Q-S7, XR-RS1 point 10): what the application's authentication mechanism set, else none.
+  /** The principal of `authentication`. */
   def userPrincipal: Option[UserPrincipal]
+  /** The principal's name. */
   def remoteUser: Option[String]
   def authType: Option[String]
+  /** Whether the authenticated user is in `role`: false without an authentication and for `*`; `**` is any
+    * authenticated user (Spec 13.3).
+    */
+  def isUserInRole(role: String): Boolean
+  /** Set by a filter (`setAuthentication`) or a core handler in front of the deployment (`Authentication.Key`). */
+  def authentication: Option[Authentication]
+  /** Authenticates this request, its dispatches and its asynchronous turns as `authentication` (an exchange attachment,
+    * so every wrapper sees it). A method, not `authentication_=`, for the reason of `setCharacterEncoding`.
+    */
+  def setAuthentication(authentication: Authentication): Unit
+  /** Removes the authentication (the specification's `logout`). */
+  def logout(): Unit
 
   // Sessions (9).
   def getSession(create: Boolean): Option[HttpSession]
@@ -203,6 +217,10 @@ class HttpServletRequestWrapper(initial: HttpServletRequest) extends ServletRequ
   def userPrincipal: Option[UserPrincipal]       = http.userPrincipal
   def remoteUser: Option[String]                 = http.remoteUser
   def authType: Option[String]                   = http.authType
+  def isUserInRole(role: String): Boolean        = http.isUserInRole(role)
+  def authentication: Option[Authentication]     = http.authentication
+  def setAuthentication(authentication: Authentication): Unit = http.setAuthentication(authentication)
+  def logout(): Unit                             = http.logout()
   def getSession(create: Boolean): Option[HttpSession] = http.getSession(create)
   def getSession(): HttpSession                  = http.getSession()
   def changeSessionId(): String                  = http.changeSessionId()

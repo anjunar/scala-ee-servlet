@@ -624,7 +624,9 @@ lazy val root = project
           exempt = Set("java/util/concurrent/atomic/"),
           allowedPrefixes = Seq("java/io/", "com/anjunar/scalaee/http/", "com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/json/", "com/anjunar/scalaee/cdi/"),
           // S3: the container's one piece of platform code, the temporary files of multipart and `Part.write` (8.8, 13).
-          skip = _.startsWith("com/anjunar/scalaee/servlet/container/internal/MultipartPlatform")
+          // XR-RS1: the CDI module's one piece of platform code, the image builder's property (12.2).
+          skip = n => n.startsWith("com/anjunar/scalaee/servlet/container/internal/MultipartPlatform") ||
+            n.startsWith("com/anjunar/scalaee/servlet/cdi/internal/StartupPlatform")
         )
     },
     sourceScan := Def.uncached {

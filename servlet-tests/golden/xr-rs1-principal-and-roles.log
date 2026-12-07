@@ -1,0 +1,17 @@
+  -- no authentication
+  who: principal None; remote user None; auth type None; admin false; user false; ** false; * false
+  status 200; events head 200 length=0 | end
+  -- a filter authenticates alice
+  who: principal Some(alice); remote user Some(alice); auth type Some(X-USER); admin true; user true; ** true; * false
+  status 200; events head 200 length=0 | end
+  -- bob, through a forward (a wrapped request)
+  who: principal Some(bob); remote user Some(bob); auth type Some(X-USER); admin false; user true; ** true; * false
+  status 200; events head 200 length=0 | end
+  -- in a later turn of an asynchronous request, then logout
+  async, a later turn: principal Some(alice); remote user Some(alice); auth type Some(X-USER); admin true; user true; ** true; * false
+  after logout: principal None; remote user None; auth type None; admin false; user false; ** false; * false
+  status 200; events head 200 length=0 | end
+  setAuthentication(null): throws IllegalArgumentException (setAuthentication: null; use logout to remove it)
+  -- a handler of the core in front of the deployment sets Authentication.Key
+  who: principal Some(carol); remote user Some(carol); auth type Some(BASIC); admin false; user true; ** true; * false
+  status 200; events head 200 length=0 | end

@@ -16,6 +16,11 @@ import com.anjunar.scalaee.servlet.testkit.{ServletTestKit, TestClient, TestServ
   */
 object Main:
   def main(args: Array[String]): Unit =
+    // XR-RS1 point 7: a container of its own with the automatic start on, before the one of the other scenarios.
+    println("=== cdi-auto-start")
+    Log.take()
+    try AutoStart.on()
+    catch case NonFatal(t) => println(s"FAIL ${t.getClass.getSimpleName}: ${t.getMessage}")
     val container = SeContainerInitializer().initialize()
     val cdi       = new ServletCdi(container)
     val scenarios = Seq[(String, ServletCdi => Unit)](
@@ -23,7 +28,8 @@ object Main:
       "cdi-contract-c"               -> Scenarios.contractC,
       "cdi-session-ends-during-async" -> Scenarios.sessionEndsDuringAsync,
       "cdi-session-created-in-request" -> Scenarios.sessionCreatedInRequest,
-      "cdi-built-in-beans"             -> Scenarios.builtInBeans
+      "cdi-built-in-beans"             -> Scenarios.builtInBeans,
+      "cdi-auto-start-off"             -> (c => AutoStart.off(c.beanManager))
     )
     for (name, body) <- scenarios do
       println(s"=== $name")
@@ -90,7 +96,7 @@ object Scenarios:
     show("B, completed by plain code with a snapshot", b)
     show("C, completed by a Future on a propagating execution context", c)
     log()
-    say(s"  between the turns, a request-scoped bean from outside: ${Attempt(cdi.container.select[RequestInfo].get.tag)}")
+    say(s"  between the turns, a request-scoped bean from outside: ${Attempt(cdi.beanManager.createInstance().select[RequestInfo].get.tag)}")
     say(s"  elsewhere ran ${Elsewhere.runQueued()} tasks, the server ${server.runAll()} turns: C completes")
     show("C", c)
     log()
@@ -163,5 +169,5 @@ object Scenarios:
       log()
     round("first")
     round("second")
-    say(s"  the request bean outside a request: ${Attempt(cdi.container.select[com.anjunar.scalaee.servlet.http.HttpServletRequest].get.method)}")
-    say(s"  the context bean with no deployment: ${Attempt(cdi.container.select[com.anjunar.scalaee.servlet.ServletContext].get.servletContextName)}")
+    say(s"  the request bean outside a request: ${Attempt(cdi.beanManager.createInstance().select[com.anjunar.scalaee.servlet.http.HttpServletRequest].get.method)}")
+    say(s"  the context bean with no deployment: ${Attempt(cdi.beanManager.createInstance().select[com.anjunar.scalaee.servlet.ServletContext].get.servletContextName)}")

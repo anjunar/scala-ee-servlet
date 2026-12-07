@@ -1,0 +1,22 @@
+  -- the client goes away while the request waits between turns
+  requestInitialized /waits
+  status 200; events head 200 chunked | body 10
+  body 'some of it'
+  open
+  waits: onError ClientAbortException: the client went away
+  waits: onComplete
+  requestDestroyed /waits
+  disconnect: true
+  status 200; events head 200 chunked | body 10 | client gone | abort
+  body 'some of it'
+  a turn scheduled before does not run: ok
+  -- a response that ended
+  requestInitialized /quick
+  requestDestroyed /quick
+  disconnect: false
+  -- the test kit's disconnect
+  kit: onError ClientAbortException: the client went away
+  kit: onComplete
+  disconnect: true
+  status 0; events client gone | abort
+  errors reported: 0

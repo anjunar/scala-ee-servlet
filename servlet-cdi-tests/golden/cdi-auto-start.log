@@ -1,0 +1,13 @@
+initialize() returned
+  log: application's Startup observer: server running false
+  log: DeploymentCustomizer: 1 discovered servlet(s); adds /added
+  log: HttpServerCustomizer: the in-memory engine
+running: true; listeners in-memory
+deployment: context path ''
+GET /discovered -> 200 'Hello, the automatic start'
+GET /added -> 200 'added by a DeploymentCustomizer'
+GET /hello (another package: not discovered) -> 404 '404 Not Found'
+close() returned
+  log: application's Shutdown observer: server running false
+  log: DiscoveredServlet @PreDestroy
+running after close: false

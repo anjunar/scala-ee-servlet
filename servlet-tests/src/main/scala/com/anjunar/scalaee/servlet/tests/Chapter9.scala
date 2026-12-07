@@ -87,6 +87,7 @@ object Chapter9:
               def startAsync(a: ServletRequest, b: ServletResponse) = foreign.startAsync(); def isAsyncStarted = false
               def isAsyncSupported = false; def asyncContext = foreign.asyncContext; def dispatcherType = DispatcherType.Request
               def requestId = ""; def protocolRequestId = ""; def servletConnection = foreign.servletConnection; def isBodyBuffered = false
+              def scheduler = foreign.scheduler
             }, rs))
           rs.writer.write("foreign checked")
         }).addMapping("/foreign"))

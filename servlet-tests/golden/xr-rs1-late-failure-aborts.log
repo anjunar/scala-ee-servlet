@@ -1,0 +1,31 @@
+  -- a later turn fails after the commit: the response ends unfinished (connection closed), never normally
+  requestInitialized /late-committed
+  late-committed: onError IllegalStateException: a failure after the commit, in a later turn
+  error listener: IllegalStateException: a failure after the commit, in a later turn
+  late-committed: onComplete
+  requestDestroyed /late-committed
+  status 200; events head 200 chunked | body 14 | abort
+  body 'the first part'
+  -- a later turn fails before the commit: the error page, as before
+  requestInitialized /late-uncommitted
+  late-uncommitted: onError IllegalStateException: a failure before the commit, in a later turn
+  error listener: IllegalStateException: a failure before the commit, in a later turn
+  late-uncommitted: onComplete
+  requestDestroyed /late-uncommitted
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  -- the first turn fails after the commit: the same as a later turn
+  requestInitialized /first-committed
+  error listener: IllegalStateException: a failure after the commit, in the first turn
+  requestDestroyed /first-committed
+  status 200; events head 200 chunked | body 14 | abort
+  body 'the first part'
+  -- a listener completes in onError: the response is still cut
+  requestInitialized /listener-completes
+  listener-completes: onError, calls complete()
+  error listener: IllegalStateException: a failure after the commit; the listener completes
+  listener-completes: onComplete
+  requestDestroyed /listener-completes
+  status 200; events head 200 chunked | body 14 | abort
+  body 'the first part'

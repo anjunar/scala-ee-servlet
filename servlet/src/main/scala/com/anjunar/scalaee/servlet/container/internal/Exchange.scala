@@ -299,6 +299,7 @@ private[container] final class ContainerRequest(
     def isSecure: Boolean            = exchange.isSecure
 
   def isBodyBuffered: Boolean = body.isDefined
+  def scheduler: com.anjunar.scalaee.http.spi.Scheduler = exchange.scheduler
 
   // -- attributes (Spec 3.10) ------------------------------------------------------------------------------------------------
 
@@ -433,11 +434,17 @@ private[container] final class ContainerRequest(
   def asyncContext: AsyncContext =
     if life.begun then life else throw new IllegalStateException("the request is not asynchronous")
 
-  // -- security (Q-S7) ------------------------------------------------------------------------------------------------------
+  // -- security (Q-S7, XR-RS1 point 10): what the application's mechanism set, kept on the exchange ----------------------
 
-  def userPrincipal: Option[UserPrincipal] = None
-  def remoteUser: Option[String]           = None
-  def authType: Option[String]             = None
+  def authentication: Option[Authentication] = exchange.getAttachment(Authentication.Key)
+  def setAuthentication(a: Authentication): Unit =
+    if a == null then throw new IllegalArgumentException("setAuthentication: null; use logout to remove it")
+    exchange.putAttachment(Authentication.Key, a)
+  def logout(): Unit                       = exchange.removeAttachment(Authentication.Key)
+  def userPrincipal: Option[UserPrincipal] = authentication.map(_.principal)
+  def remoteUser: Option[String]           = authentication.map(_.principal.name)
+  def authType: Option[String]             = authentication.map(_.authType)
+  def isUserInRole(role: String): Boolean  = role != "*" && authentication.exists(a => role == "**" || a.isUserInRole(role))
 
   // -- sessions (Spec ch. 7; 9) ---------------------------------------------------------------------------------------------
 

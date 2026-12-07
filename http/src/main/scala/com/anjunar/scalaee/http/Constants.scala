@@ -152,3 +152,8 @@ class HttpStatusException(val status: Int, message: String) extends java.io.IOEx
 
 /** The request body exceeds `maxEntitySize`: answered with 413 (5.1, rule 5; Undertow's `RequestTooBigException`). */
 final class RequestTooBigException(val limit: Long) extends HttpStatusException(413, s"the request body exceeds $limit bytes")
+
+/** The client went away before the response ended (XR-RS1 point 10; Tomcat's `ClientAbortException`): what an exchange
+  * whose `isClientGone` is set ended with, and what the servlet container gives an `AsyncListener.onError`.
+  */
+final class ClientAbortException(message: String) extends java.io.IOException(message)

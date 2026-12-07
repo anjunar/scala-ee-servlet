@@ -55,6 +55,11 @@ final class TestServer private[testkit] (val engine: InMemoryEngine, val manager
   /** Runs every queued turn; returns how many ran. */
   def runAll(): Int = engine.scheduler.runAll()
 
+  /** The client of `response` goes away while its request is open (XR-RS1 point 10): the request's listeners hear
+    * `onError` with a `ClientAbortException`, then it completes. False if the response had ended.
+    */
+  def disconnect(response: TestResponse): Boolean = engine.disconnect(response)
+
   /** Serves one request. The response may still be open if the request went asynchronous and `autoRun` is off. */
   def send(request: TestRequest): TestResponse = engine.send(request)
 

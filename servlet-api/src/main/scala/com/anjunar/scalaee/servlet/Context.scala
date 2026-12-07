@@ -195,6 +195,11 @@ trait AsyncContext:
   def completeWith(result: scala.concurrent.Future[Unit]): Unit
   /** The specification's `start(Runnable)`: a later turn of this request on its execution (10.2). */
   def start(body: => Unit): Unit
+  /** Runs `body` as a later turn of this request after `delayMillis` on the server's clock (XR-RS1 point 9), as `start`
+    * does: with the request's context, and not at all once the request completed. Cancel it to drop it. The test kit's
+    * manual clock fires it when the test advances.
+    */
+  def schedule(delayMillis: Long)(body: => Unit): com.anjunar.scalaee.http.spi.Cancellable
   def addListener(listener: AsyncListener): Unit
   def addListener(listener: AsyncListener, request: ServletRequest, response: ServletResponse): Unit
   /** Milliseconds; 30,000 by default, 0 or less for none. */

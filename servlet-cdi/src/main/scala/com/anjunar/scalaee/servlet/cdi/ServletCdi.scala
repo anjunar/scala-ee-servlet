@@ -31,13 +31,16 @@ import com.anjunar.scalaee.servlet.http.{HttpSessionEvent, HttpSessionIdListener
   * not active for the rest of that request, and invalidating a session while one of its requests is asynchronous
   * destroys its session-scoped beans under that request.
   *
-  * Create it where no context is active, after the container has started: the empty snapshot is taken then.
+  * Create it where no context is active, after the container has started: the empty snapshot is taken then. The
+  * automatic start (12.2) creates one from the `BeanManager` in its `Startup` observer, before `initialize` returns.
   */
-final class ServletCdi(val container: SeContainer):
-  val beanManager: BeanManager = container.beanManager
-  private val sessions         = container.select[SessionContextController].get
+final class ServletCdi(val beanManager: BeanManager):
+  def this(container: SeContainer) = this(container.beanManager)
+
+  private val beans            = beanManager.createInstance()
+  private val sessions         = beans.select[SessionContextController].get
   private val extension        = beanManager.getExtension[ServletCdiExtension]
-  private val current          = container.select[CurrentRequest].get
+  private val current          = beans.select[CurrentRequest].get
 
   /** The empty snapshot: its `run` unbinds what is bound and restores it afterwards. */
   val none: Contexts.Snapshot = Contexts.snapshot()
@@ -99,7 +102,7 @@ final class ServletCdi(val container: SeContainer):
         // Inside the empty snapshot, so that nothing activated here stays bound after the turn when the request
         // continues asynchronously.
         none.run {
-          val controller = container.select[RequestContextController].get
+          val controller = beans.select[RequestContextController].get
           controller.activate()
           current.request = request.request
           request.notes.update(ControllerKey, controller)

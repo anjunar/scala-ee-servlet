@@ -46,6 +46,8 @@ object Connectors:
         exchange.connection.execute(() => if !exchange.isComplete then exchange.fail(new RequestTimeoutException(timeout)))
       }
       exchange.addExchangeCompleteListener(_ => timer.cancel())
+    // XR-RS1 point 10: an exchange left open is told when its client goes away.
+    if !exchange.isComplete then exchange.connection.watchClient(() => exchange.clientGone())
 
   /** Calls the handler, then a handler it dispatched to, and ends what nobody dispatched or resumed (rule 1). */
   def executeRootHandler(handler: HttpHandler, exchange: HttpServerExchange): Unit =

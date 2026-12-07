@@ -405,6 +405,10 @@ private final class NodeExchangeConnection(engine: NodeEngine, req: IncomingMess
   def execute(task: () => Unit): Unit =
     if engine.directStyle then Later(() => DirectStyle.turn(task, t => engine.report(t)))
     else Later(task)
+  /** XR-RS1 point 10: the response closes before `end` was called only when its connection went away. */
+  override def watchClient(gone: () => Unit): Unit =
+    if res.destroyed && !res.writableEnded then execute(gone)
+    else res.on("close", () => if !res.writableEnded then execute(gone))
   def canBlock: Boolean = engine.directStyle
   def blockingInput(): java.io.InputStream =
     if engine.directStyle then new BlockingInput(req, () => continueIfAsked())
