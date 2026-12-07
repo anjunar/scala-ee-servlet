@@ -96,7 +96,7 @@ object Chapter3:
         val bytes = in.readAllBytes()
         say(s"buffered ${rq.isBodyBuffered}; ${bytes.length} bytes; finished ${in.isFinished}; ready ${in.isReady}")
         throws("the reader after the stream")(rq.reader)
-        throws("a read listener outside asynchronous mode")(in.setReadListener(null))
+        throws("a read listener outside asynchronous mode")(in.setReadListener(new NonBlocking.Echo("x", null, in, rs)))
       }
       val setEncoding = fn { (rq, _) =>
         throws("an unknown charset")(rq.characterEncoding = "x-unknown")

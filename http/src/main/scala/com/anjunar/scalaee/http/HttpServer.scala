@@ -63,6 +63,12 @@ object ServerOptions:
   val ShutdownTimeout = new ServerOption[Int]("shutdown-timeout-millis", 30000)
   /** What is read and dropped of an unread request body before its connection is reused (JVM engine). */
   val MaxDrain = new ServerOption[Long]("max-drain", 64L * 1024)
+  /** Direct style on Node.js linked to WebAssembly with JSPI (7.1, 7.3): every turn of an exchange runs in a block that
+    * may suspend, so that `canBlock` is true and a handler or a servlet may block (contract A). Off by default: a turn
+    * that may suspend costs about a tenth of the throughput of a small response (B-S5). Refused at `start` where the
+    * program is linked to JavaScript; on the JVM blocking needs no option and it is ignored.
+    */
+  val DirectStyle = new ServerOption[Boolean]("direct-style", false)
 
 /** The server (5.5), after Undertow's `Undertow.builder()` (K19): listeners, a root handler, options. `start` and
   * `stop` return futures because binding is asynchronous on Node.js; on the JVM `start` returns a completed one.

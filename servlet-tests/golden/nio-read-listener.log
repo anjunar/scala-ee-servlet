@@ -1,0 +1,116 @@
+  -- an engine that cannot block
+  -- the buffered body: one part
+    turn first /buffered
+  buffered: listener set
+    end of turn /buffered
+    turn later /buffered
+  buffered: onDataAvailable
+  buffered: read 4 'hell'
+  buffered: read 4 'o wo'
+  buffered: read 4 'rld!'
+  buffered: onAllDataRead; finished true; read -1
+    end of turn /buffered
+  status 200; events head 200 length=19 | body 19 | end
+  body 'echo 'hello world!''
+  -- in parts of five bytes, through the receiver
+    turn first /parts
+  parts: listener set
+    end of turn /parts
+    turn later /parts
+  parts: onDataAvailable
+  parts: read 4 'hell'
+  parts: read 1 'o'
+  parts: isReady false
+  parts: read while isReady is false: throws IllegalStateException (read while isReady is false (non-blocking I/O))
+    end of turn /parts
+    turn later /parts
+  parts: onDataAvailable
+  parts: read 4 ' wor'
+  parts: read 1 'l'
+    end of turn /parts
+    turn later /parts
+  parts: onDataAvailable
+  parts: read 2 'd!'
+    end of turn /parts
+    turn later /parts
+  parts: onAllDataRead; finished true; read -1
+    end of turn /parts
+  status 200; events head 200 length=19 | body 19 | end
+  body 'echo 'hello world!''
+  -- an empty body in parts
+    turn first /parts
+  parts: listener set
+    end of turn /parts
+    turn later /parts
+  parts: onAllDataRead; finished true; read -1
+    end of turn /parts
+  status 200; events head 200 length=7 | body 7 | end
+  body 'echo '''
+  -- misuse, and a listener that throws
+    turn first /misuse
+  setReadListener before startAsync: throws IllegalStateException (setReadListener: the request is not asynchronous (non-blocking I/O))
+  setReadListener twice: throws IllegalStateException (setReadListener was already called (non-blocking I/O))
+    end of turn /misuse
+    turn later /misuse
+  misuse: onError onDataAvailable failed
+    end of turn /misuse
+  status 200; events head 200 length=15 | body 15 | end
+  body 'misuse answered'
+  -- an engine that can block
+  -- the buffered body: one part
+    turn first /buffered
+  buffered: listener set
+    end of turn /buffered
+    turn later /buffered
+  buffered: onDataAvailable
+  buffered: read 4 'hell'
+  buffered: read 4 'o wo'
+  buffered: read 4 'rld!'
+  buffered: onAllDataRead; finished true; read -1
+    end of turn /buffered
+  status 200; events head 200 length=19 | body 19 | end
+  body 'echo 'hello world!''
+  -- in parts of five bytes, through the receiver
+    turn first /parts
+  parts: listener set
+    end of turn /parts
+    turn later /parts
+  parts: onDataAvailable
+  parts: read 4 'hell'
+  parts: read 1 'o'
+  parts: isReady false
+  parts: read while isReady is false: throws IllegalStateException (read while isReady is false (non-blocking I/O))
+    end of turn /parts
+    turn later /parts
+  parts: onDataAvailable
+  parts: read 4 ' wor'
+  parts: read 1 'l'
+    end of turn /parts
+    turn later /parts
+  parts: onDataAvailable
+  parts: read 2 'd!'
+    end of turn /parts
+    turn later /parts
+  parts: onAllDataRead; finished true; read -1
+    end of turn /parts
+  status 200; events head 200 length=19 | body 19 | end
+  body 'echo 'hello world!''
+  -- an empty body in parts
+    turn first /parts
+  parts: listener set
+    end of turn /parts
+    turn later /parts
+  parts: onAllDataRead; finished true; read -1
+    end of turn /parts
+  status 200; events head 200 length=7 | body 7 | end
+  body 'echo '''
+  -- misuse, and a listener that throws
+    turn first /misuse
+  setReadListener before startAsync: throws IllegalStateException (setReadListener: the request is not asynchronous (non-blocking I/O))
+  setReadListener twice: throws IllegalStateException (setReadListener was already called (non-blocking I/O))
+    end of turn /misuse
+    turn later /misuse
+  misuse: onError onDataAvailable failed
+    end of turn /misuse
+  status 200; events head 200 length=15 | body 15 | end
+  body 'misuse answered'

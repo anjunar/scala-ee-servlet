@@ -20,6 +20,9 @@ object PlatformTests:
     System.out.println(line)
     System.out.flush()
 
+  /** B-S5's suspension (15.2) exists on Node.js linked to WebAssembly only; a thread blocks instead. */
+  def suspendOnce(): Unit = ()
+
   def nanoTime(): Long = System.nanoTime()
 
   /** A path under the platform's temporary directory, where a relative multipart location is (Spec 3.2). */

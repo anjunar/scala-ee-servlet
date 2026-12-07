@@ -89,23 +89,115 @@ private[container] object Text:
     catch case _: IllegalArgumentException => throw new java.io.UnsupportedEncodingException(name)
 
 /** The body of a request: the bytes read before the servlet ran (contract B), or the core's blocking stream
-  * (contract A, 7.3).
+  * (contract A, 7.3), opened at the first read.
+  *
+  * With a `ReadListener` (Servlet 6.1's non-blocking I/O, docs/ARCHITECTURE.md 10.3; asynchronous requests only) the
+  * bytes come in parts instead: contract B's body as one part, contract A's through the core's receiver, paused while a
+  * part waits to be read and resumed when `isReady` finds none. `onDataAvailable` runs when a part arrives that the
+  * listener waits for (the first, and each after `isReady` returned false), `onAllDataRead` once the last byte is read
+  * and the body ended; every call is a turn of the request. `read` never blocks then: without a part it throws
+  * `IllegalStateException`.
   */
-private final class BodyStream(in: InputStream) extends ServletInputStream:
-  private var finished = false
+private final class BodyStream(request: ContainerRequest, buffered: Array[Byte]) extends ServletInputStream:
+  private var in: InputStream = null
+  private var finished        = false
+  // The listener mode.
+  private var listener: ReadListener = null
+  private val parts                  = mutable.Queue.empty[Array[Byte]]
+  private var at                     = 0
+  private var ended                  = false
+  /** The listener waits for a part: the first, or one after `isReady` returned false. */
+  private var waiting                = true
+  private var allRead                = false
+
+  private def input: InputStream =
+    if in == null then
+      in = if buffered != null then new ByteArrayInputStream(buffered) else request.exchange.startBlocking().inputStream
+    in
+
+  private def hasData: Boolean = parts.nonEmpty
+
   def read(): Int =
-    val b = in.read()
-    if b < 0 then finished = true
-    b
+    if listener != null then
+      val one = new Array[Byte](1)
+      if read(one, 0, 1) < 0 then -1 else one(0) & 0xff
+    else
+      val b = input.read()
+      if b < 0 then finished = true
+      b
+
   override def read(b: Array[Byte], off: Int, len: Int): Int =
-    val n = in.read(b, off, len)
-    if n < 0 then finished = true
-    n
-  override def available(): Int = in.available()
-  def isFinished: Boolean       = finished
-  def isReady: Boolean          = true
-  def setReadListener(listener: ReadListener): Unit =
-    throw new IllegalStateException("setReadListener: the request is not asynchronous (read listeners arrive with S4)")
+    if listener != null then
+      if len == 0 then 0
+      else if hasData then
+        val part = parts.head
+        val n    = math.min(len, part.length - at)
+        System.arraycopy(part, at, b, off, n)
+        at += n
+        if at == part.length then
+          parts.dequeue()
+          at = 0
+        n
+      else if ended then
+        finished = true
+        -1
+      else throw new IllegalStateException("read while isReady is false (non-blocking I/O)")
+    else
+      val n = input.read(b, off, len)
+      if n < 0 then finished = true
+      n
+
+  override def available(): Int =
+    if listener != null then (if hasData then parts.head.length - at else 0)
+    else input.available()
+
+  def isFinished: Boolean = if listener != null then ended && !hasData else finished
+
+  def isReady: Boolean =
+    if listener == null || hasData || ended then true
+    else
+      if !waiting then
+        waiting = true
+        request.exchange.requestReceiver.resume()
+      false
+
+  def setReadListener(l: ReadListener): Unit =
+    if l == null then throw new NullPointerException("setReadListener(null)")
+    if !request.life.isStarted then
+      throw new IllegalStateException("setReadListener: the request is not asynchronous (non-blocking I/O)")
+    if listener != null then throw new IllegalStateException("setReadListener was already called (non-blocking I/O)")
+    if in != null then throw new IllegalStateException("setReadListener after the body was read")
+    listener = l
+    if buffered != null then
+      if buffered.nonEmpty then parts.enqueue(buffered)
+      ended = true
+      arrived()
+    else
+      val receiver = request.exchange.requestReceiver
+      receiver.receivePartialBytes(
+        (part, last) =>
+          if last then ended = true
+          else
+            receiver.pause()
+            if part.nonEmpty then parts.enqueue(part)
+          arrived()
+        ,
+        t => request.life.later(l.onError(t))
+      )
+
+  /** A part or the end arrived: a turn for the listener if it waits for one. */
+  private def arrived(): Unit =
+    if waiting && (hasData || ended) then
+      waiting = false
+      request.life.later(callListener())
+
+  private def callListener(): Unit =
+    try
+      if hasData then listener.onDataAvailable()
+      if ended && !hasData && !allRead then
+        allRead = true
+        listener.onAllDataRead()
+    catch case scala.util.control.NonFatal(t) => listener.onError(t)
 
 /** One request of the container (docs/ARCHITECTURE.md 8.8): a view of the core's exchange with what the specification
   * adds. Belongs to one execution at a time (7.5).
@@ -119,6 +211,8 @@ private[container] final class ContainerRequest(
 ) extends HttpServletRequest with HttpServletRequestHandle:
   private def info: DeploymentInfo = manager.info
   val response: ContainerResponse  = new ContainerResponse(exchange, manager, this)
+  /** The request's turns and its asynchronous state (10.1). */
+  val life: RequestLife            = new RequestLife(this, manager)
   private var attributes: mutable.LinkedHashMap[String, Any] = null
   private var notesMap: mutable.Map[String, Any]             = null
   private var encoding: Option[String]                       = null
@@ -246,9 +340,9 @@ private[container] final class ContainerRequest(
   private def openStream(): ServletInputStream =
     if stream == null then
       stream = body match
-        case _ if bodyTaken => new BodyStream(new ByteArrayInputStream(Array.emptyByteArray))
-        case Some(bytes) => new BodyStream(new ByteArrayInputStream(bytes))
-        case None        => new BodyStream(exchange.startBlocking().inputStream)
+        case _ if bodyTaken => new BodyStream(this, Array.emptyByteArray)
+        case Some(bytes) => new BodyStream(this, bytes)
+        case None        => new BodyStream(this, null)
     stream
 
   def reader: BufferedReader =
@@ -326,25 +420,23 @@ private[container] final class ContainerRequest(
     Dispatcher.relative(manager, servletPath + pathInfo.getOrElse(""), path)
   def servletContext: ServletContext = manager.servletContext
 
-  // -- asynchronous processing: S4 -------------------------------------------------------------------------------------------
+  // -- asynchronous processing (Spec 2.3.3.3; 10.1) -------------------------------------------------------------------------------------------
 
   def startAsync(): AsyncContext = startAsync(this, response)
   def startAsync(request: ServletRequest, response: ServletResponse): AsyncContext =
     if !isAsyncSupported then
       throw new IllegalStateException(s"startAsync: a filter or the servlet ${matched.servlet.name} does not support asynchronous processing")
-    throw new UnsupportedOperationException("asynchronous processing arrives with S4 (docs/ARCHITECTURE.md 18.2)")
-  def isAsyncStarted: Boolean   = false
+    life.begin(request, response)
+  def isAsyncStarted: Boolean   = life.isStarted
   def isAsyncSupported: Boolean = asyncSupported
-  def asyncContext: AsyncContext = throw new IllegalStateException("the request is not asynchronous")
+  def asyncContext: AsyncContext =
+    if life.begun then life else throw new IllegalStateException("the request is not asynchronous")
 
   // -- security (Q-S7) ------------------------------------------------------------------------------------------------------
 
   def userPrincipal: Option[UserPrincipal] = None
   def remoteUser: Option[String]           = None
   def authType: Option[String]             = None
-
-  private def notYet(what: String, phase: String) =
-    new UnsupportedOperationException(s"$what arrives with $phase (docs/ARCHITECTURE.md 18.2)")
 
   // -- sessions (Spec ch. 7; 9) ---------------------------------------------------------------------------------------------
 
@@ -417,7 +509,21 @@ private[container] final class ContainerRequest(
     exchange.addExchangeCompleteListener(_ => list.foreach(p => try p.delete() catch case scala.util.control.NonFatal(_) => ()))
     list
 
-  def upgrade[T <: HttpUpgradeHandler](handlerClass: ClassDescriptor[T]): T = throw notYet("upgrade", "S4")
+  /** The handler `upgrade` created, with its instance handle: the container answers 101 and hands it the connection
+    * when the request's turn ends (Spec 2.3.3.5, docs/ARCHITECTURE.md 10.5).
+    */
+  private[container] var upgradeHandler: (HttpUpgradeHandler, InstanceHandle[?]) = null
+
+  def upgrade[T <: HttpUpgradeHandler](handlerClass: ClassDescriptor[T]): T =
+    if life.begun then throw new IllegalStateException("upgrade of an asynchronous request")
+    if response.isCommitted then throw new IllegalStateException("upgrade after the response was committed")
+    if upgradeHandler != null then throw new IllegalStateException("upgrade was called twice")
+    val handle =
+      try manager.info.classInstanceFactory(handlerClass).createInstance()
+      catch case scala.util.control.NonFatal(t) => throw new ServletException(s"${handlerClass.fullName} cannot be created: ${t.getMessage}", t)
+    val handler = handle.instance.asInstanceOf[T]
+    upgradeHandler = (handler, handle)
+    handler
   /** The core reads no trailers in 1.0: the map is empty once the body is read. */
   def trailerFields: Map[String, String] = Map.empty
   def isTrailerFieldsReady: Boolean      = true
@@ -448,6 +554,10 @@ private[container] final class ContainerResponse(
   private var usingWriter                     = false
   private var draining                        = false
   private var pending                         = 0L
+  /** The write listener of 10.3: writes never wait for the client then, on any platform. */
+  private var writeListener: WriteListener    = null
+  /** `isReady` returned false: `onWritePossible` when what is in flight has left. */
+  private var wantWrite                       = false
   /** `sendError`, `sendRedirect`, a forward that ended or a reached `Content-Length`: later output is ignored. */
   private var closed                          = false
   /** The default servlet gave the exchange to the core, which sends a resource and ends it (8.4). */
@@ -518,9 +628,8 @@ private[container] final class ContainerResponse(
         override def write(b: Array[Byte], off: Int, len: Int): Unit = bytes(b, off, len)
         override def flush(): Unit = if !draining then flushBuffer()
         override def close(): Unit = if !draining then closeOutput()
-        def isReady: Boolean = true
-        def setWriteListener(listener: WriteListener): Unit =
-          throw new IllegalStateException("setWriteListener: the request is not asynchronous (write listeners arrive with S4)")
+        def isReady: Boolean = writeReady()
+        def setWriteListener(listener: WriteListener): Unit = startWriteListener(listener)
     stream
 
   def writer: PrintWriter =
@@ -680,12 +789,42 @@ private[container] final class ContainerResponse(
     send(out)
 
   private def send(out: Array[Byte]): Unit =
-    if exchange.canBlock then exchange.responseSender.sendAndWait(out)
+    if exchange.canBlock && writeListener == null then exchange.responseSender.sendAndWait(out)
     else
       pending += out.length
-      if pending > info.maxPendingResponseBytes then
+      if writeListener == null && pending > info.maxPendingResponseBytes then
         throw new java.io.IOException(s"the client left more than ${info.maxPendingResponseBytes} bytes unread (docs/ARCHITECTURE.md 7.3)")
-      exchange.responseSender.send(out, () => pending -= out.length, t => exchange.fail(t))
+      exchange.responseSender.send(out, () => left(out.length), t => writeFailed(t))
+
+  /** A part has left; with a write listener waiting, `onWritePossible` in a turn of its own once nothing is in flight. */
+  private def left(n: Int): Unit =
+    pending -= n
+    if wantWrite && pending == 0 then
+      wantWrite = false
+      request.life.later(writePossible())
+
+  private def writeFailed(t: Throwable): Unit =
+    val l = writeListener
+    if l == null then exchange.fail(t) else request.life.later(l.onError(t))
+
+  /** `isReady` of the stream (10.3): true without a listener; with one, while nothing written is still in flight. */
+  private def writeReady(): Boolean =
+    if writeListener == null || pending == 0 then true
+    else
+      wantWrite = true
+      false
+
+  private def startWriteListener(l: WriteListener): Unit =
+    if l == null then throw new NullPointerException("setWriteListener(null)")
+    if !request.life.isStarted then
+      throw new IllegalStateException("setWriteListener: the request is not asynchronous (non-blocking I/O)")
+    if writeListener != null then throw new IllegalStateException("setWriteListener was already called (non-blocking I/O)")
+    writeListener = l
+    request.life.later(writePossible())
+
+  private def writePossible(): Unit =
+    try writeListener.onWritePossible()
+    catch case scala.util.control.NonFatal(t) => writeListener.onError(t)
 
   def flushBuffer(): Unit =
     if !exchange.isComplete then

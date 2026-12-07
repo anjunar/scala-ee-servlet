@@ -41,3 +41,8 @@ static-head: 200; Content-Type: application/octet-stream; Content-Length: 1000; 
 static-directory-without-slash: 302; Content-Length: 0; Location: /app/files/; 
 static-missing: 404; Content-Type: text/plain;charset=UTF-8; Content-Length: 14; 404 Not Found
 static-post: 405; Allow: GET, HEAD; 405 Method Not Allowed
+=== contract A: a body read as it arrives, a large response with flushes (S4)
+stream-a-body-as-it-arrives: 404; 404 Not Found
+stream-chunked: 404; 404 Not Found
+stream-over-the-entity-limit: 413; 
+large-response-with-flushes: 200; Transfer-Encoding: chunked; #*18?FMT[bipw~<fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><1><8><f><16><1d>$+29@GNU\cjqx<7f><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd>... 2097152/25990885

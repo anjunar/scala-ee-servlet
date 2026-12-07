@@ -61,6 +61,7 @@ object WireCheck {
   private def key(line: String): String = line.takeWhile(_ != ':')
 
   def run(jvmCp: Seq[File], mainClass: String, nodes: Seq[(String, File)], dir: File, out: File, log: Logger,
+          direct: Seq[(String, File)] = Nil,
           title: String = "S1 wire check (docs/ARCHITECTURE.md 18.2, 18.3): the wire tests and the malformed-request corpus against both engines"): Unit = {
     IO.createDirectory(out)
     val update = sys.env.get("SCALA_EE_UPDATE_GOLDEN").exists(_.nonEmpty)
@@ -75,12 +76,15 @@ object WireCheck {
     val runs = mutable.ArrayBuffer.empty[(String, Seq[String])]
     runs += "jvm" -> one("jvm", Seq(javaExe, "@" + serverArgs.getAbsolutePath), client, out, log)
     for ((label, main) <- nodes) runs += label -> one(label, Seq("node", main.getAbsolutePath, "wire-server"), client, out, log)
+    // Rows with direct style (S4, 7.1): a golden file each, outside the comparison of the engines below.
+    val directRuns   = direct.map { case (label, main) => label -> one(label, Seq("node", main.getAbsolutePath, "wire-server", "direct"), client, out, log) }
+    val directLabels = directRuns.map(_._1).toSet
 
     val summary  = mutable.ArrayBuffer.empty[String]
     var failures = 0
     summary += title
-    for ((label, lines) <- runs) {
-      val golden = dir / s"${if (label == "jvm") "jvm" else "node"}.log"
+    for ((label, lines) <- runs ++ directRuns) {
+      val golden = dir / s"${if (label == "jvm") "jvm" else if (directLabels(label)) label else "node"}.log"
       val cases  = lines.count(l => !l.startsWith("==="))
       if (!golden.exists) {
         if (update) { IO.write(golden, lines.mkString("", "\n", "\n"), UTF_8); summary += s"$label: $cases cases; golden file written (${golden.getName})" }
@@ -117,6 +121,10 @@ object WireCheck {
     for (k <- expectedDiffs.keySet.toSeq.sorted if !differing.contains(k)) {
       failures += 1
       summary += s"  STALE: $k is listed as a difference but both engines agree"
+    }
+    for ((label, lines) <- directRuns) {
+      val same = lines.filterNot(_.startsWith("===")).count(l => jvm.get(key(l)).contains(l))
+      summary += s"$label: $same of ${jvm.size} cases answered as on the JVM"
     }
     if (nodesAgree(runs.toSeq)) summary += "node-javascript and node-wasm: identical" else { failures += 1; summary += "node-javascript and node-wasm differ" }
     summary += (if (failures == 0) "result: PASS" else s"result: FAIL ($failures problems)")

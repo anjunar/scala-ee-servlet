@@ -1,0 +1,24 @@
+  status 0; events 
+  open
+  after 999 ms
+  status 0; events 
+  open
+  waits: onTimeout
+  waits: onComplete
+  after 1000 ms: no listener completed it, an error dispatch with 500
+  status 500; events head 500 length=62 | body 62 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error: the asynchronous request timed out<a>'
+  -- a listener completes in onTimeout
+  rescued: onTimeout completes
+  status 200; events head 200 length=7 | body 7 | end
+  body 'rescued'
+  -- a listener dispatches in onTimeout
+  status 200; events head 200 length=14 | body 14 | end
+  body 'page for Async'
+  -- no timeout: open after a minute, until it is completed
+  status 0; events 
+  open
+  status 200; events head 200 length=0 | end
+  setting the timeout after the dispatch: throws IllegalStateException (the timeout is set before the dispatch that started the request returns)
+  status 200; events head 200 length=0 | end

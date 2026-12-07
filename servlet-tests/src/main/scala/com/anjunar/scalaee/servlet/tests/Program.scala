@@ -68,12 +68,12 @@ object Program:
     def get(target: String, headers: (String, String)*): TestResponse = engine.send(TestRequest.get(target, headers*))
     def show(target: String, headers: (String, String)*): Unit = Program.show(get(target, headers*))
 
-  def deploy(info: DeploymentInfo, blocking: Boolean = false, errors: Boolean = true): Deployed =
+  def deploy(info: DeploymentInfo, blocking: Boolean = false, errors: Boolean = true, autoRun: Boolean = true): Deployed =
     val manager = Servlets.newContainer().addDeployment(info)
     manager.deploy()
     val handler = manager.start()
     val root    = if info.contextPath.isEmpty then handler else new PathHandler().addPrefixPath(info.contextPath, handler)
-    val engine  = new InMemoryEngine(new ManualScheduler(Start), blocking)
+    val engine  = new InMemoryEngine(new ManualScheduler(Start), blocking, autoRun)
     HttpServer.builder.engine(engine).setHandler(root)
       .onError((_, t) => if errors then say(s"error listener: ${t.getClass.getSimpleName}: ${t.getMessage}"))
       .build().start()
@@ -105,6 +105,8 @@ object Program:
     Chapter12.register()
     DeploymentScenarios.register()
     Contracts.register()
+    Asynchronous.register()
+    NonBlocking.register()
     for (name, body) <- scenarios do
       println(s"=== $name")
       ids.clear()
@@ -118,6 +120,8 @@ object Main:
       case Seq("alloc-probe")  => AllocationProbe.run()
       case Seq("start-probe")  => StartProbe.run()
       case Seq("wire-server")  => ServletWireServer.run()
+      case Seq("wire-server", "direct") => ServletWireServer.run(direct = true)
       case Seq("bench-server") => ServletBenchServer.run()
+      case Seq("bench-server", mode @ ("turn" | "direct")) => ServletBenchServer.run(mode)
       case Seq("wire-client", port) => PlatformTests.wireClient(port.toInt)
       case other               => throw new IllegalArgumentException(s"unknown arguments ${other.mkString(" ")}")

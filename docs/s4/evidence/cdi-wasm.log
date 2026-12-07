@@ -1,0 +1,23 @@
+=== way 2: every suspension inside the empty snapshot
+A sends half its body and suspends in its read; B the same; then the rest of A's body, then of B's
+A -> HTTP/1.1 200 OK | id=A tag-after=A same-bean=true
+B -> HTTP/1.1 200 OK | id=B tag-after=B same-bean=true
+  A: bean 1 tagged, reading
+  B: bean 2 tagged, reading
+  A: read 'aaaaaAAAAA'; after the suspension: tag A, the same bean true
+  request bean 1 destroyed (tag 'A')
+  B: read 'bbbbbBBBBB'; after the suspension: tag B, the same bean true
+  request bean 2 destroyed (tag 'B')
+  afterwards, outside every turn, the request-scoped bean: ContextNotActiveException
+  every request suspended at least once: true
+=== unprotected: no interceptor
+A sends half its body and suspends in its read; B the same; then the rest of A's body, then of B's
+A -> HTTP/1.1 200 OK | id=A tag-after=B same-bean=false
+B -> HTTP/1.1 200 OK | id=B tag-after=ContextNotActiveException same-bean=false
+  A: bean 3 tagged, reading
+  B: bean 4 tagged, reading
+  A: read 'aaaaaAAAAA'; after the suspension: tag B, the same bean false
+  B: read 'bbbbbBBBBB'; after the suspension: tag ContextNotActiveException, the same bean false
+  error listener: ContextNotActiveException: No request context (@RequestScoped) is active on thread main
+  afterwards, outside every turn, the request-scoped bean: A
+  every request suspended at least once: true

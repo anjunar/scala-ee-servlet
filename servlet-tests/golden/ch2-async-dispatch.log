@@ -1,0 +1,32 @@
+  -- dispatch() to the request's own path
+    turn first /again
+    end of turn /again
+    turn later /again
+  filter on Async /again
+  dispatched: type Async; uri /again; async request_uri Some(/again)
+  again: onComplete
+    end of turn /again
+  status 200; events head 200 length=14 | body 14 | end
+  body 'request; Async'
+  -- dispatch(path) with a query
+    turn first /there/y
+    end of turn /there/y
+    turn later /there/y
+  filter on Async /target/x
+  target: type Async; servlet path /target; path info Some(/x); a=Some(1) b=Some(2); query Some(b=2)
+  target: async servlet_path Some(/there); query Some(a=1)
+  there: onComplete
+    end of turn /there/y
+  status 200; events head 200 length=6 | body 6 | end
+  body 'target'
+  -- a second cycle: the listeners of the first hear onStartAsync and are forgotten
+    turn first /twice
+    end of turn /twice
+    turn later /twice
+  filter on Async /twice
+  first cycle: onStartAsync
+  second cycle: the same context true
+  second cycle: onComplete
+    end of turn /twice
+  status 200; events head 200 length=12 | body 12 | end
+  body 'second cycle'

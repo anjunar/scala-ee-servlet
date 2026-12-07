@@ -77,7 +77,8 @@ object Contracts:
     }
 
     scenario("contract-a-streaming") {
-      // Platform-dependent by design: Node.js before S4 cannot give contract A, so a @Streaming servlet is W106 there.
+      // Platform-dependent by design: Node.js linked to JavaScript cannot give contract A, so a @Streaming servlet is W106
+      // there; linked to WebAssembly it deploys, and an exchange that cannot block (no direct style) refuses it.
       // The marker makes servletConformanceCheck compare it with a golden file per platform.
       println("[per-platform]")
       try

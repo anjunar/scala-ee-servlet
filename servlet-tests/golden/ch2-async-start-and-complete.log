@@ -1,0 +1,27 @@
+  -- complete inside the dispatch: it takes effect when the dispatch returns
+  requestInitialized /now
+  asyncContext before startAsync: throws IllegalStateException (the request is not asynchronous)
+  started true; original true; the same context true
+  startAsync twice in one dispatch: throws IllegalStateException (startAsync was called twice in one dispatch (Spec 2.3.3.3))
+  after complete: started false
+  complete twice: throws IllegalStateException (complete: the request was already completed or dispatched)
+  now: onComplete
+  requestDestroyed /now
+  status 200; events head 200 length=25 | body 25 | end
+  body 'completed in the dispatch'
+  -- complete from outside every turn: handed to the exchange's execution
+  requestInitialized /later
+  status 0; events 
+  open
+  started outside a turn true
+  queued, not yet run: 1 task
+  later: onComplete
+  requestDestroyed /later
+  status 200; events head 200 length=37 | body 37 | end
+  body 'written in the dispatch; and after it'
+  complete after the end: throws IllegalStateException (complete: the request was already completed or dispatched)
+  -- startAsync without support
+  requestInitialized /sync
+  startAsync where it is not supported: throws IllegalStateException (startAsync: a filter or the servlet sync does not support asynchronous processing)
+  requestDestroyed /sync
+  status 200; events head 200 length=0 | end

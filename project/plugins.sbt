@@ -9,3 +9,6 @@ addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0")
 // Signing for Maven Central, as in the siblings. The keys stay with the owner; nothing in this build signs or publishes
 // on its own.
 addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.4.0")
+// Scala EE CDI's plugin, 1.0.0-SNAPSHOT, for servlet-cdi-wasm only (S4): request-scoped beans across direct style's
+// suspensions (docs/ARCHITECTURE.md 7.4). From the local Ivy repository; no product module enables it.
+addSbtPlugin("com.anjunar"  % "sbt-scala-ee-cdi" % "1.0.0-SNAPSHOT")

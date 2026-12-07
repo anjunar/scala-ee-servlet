@@ -1,0 +1,5 @@
+S4 (R-S2): Scala EE JSON Mapper f1b425a, the mapper's conformance program on Node.js linked to WebAssembly with JSPI, compared with its golden files
+node: v26.4.0
+js-wasm: 42 scenarios (0 with per-platform golden files), 881 lines, identical to the golden files
+raw output identical to js-wasm's: none
+result: PASS

@@ -1,4 +1,4 @@
 [per-platform]
-  deploy: W106 servlet com.anjunar.scalaee.servlet.tests.streaming.Upload is @Streaming, and Node.js cannot give contract A (7.3)
+  deploy: W106 servlet com.anjunar.scalaee.servlet.tests.streaming.Upload is @Streaming, and Node.js linked to JavaScript cannot give contract A (7.3)
   -- a @Streaming servlet on an exchange that cannot block
-  deploy: W106 servlet s is @Streaming, and Node.js cannot give contract A (7.3)
+  deploy: W106 servlet s is @Streaming, and Node.js linked to JavaScript cannot give contract A (7.3)

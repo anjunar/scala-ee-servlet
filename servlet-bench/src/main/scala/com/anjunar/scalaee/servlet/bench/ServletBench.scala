@@ -46,8 +46,13 @@ object ServletBench:
         Files.createDirectories(out)
         val ok = benchNode(out, js, wasm, bare, coreJs, coreWasm)
         System.exit(if ok then 0 else 1)
+      case "direct" :: dir :: wasm :: Nil =>
+        val out = Path.of(dir)
+        Files.createDirectories(out)
+        val ok = benchDirect(out, wasm)
+        System.exit(if ok then 0 else 1)
       case _ =>
-        System.err.println("usage: serve scala-ee-servlet | serve undertow-servlet | all <dir> | node <dir> <servlet main.js> <servlet main.mjs> <bare.mjs> <core main.js> <core main.mjs>")
+        System.err.println("usage: serve scala-ee-servlet | serve undertow-servlet | all <dir> | node <dir> <servlet main.js> <servlet main.mjs> <bare.mjs> <core main.js> <core main.mjs> | direct <dir> <servlet main.mjs>")
         System.exit(2)
 
   /** S3's half of B-S3 (docs/ARCHITECTURE.md 15.2): the servlet path on Node.js, linked to JavaScript and to WebAssembly,
@@ -104,6 +109,62 @@ object ServletBench:
       if ok && errors then "result: PASS" else "result: FAIL"
     )
     Files.writeString(dir.resolve("budgets-node.txt"), budgets.mkString("", "\n", "\n"), UTF_8)
+    budgets.foreach(println)
+    ok && errors
+
+  /** S4's B-S5 (docs/ARCHITECTURE.md 15.2): the servlet path on Node.js linked to WebAssembly with JSPI, under direct
+    * style with a turn per request (`turn`) and with one suspension per request (`direct`), against the same servlet
+    * under contract B without a turn (`b`). Writes `b-s5.md` and `budgets-direct.txt`; the budget, the turn and one
+    * suspension at most 15 % below contract B, is judged on the first round.
+    */
+  private def benchDirect(dir: Path, wasm: String): Boolean =
+    val warmup  = sys.env.get("S1_BENCH_WARMUP").map(_.toInt).getOrElse(8)
+    val seconds = sys.env.get("S1_BENCH_SECONDS").map(_.toInt).getOrElse(12)
+    val servers = Seq(
+      "servlet-wasm-b"      -> Seq("node", wasm, "bench-server"),
+      "servlet-wasm-turn"   -> Seq("node", wasm, "bench-server", "turn"),
+      "servlet-wasm-direct" -> Seq("node", wasm, "bench-server", "direct")
+    )
+    val node    = new String(new ProcessBuilder("node", "--version").redirectErrorStream(true).start().getInputStream.readAllBytes(), UTF_8).trim
+    val rounds  = Seq(64, 64, 4)
+    val lines   = mutable.ArrayBuffer.empty[String]
+    val results = mutable.Map.empty[(Int, String), Load.Result]
+    def log(s: String): Unit = { println(s); lines += s }
+    log("# S4: B-S5, the servlet path on Node.js linked to WebAssembly with JSPI: contract B against direct style")
+    log("")
+    log(s"Node.js $node, ${Runtime.getRuntime.availableProcessors} processors, ${System.getProperty("os.name")}; load from a JVM on the " +
+      s"same machine; warm-up $warmup s, measured $seconds s; rounds with ${rounds.mkString(", ")} connections; one program linked with " +
+      "fullLinkJS. A 13-byte text/plain servlet response over kept-alive connections. `servlet-wasm-b` is contract B without a turn " +
+      "of its own; `servlet-wasm-turn` is `ServerOptions.DirectStyle`, a `js.async` turn per request under contract A, never " +
+      "suspending; `servlet-wasm-direct` the same with one suspension per request (an orphan `js.await` on a settled promise, as " +
+      "in S0). The budget is judged on the first round.")
+    log("")
+    log("```")
+    for (connections, round) <- rounds.zipWithIndex; (kind, command) <- servers do
+      val child = new BenchMain.Child(command)
+      try
+        val r = Load.run(child.port, "/hello", connections, warmup, seconds)
+        results((round, kind)) = r
+        log(f"round ${round + 1} $kind%-20s ${r.show}")
+      finally child.stop()
+    log("```")
+    def cost(round: Int, kind: String): Double = 1.0 - results((round, kind)).rps / results((round, "servlet-wasm-b")).rps
+    val direct = cost(0, "servlet-wasm-direct")
+    val ok     = direct <= 0.15
+    val errors = results.values.forall(_.errors == 0)
+    log("")
+    log(f"Round 1: the turn costs ${cost(0, "servlet-wasm-turn") * 100}%.1f %% of contract B's throughput, the turn and one suspension " +
+      f"${direct * 100}%.1f %%; p50 ${results((0, "servlet-wasm-b")).p50}%.0f, ${results((0, "servlet-wasm-turn")).p50}%.0f and " +
+      f"${results((0, "servlet-wasm-direct")).p50}%.0f µs.")
+    log(f"Round 2: ${cost(1, "servlet-wasm-turn") * 100}%.1f %% and ${cost(1, "servlet-wasm-direct") * 100}%.1f %%; round 3 (4 connections): " +
+      f"${cost(2, "servlet-wasm-turn") * 100}%.1f %% and ${cost(2, "servlet-wasm-direct") * 100}%.1f %%.")
+    Files.writeString(dir.resolve("b-s5.md"), lines.mkString("", "\n", "\n"), UTF_8)
+    val budgets = Seq(
+      f"B-S5 turn and one suspension: ${direct * 100}%.1f %% below contract B (budget 15 %%): ${if ok then "within" else "MISSED"}",
+      s"B-S5 errors: ${if errors then "none" else "SOME"}",
+      if ok && errors then "result: PASS" else "result: FAIL"
+    )
+    Files.writeString(dir.resolve("budgets-direct.txt"), budgets.mkString("", "\n", "\n"), UTF_8)
     budgets.foreach(println)
     ok && errors
 

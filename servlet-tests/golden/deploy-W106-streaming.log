@@ -1,5 +1,6 @@
   a @Streaming servlet is W106 exactly where the platform cannot stream: ok
   a servlet that refuses a buffered body likewise: ok
   a deployment that refuses buffered bodies likewise: ok
+  an asynchronous servlet that refuses a buffered body deploys everywhere: it reads through a ReadListener: ok
   a servlet that asks for a buffered body deploys everywhere: ok
   the discovered @Streaming servlet is marked: ok

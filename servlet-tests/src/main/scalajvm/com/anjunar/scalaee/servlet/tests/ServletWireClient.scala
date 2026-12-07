@@ -188,4 +188,10 @@ object ServletWireClient:
     get("static-missing", "/app/files/none.bin", show = show)
     line("static-post", port, request("POST", "/app/files/data.bin", body = "x".getBytes(UTF_8)), Seq("Allow"))
 
+    println("=== contract A: a body read as it arrives, a large response with flushes (S4)")
+    line("stream-a-body-as-it-arrives", port, request("POST", "/app/stream", Nil, content(300000)))
+    line("stream-chunked", port, request("POST", "/app/stream", Nil, content(100000), chunkSize = 7000))
+    line("stream-over-the-entity-limit", port, request("POST", "/app/stream", Nil, content(600000)))
+    get("large-response-with-flushes", "/app/large", show = Seq("Transfer-Encoding"))
+
     send(port, request("GET", "/app/shutdown"))

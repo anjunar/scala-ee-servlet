@@ -108,8 +108,9 @@ final class DeploymentManager(val info: DeploymentInfo):
     if !ContainerPlatform.canStream then
       info.servlets.foreach { s =>
         if s.streaming then problem("W106", s"servlet ${s.name} is @Streaming, and ${ContainerPlatform.name} cannot give contract A (7.3)")
-        else if s.bufferRequestBody.contains(false) then
-          problem("W106", s"servlet ${s.name} refuses a buffered body, and ${ContainerPlatform.name} cannot give contract A (7.3)")
+        // An asynchronous servlet that refuses a buffered body reads it in parts through a ReadListener (10.3).
+        else if s.bufferRequestBody.contains(false) && !s.asyncSupported then
+          problem("W106", s"servlet ${s.name} refuses a buffered body without asynchronous support, and ${ContainerPlatform.name} cannot give contract A (7.3)")
       }
       if info.bufferRequestBodies.contains(false) then
         problem("W106", s"the deployment refuses buffered bodies, and ${ContainerPlatform.name} cannot give contract A (7.3)")

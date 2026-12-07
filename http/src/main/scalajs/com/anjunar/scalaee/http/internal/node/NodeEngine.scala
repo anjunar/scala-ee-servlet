@@ -120,9 +120,18 @@ final class NodeEngine extends Engine:
   /** Sockets handed over after a 101 leave Node's connection list; `stop` closes them itself. */
   private val upgraded                 = js.Array[NodeSocket]()
 
+  /** `ServerOptions.DirectStyle`: every turn in a block that may suspend (7.1). */
+  private[node] var directStyle        = false
+  /** A failure that escaped a later turn under direct style; a turn of an exchange reports through it (rule 5). */
+  private[node] def report(t: Throwable): Unit = js.Dynamic.global.console.error(s"a turn failed: $t")
+
   def start(c: EngineConfig): Future[Seq[ListenerInfo]] =
     config = c
     val o = c.options
+    directStyle = o(ServerOptions.DirectStyle)
+    if directStyle && !DirectStyle.available then
+      return Future.failed(new IllegalStateException(
+        "ServerOptions.DirectStyle needs a program linked to WebAssembly with JSPI; this one is linked to JavaScript (docs/ARCHITECTURE.md 7.1)"))
     val all = c.listeners.map { l =>
       val bound = Promise[ListenerInfo]()
       val s = NodeHttp.createServer(js.Dynamic.literal(
@@ -232,7 +241,8 @@ final class NodeEngine extends Engine:
       val x = Connectors.create(config, c, req.method, target, version, h)
       active += 1
       x.addExchangeCompleteListener(_ => active -= 1)
-      Connectors.serve(config, x)
+      if directStyle then DirectStyle.turn(() => Connectors.serve(config, x), t => x.fail(t))
+      else Connectors.serve(config, x)
     catch case e: HttpStatusException => refuse(res, e.status)
 
   private def upgradeRequest(req: IncomingMessage, socket: NodeSocket, head: Uint8Array): Unit =
@@ -379,10 +389,17 @@ private final class NodeExchangeConnection(engine: NodeEngine, req: IncomingMess
     else res.end()
   // What was written leaves first, then the connection closes (FIN), as on the JVM: the client sees a cut response.
   def abort(cause: Throwable): Unit        = req.socket.asInstanceOf[js.Dynamic].destroySoon()
-  def execute(task: () => Unit): Unit      = Later(task)
-  def canBlock: Boolean                    = false
+  /** Under direct style every later turn may suspend as well (7.1). */
+  def execute(task: () => Unit): Unit =
+    if engine.directStyle then Later(() => DirectStyle.turn(task, t => engine.report(t)))
+    else Later(task)
+  def canBlock: Boolean = engine.directStyle
   def blockingInput(): java.io.InputStream =
-    throw new IllegalStateException("Node.js cannot block: use the receiver (5.3), or contract B of 7.3")
+    if engine.directStyle then new BlockingInput(req, () => continueIfAsked())
+    else throw new IllegalStateException(
+      "Node.js cannot block here: use the receiver (5.3), contract B of 7.3, or ServerOptions.DirectStyle on WebAssembly (7.1)")
+  override def block(start: (() => Unit, Throwable => Unit) => Unit): Unit =
+    if engine.directStyle then DirectStyle.block(start) else super.block(start)
 
   def sourceAddress: SocketAddress      = socketAddress(req.socket.remoteAddress, req.socket.remotePort)
   def destinationAddress: SocketAddress = socketAddress(req.socket.localAddress, req.socket.localPort)

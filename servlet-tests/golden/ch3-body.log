@@ -13,7 +13,7 @@
   status 200; events head 200 length=0 | end
   buffered true; 10 bytes; finished true; ready true
   the reader after the stream: throws IllegalStateException (getInputStream() was called before getReader())
-  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (read listeners arrive with S4))
+  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (non-blocking I/O))
   status 200; events head 200 length=0 | end
   an unknown charset: throws UnsupportedEncodingException (x-unknown)
   set encoding Some(ISO-8859-1); read '<e4><f6>'
@@ -34,7 +34,7 @@
   status 200; events head 200 length=0 | end
   buffered false; 10 bytes; finished true; ready true
   the reader after the stream: throws IllegalStateException (getInputStream() was called before getReader())
-  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (read listeners arrive with S4))
+  a read listener outside asynchronous mode: throws IllegalStateException (setReadListener: the request is not asynchronous (non-blocking I/O))
   status 200; events head 200 length=0 | end
   an unknown charset: throws UnsupportedEncodingException (x-unknown)
   set encoding Some(ISO-8859-1); read '<e4><f6>'

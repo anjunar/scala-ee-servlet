@@ -1,0 +1,90 @@
+  -- an engine that cannot block
+    turn first /slow
+  setWriteListener before startAsync: throws IllegalStateException (setWriteListener: the request is not asynchronous (non-blocking I/O))
+  setWriteListener twice: throws IllegalStateException (setWriteListener was already called (non-blocking I/O))
+  slow: listener set
+    end of turn /slow
+    turn later /slow
+  slow: onWritePossible at part 1
+  slow: isReady false
+    end of turn /slow
+  status 200; events head 200 chunked | body 8
+  body 'part 1; '
+  open
+    turn later /slow
+  slow: onWritePossible at part 2
+  slow: isReady false
+    end of turn /slow
+  released, round 1
+  status 200; events head 200 chunked | body 8 | body 8
+  body 'part 1; part 2; '
+  open
+    turn later /slow
+  slow: onWritePossible at part 3
+  slow: isReady false
+    end of turn /slow
+  released, round 2
+  status 200; events head 200 chunked | body 8 | body 8 | body 8
+  body 'part 1; part 2; part 3; '
+  open
+    turn later /slow
+  slow: onWritePossible at part 4
+  slow: all written
+    end of turn /slow
+  released, round 3
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | end
+  body 'part 1; part 2; part 3; '
+  -- onWritePossible throws
+    turn first /fails
+    end of turn /fails
+    turn later /fails
+  fails: onError onWritePossible failed
+    end of turn /fails
+  status 503; events head 503 length=24 | body 24 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '503 Service Unavailable<a>'
+  -- an engine that can block
+    turn first /slow
+  setWriteListener before startAsync: throws IllegalStateException (setWriteListener: the request is not asynchronous (non-blocking I/O))
+  setWriteListener twice: throws IllegalStateException (setWriteListener was already called (non-blocking I/O))
+  slow: listener set
+    end of turn /slow
+    turn later /slow
+  slow: onWritePossible at part 1
+  slow: isReady false
+    end of turn /slow
+  status 200; events head 200 chunked | body 8
+  body 'part 1; '
+  open
+    turn later /slow
+  slow: onWritePossible at part 2
+  slow: isReady false
+    end of turn /slow
+  released, round 1
+  status 200; events head 200 chunked | body 8 | body 8
+  body 'part 1; part 2; '
+  open
+    turn later /slow
+  slow: onWritePossible at part 3
+  slow: isReady false
+    end of turn /slow
+  released, round 2
+  status 200; events head 200 chunked | body 8 | body 8 | body 8
+  body 'part 1; part 2; part 3; '
+  open
+    turn later /slow
+  slow: onWritePossible at part 4
+  slow: all written
+    end of turn /slow
+  released, round 3
+  status 200; events head 200 chunked | body 8 | body 8 | body 8 | end
+  body 'part 1; part 2; part 3; '
+  -- onWritePossible throws
+    turn first /fails
+    end of turn /fails
+    turn later /fails
+  fails: onError onWritePossible failed
+    end of turn /fails
+  status 503; events head 503 length=24 | body 24 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '503 Service Unavailable<a>'

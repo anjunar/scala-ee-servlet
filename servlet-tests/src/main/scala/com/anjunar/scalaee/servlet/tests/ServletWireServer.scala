@@ -44,7 +44,11 @@ object ServletWireServer:
 
   def describe(bytes: Array[Byte]): String = s"${bytes.length}/${Integer.toHexString(hash(bytes, bytes.length, 0x811c9dc5))}"
 
-  def deployment(stop: () => Unit): DeploymentInfo =
+  /** `streaming`: where the exchange can block (the JVM, or Node.js linked to WebAssembly with direct style), the
+    * deployment has a servlet that reads its body as it arrives (contract A, S4). Every platform has one that writes a
+    * large response with flushes: backpressure under contract A, written through under B.
+    */
+  def deployment(stop: () => Unit, streaming: Boolean = false): DeploymentInfo =
     val upload = Program.fn { (rq, rs) =>
       val out = new StringBuilder
       rq.parts.foreach(p => out ++= s"${p.name}${p.submittedFileName.fold("")(f => s"($f)")}=${describe(p.inputStream)} ")
@@ -87,17 +91,45 @@ object ServletWireServer:
       "/files/data.bin"  -> Array.tabulate[Byte](1000)(i => (i % 256).toByte),
       "/files/index.html" -> "<h1>files</h1>".getBytes(UTF_8)
     ), Program.Start)
-    Servlets.deployment.setContextPath("/app").setMaxEntitySize(500000).setResourceManager(resources)
-      .addServlet(Servlets.servlet("upload", upload).addMapping("/upload")
-        .setMultipartConfig(MultipartConfigElement(Location, maxFileSize = 200000, maxRequestSize = 300000, fileSizeThreshold = 1024)))
-      .addServlet(Servlets.servlet("form", form).addMapping("/form"))
-      .addServlet(Servlets.servlet("session", session).addMapping("/session"))
-      .addServlet(Servlets.servlet("temp", temp).addMapping("/temp"))
-      .addServlet(Servlets.servlet("shutdown", shutdown).addMapping("/shutdown"))
+    val stream = Program.fn { (rq, rs) =>
+      val in     = rq.inputStream
+      val buffer = new Array[Byte](1000)
+      var h      = 0x811c9dc5
+      var total  = 0
+      var reads  = 0
+      var n      = in.read(buffer)
+      while n >= 0 do
+        h = hash(buffer, n, h)
+        total += n
+        reads += 1
+        n = in.read(buffer)
+      rs.contentType = "text/plain"
+      rs.writer.print(s"buffered ${rq.isBodyBuffered}; $total/${Integer.toHexString(h)}; read in parts ${reads > 1}")
+    }
+    val large = Program.fn { (_, rs) =>
+      rs.contentType = "application/octet-stream"
+      val out   = rs.outputStream
+      val block = Array.tabulate[Byte](65536)(i => (i * 7 % 251).toByte)
+      for _ <- 1 to 32 do
+        out.write(block)
+        out.flush()
+    }
+    val info =
+      Servlets.deployment.setContextPath("/app").setMaxEntitySize(500000).setResourceManager(resources)
+        .addServlet(Servlets.servlet("upload", upload).addMapping("/upload")
+          .setMultipartConfig(MultipartConfigElement(Location, maxFileSize = 200000, maxRequestSize = 300000, fileSizeThreshold = 1024)))
+        .addServlet(Servlets.servlet("form", form).addMapping("/form"))
+        .addServlet(Servlets.servlet("session", session).addMapping("/session"))
+        .addServlet(Servlets.servlet("temp", temp).addMapping("/temp"))
+        .addServlet(Servlets.servlet("shutdown", shutdown).addMapping("/shutdown"))
+        .addServlet(Servlets.servlet("large", large).addMapping("/large"))
+    if streaming then info.addServlet(Servlets.servlet("stream", stream).addMapping("/stream").setStreaming(true))
+    else info
 
-  def run(): Unit =
+  /** `direct`: `ServerOptions.DirectStyle`, for Node.js linked to WebAssembly (7.1). */
+  def run(direct: Boolean = false): Unit =
     var server: HttpServer = null
-    val manager = Servlets.newContainer().addDeployment(deployment(() => server.stop()))
+    val manager = Servlets.newContainer().addDeployment(deployment(() => server.stop(), streaming = direct || PlatformTests.name == "jvm"))
     manager.deploy()
     val root = new handlers.PathHandler().addPrefixPath("/app", manager.start())
     server = HttpServer.builder
@@ -105,6 +137,7 @@ object ServletWireServer:
       .setOption(ServerOptions.RequestTimeout, 10000)
       .setOption(ServerOptions.IdleTimeout, 5000)
       .setOption(ServerOptions.ShutdownTimeout, 2000)
+      .setOption(ServerOptions.DirectStyle, direct)
       .onError((_, _) => ())
       .setHandler(root)
       .build()
@@ -118,12 +151,18 @@ object ServletWireServer:
   * `GET /shutdown`.
   */
 object ServletBenchServer:
-  final class Hello extends HttpServlet:
+  /** `suspend`: one suspension per request (B-S5, 15.2), under direct style only. */
+  final class Hello(suspend: Boolean) extends HttpServlet:
+    def this() = this(false)
     override protected def doGet(request: HttpServletRequest, response: HttpServletResponse): Unit =
+      if suspend then PlatformTests.suspendOnce()
       response.contentType = "text/plain"
       response.writer.write("Hello, World!")
 
-  def run(): Unit =
+  /** `mode`: `"b"`, the default contract where the exchange cannot block (B on Node.js); `"turn"`, direct style with a
+    * turn per request and no suspension; `"direct"`, the same with one suspension per request (7.1, B-S5).
+    */
+  def run(mode: String = "b"): Unit =
     var server: HttpServer = null
     val shutdown = Program.fn { (rq, rs) =>
       rs.writer.print("bye")
@@ -131,13 +170,14 @@ object ServletBenchServer:
       server.stop()
     }
     val manager = Servlets.newContainer().addDeployment(Servlets.deployment
-      .addServlet(Servlets.servlet("hello", new Hello).addMapping("/hello"))
+      .addServlet(Servlets.servlet("hello", new Hello(mode == "direct")).addMapping("/hello"))
       .addServlet(Servlets.servlet("shutdown", shutdown).addMapping("/shutdown")))
     manager.deploy()
     server = HttpServer.builder
       .addHttpListener(0, "127.0.0.1")
       .setOption(ServerOptions.RequestTimeout, 300000)
       .setOption(ServerOptions.IdleTimeout, 5000)
+      .setOption(ServerOptions.DirectStyle, mode != "b")
       .onError((_, _) => ())
       .setHandler(manager.start())
       .build()

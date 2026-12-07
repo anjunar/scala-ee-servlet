@@ -1,0 +1,29 @@
+  -- the client asks; it sends 'hello' after the 101 and ends
+  requestInitialized /switch
+  switch: created Echo
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /switch
+  echo: init
+  echo: read 'hello'
+  echo: onAllDataRead
+  echo: destroy
+  status 101; events head 101 chunked | upgrade | raw 5 | closed
+  headers X-Switched: yes; Upgrade: echo; Connection: Upgrade
+  body 'HELLO'
+  open
+  -- the client did not ask: 500, the handler released
+  requestInitialized /switch
+  switch: created Echo
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /switch
+  error listener: IllegalStateException: upgrade: the client did not ask for one (no Upgrade header)
+  status 500; events head 500 length=0 | end
+  -- misuse
+  requestInitialized /unmakeable
+  a handler that cannot be created: throws ServletException (com.anjunar.scalaee.servlet.tests.upgraded.Unmakeable cannot be created: deployment failed: W104 com.anjunar.scalaee.servlet.tests.upgraded.Unmakeable has no described public no-argument constructor; give it one or an instance factory (8.3))
+  requestDestroyed /unmakeable
+  status 200; events head 200 length=0 | end
+  requestInitialized /async
+  upgrade of an asynchronous request: throws IllegalStateException (upgrade of an asynchronous request)
+  requestDestroyed /async
+  status 200; events head 200 length=0 | end

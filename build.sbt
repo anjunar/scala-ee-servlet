@@ -16,7 +16,10 @@
 //                in-memory engine (four targets), the deployment problems as negative tests, the probes of B-S2 and B-S4,
 //                the wire server and client of S3, the bench server of B-S3's servlet path.
 //   servlet-bench B-S1's servlet path against Undertow's servlet module (15.2), HotSpot only; B-S3's servlet path on
-//                Node.js against a bare node:http handler.
+//                Node.js against a bare node:http handler; B-S5 on WebAssembly (S4).
+//   servlet-cdi-wasm S4: request-scoped beans of CDI across two suspended requests under direct style (way 2, 7.4).
+//   mJson .. mTests  S4: the JSON mapper's conformance programs on WebAssembly, from a read-only snapshot of the mapper in
+//                target/mapper-suite (mapperSnapshot).
 //   s0/          the survey's proof of concept, a build of its own; untouched.
 //
 // Checks (all uncached, so that each run runs):
@@ -30,6 +33,9 @@
 //                      default servlet) against both engines, compared with servlet-tests/wire/
 //   sourceScan        the sources of the shared code and the dependencies (4.1)
 //   benchCheck, servletBenchCheck, servletNodeBenchCheck  B-S1 and B-S3 (S1); B-S1's servlet path (S2); B-S3's (S3)
+//   servletDirectBenchCheck  B-S5 (S4): direct style against contract B on WebAssembly
+//   servletCdiCheck    servlet-cdi-wasm against its golden file (S4)
+//   mapperSnapshot, mapperSuiteCheck  the mapper's suite on WebAssembly (S4, R-S2)
 
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
@@ -52,7 +58,10 @@ lazy val wasmLinking = Seq(
   scalaJSLinkerConfig ~= (_.withExperimentalUseWebAssembly(true)
     .withModuleKind(ModuleKind.ESModule)
     .withESFeatures(_.withESVersion(ESVersion.ES2022))
-    .withOutputPatterns(OutputPatterns.fromJSFile("%s.mjs")))
+    .withOutputPatterns(OutputPatterns.fromJSFile("%s.mjs"))
+    // JSPI for direct style (docs/ARCHITECTURE.md 7.1): scala-ee-http's Node engine contains js.async and js.await on
+    // WebAssembly, so a program that links it there needs it, whether or not its server turns direct style on.
+    .withWasmFeatures(_.withUseJSPI(true)))
 )
 
 lazy val http = projectMatrix
@@ -143,6 +152,86 @@ lazy val servletTestsWasm = project
     wasmLinking
   )
 
+/** S4's acceptance for request-bound state under direct style (docs/ARCHITECTURE.md 7.4, 18.2): two requests suspended
+  * in their blocking reads on Node.js linked to WebAssembly, each with a request-scoped bean of scala-ee-cdi as built.
+  * Not aggregated: servletCdiCheck builds and runs it.
+  */
+lazy val servletCdiWasm = project
+  .in(file("servlet-cdi-wasm"))
+  .dependsOn(servlet.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeCdiPlugin)
+  .settings(
+    name                := "scala-ee-servlet-cdi-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.All,
+    cdiApplication      := true,
+    // The container on the compile class path, as CDI's own Scala.js rows have it: Scala.js links Compile's class path.
+    libraryDependencies ~= (_.map(m => if (m.name == "scala-ee-cdi-runtime") m.withConfigurations(None) else m)),
+    Compile / mainClass := Some("com.anjunar.scalaee.servlet.cditests.Main"),
+    wasmLinking
+  )
+
+lazy val servletCdiCheck = taskKey[Unit]("S4: request-scoped beans of CDI across two suspended requests on Node.js linked to WebAssembly with direct style, compared with servlet-cdi-wasm/golden.log.")
+
+// The mapper's suite on WebAssembly (S4; R-S2, 18.2): Scala EE JSON Mapper's conformance programs, the JSON layer's and
+// the mapper's, linked to WebAssembly with JSPI as a servlet program under direct style is. The sources are a read-only
+// snapshot of the mapper's last commit, taken by `mapperSnapshot` into target/mapper-suite (git archive; nothing is
+// written to the sibling's repository); the projects mirror the mapper's build for Scala.js. Not aggregated.
+lazy val mapperSnapshot   = taskKey[Unit]("S4: a read-only snapshot of Scala EE JSON Mapper's last commit into target/mapper-suite.")
+lazy val mapperSuiteCheck = taskKey[Unit]("S4 (R-S2): the JSON mapper's conformance programs on Node.js linked to WebAssembly with JSPI, compared with the mapper's golden files.")
+
+def mapperModule(id: String, dir: String) = Project(id, file("target") / "mapper-suite" / "projects" / id)
+  .enablePlugins(ScalaJSPlugin)
+  .settings(
+    notPublished,
+    Compile / unmanagedSourceDirectories := Seq("scala", "scalajs").map(d => (ThisBuild / baseDirectory).value / "target" / "mapper-suite" / "src" / dir / "src" / "main" / d),
+    Test / unmanagedSourceDirectories    := Nil
+  )
+
+lazy val mapperReflectionV = "1.0.0"
+lazy val mapperPropertyV   = "1.0.0-SNAPSHOT"
+lazy val mapperValidationV = "1.0.0-SNAPSHOT"
+
+lazy val mJson = mapperModule("mJson", "json").settings(name := "scala-ee-json")
+lazy val mJsonTests = mapperModule("mJsonTests", "json-tests")
+  .dependsOn(mJson)
+  .settings(name := "scala-ee-json-tests", Compile / mainClass := Some("com.anjunar.scalaee.json.conformance.Main"), wasmLinking)
+lazy val mMapper = mapperModule("mMapper", "mapper")
+  .dependsOn(mJson)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name            := "scala-ee-json-mapper",
+    reflectionScope := ReflectionScope.Annotated,
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-reflection-api"      % mapperReflectionV,
+      "com.anjunar" %% "scala-ee-property"            % mapperPropertyV,
+      "com.anjunar" %% "scala-ee-property-path"       % mapperPropertyV,
+      "com.anjunar" %% "scala-ee-property-resolution" % mapperPropertyV
+    )
+  )
+lazy val mValidation = mapperModule("mValidation", "mapper-validation")
+  .dependsOn(mMapper)
+  .settings(
+    name := "scala-ee-json-mapper-validation",
+    libraryDependencies ++= Seq(
+      "com.anjunar" %% "scala-ee-validation"          % mapperValidationV,
+      "com.anjunar" %% "scala-ee-validation-property" % mapperValidationV
+    )
+  )
+lazy val mTime = mapperModule("mTime", "mapper-time")
+  .dependsOn(mMapper)
+  .settings(name := "scala-ee-json-mapper-time", libraryDependencies += "io.github.cquiroz" %% "scala-java-time" % "2.6.0")
+lazy val mTests = mapperModule("mTests", "mapper-tests")
+  .dependsOn(mMapper, mValidation, mTime)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                := "scala-ee-json-mapper-tests",
+    reflectionInclude   := Seq("com.anjunar.scalaee.json.mapper.conformance.model.**"),
+    Compile / mainClass := Some("com.anjunar.scalaee.json.mapper.conformance.Main"),
+    libraryDependencies += "io.github.cquiroz" %% "scala-java-time-tzdb" % "2.6.0",
+    wasmLinking
+  )
+
 lazy val httpBench = project
   .in(file("http-bench"))
   .dependsOn(httpTests.jvm(scalaV))
@@ -185,6 +274,8 @@ lazy val benchCheck        = taskKey[Unit]("B-S1 and B-S3 (docs/ARCHITECTURE.md 
 lazy val servletBenchCheck = taskKey[Unit]("B-S1's servlet path against Undertow's servlet module (docs/ARCHITECTURE.md 15.2).")
 @transient
 lazy val servletNodeBenchCheck = taskKey[Unit]("B-S3's servlet path on Node.js against a bare node:http handler (docs/ARCHITECTURE.md 15.2).")
+@transient
+lazy val servletDirectBenchCheck = taskKey[Unit]("B-S5: direct style on Node.js linked to WebAssembly against contract B (docs/ARCHITECTURE.md 15.2).")
 
 lazy val root = project
   .in(file("."))
@@ -231,6 +322,54 @@ lazy val root = project
         title = "Servlet conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the container's program by chapter of Servlet 6.1 on the in-memory engine, compared with servlet-tests/golden/"
       )
     },
+    mapperSnapshot := Def.uncached {
+      val base    = (ThisBuild / baseDirectory).value
+      val sibling = base.getParentFile / "scala-ee-json-mapper"
+      val out     = base / "target" / "mapper-suite"
+      val rev     = scala.sys.process.Process(Seq("git", "-C", sibling.getAbsolutePath, "rev-parse", "--short", "HEAD")).!!.trim
+      val zip     = out / "snapshot.zip"
+      val modules = Seq("json", "json-tests", "mapper", "mapper-validation", "mapper-time", "mapper-tests")
+      IO.delete(out / "src")
+      IO.createDirectory(out / "src")
+      val code = scala.sys.process.Process(Seq("git", "-C", sibling.getAbsolutePath, "archive", "--format=zip", "-o", zip.getAbsolutePath, "HEAD") ++ modules).!
+      if (code != 0) sys.error(s"mapperSnapshot: git archive exited with $code")
+      IO.unzip(zip, out / "src")
+      IO.write(out / "revision.txt", rev + "\n")
+      streams.value.log.info(s"[mapper] snapshot of scala-ee-json-mapper $rev in ${out / "src"}")
+    },
+    mapperSuiteCheck := Def.uncached {
+      val _        = (mJsonTests / Compile / fastLinkJS).value
+      val jsonDir  = (mJsonTests / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _        = (mTests / Compile / fastLinkJS).value
+      val testsDir = (mTests / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val base     = (ThisBuild / baseDirectory).value
+      val src      = base / "target" / "mapper-suite" / "src"
+      val rev      = IO.read(base / "target" / "mapper-suite" / "revision.txt").trim
+      val log      = streams.value.log
+      Conformance.runNode(Seq("js-wasm" -> jsonDir / "main.mjs"), src / "json-tests" / "golden", base / "target" / "servlet" / "mapper-suite" / "json", log,
+        s"S4 (R-S2): Scala EE JSON Mapper $rev, the JSON layer's conformance program on Node.js linked to WebAssembly with JSPI, compared with its golden files")
+      Conformance.runNode(Seq("js-wasm" -> testsDir / "main.mjs"), src / "mapper-tests" / "golden", base / "target" / "servlet" / "mapper-suite" / "mapper", log,
+        s"S4 (R-S2): Scala EE JSON Mapper $rev, the mapper's conformance program on Node.js linked to WebAssembly with JSPI, compared with its golden files")
+    },
+    servletCdiCheck := Def.uncached {
+      val _      = (servletCdiWasm / Compile / fastLinkJS).value
+      val dir    = (servletCdiWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val base   = (ThisBuild / baseDirectory).value
+      val log    = streams.value.log
+      val out    = new StringBuilder
+      val code   = scala.sys.process.Process(Seq("node", (dir / "main.mjs").getAbsolutePath))
+        .!(scala.sys.process.ProcessLogger(l => out ++= l ++= "\n", l => out ++= "stderr: " ++= l ++= "\n"))
+      val lines  = out.toString.linesIterator.toVector
+      val golden = base / "servlet-cdi-wasm" / "golden.log"
+      IO.write(base / "target" / "servlet" / "cdi-wasm.log", lines.mkString("", "\n", "\n"))
+      lines.foreach(l => log.info(s"[cdi] $l"))
+      if (code != 0) sys.error(s"servletCdiCheck: node exited with $code")
+      if (!golden.exists) {
+        if (sys.env.get("SCALA_EE_UPDATE_GOLDEN").exists(_.nonEmpty)) { IO.write(golden, lines.mkString("", "\n", "\n")); log.info("[cdi] golden file written") }
+        else sys.error("servletCdiCheck: no golden file servlet-cdi-wasm/golden.log")
+      } else if (IO.readLines(golden) != lines) sys.error("servletCdiCheck: the output differs from servlet-cdi-wasm/golden.log (target/servlet/cdi-wasm.log)")
+      else log.info("[cdi] result: PASS (identical to servlet-cdi-wasm/golden.log)")
+    },
     servletWireCheck := Def.uncached {
       val conv    = fileConverter.value
       val jvmCp   = (servletTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
@@ -246,6 +385,7 @@ lazy val root = project
         base / "servlet-tests" / "wire",
         base / "target" / "servlet" / "wire",
         streams.value.log,
+        direct = Seq("node-wasm-direct" -> wasmDir / "main.mjs"),
         title = "Servlet wire check (docs/ARCHITECTURE.md 18.2 S3, 18.3): uploads within and beyond the limits, forms, sessions and the default servlet over sockets against both engines, compared with servlet-tests/wire/"
       )
     },
@@ -346,5 +486,14 @@ lazy val root = project
       val args     = Seq(base / "target" / "servlet" / "bench", jsDir / "main.js", wasmDir / "main.mjs",
         base / "http-bench" / "src" / "main" / "node" / "bare.mjs", coreJs / "main.js", coreWasm / "main.mjs")
       (servletBench / Compile / run).toTask(" node " + args.map(_.getAbsolutePath).mkString(" "))
+    }.value,
+    // S4's B-S5 (15.2): the servlet path on Node.js linked to WebAssembly, contract B against direct style with a turn
+    // and with one suspension per request. About 4 minutes; the results go to target/servlet/bench.
+    servletDirectBenchCheck := Def.taskDyn {
+      val _       = (servletTestsWasm / Compile / fullLinkJS).value
+      val wasmDir = (servletTestsWasm / Compile / fullLinkJS / scalaJSLinkerOutputDirectory).value
+      val base    = (ThisBuild / baseDirectory).value
+      val args    = Seq(base / "target" / "servlet" / "bench", wasmDir / "main.mjs")
+      (servletBench / Compile / run).toTask(" direct " + args.map(_.getAbsolutePath).mkString(" "))
     }.value
   )

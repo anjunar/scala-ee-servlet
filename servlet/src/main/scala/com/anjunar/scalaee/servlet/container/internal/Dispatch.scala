@@ -95,7 +95,8 @@ private[container] final class DispatchedRequest(
     extra: Map[String, Any],
     manager: DeploymentManager
 ) extends HttpServletRequestWrapper(wrapped):
-  private val changesPath = target.isDefined && (kind == DispatcherType.Forward || kind == DispatcherType.Error)
+  private val changesPath =
+    target.isDefined && (kind == DispatcherType.Forward || kind == DispatcherType.Error || kind == DispatcherType.Async)
   private var params: Map[String, Seq[String]] = null
 
   override def dispatcherType: DispatcherType = kind
@@ -114,7 +115,7 @@ private[container] final class DispatchedRequest(
     case Some((m, _)) if changesPath => m.pathInfo
     case _                           => super.pathInfo
   override def queryString: Option[String] =
-    if changesPath && kind == DispatcherType.Forward && query.isDefined then query else super.queryString
+    if changesPath && (kind == DispatcherType.Forward || kind == DispatcherType.Async) && query.isDefined then query else super.queryString
   override def httpServletMapping: HttpServletMapping = target match
     case Some((m, _)) if changesPath => m.mapping
     case _                           => super.httpServletMapping
@@ -353,7 +354,7 @@ private[container] final class ServletInitialHandler(manager: DeploymentManager,
       val servlet   = matched.servlet.info
       if servlet.streaming && !exchange.canBlock then
         exchange.fail(new IllegalStateException(
-          s"servlet ${servlet.name} is @Streaming and needs contract A, which this exchange cannot give (docs/ARCHITECTURE.md 7.3)"))
+          s"servlet ${servlet.name} is @Streaming and needs contract A, which this exchange cannot give (docs/ARCHITECTURE.md 7.3; on WebAssembly, ServerOptions.DirectStyle gives it)"))
       else
         val buffered = !servlet.streaming && servlet.bufferRequestBody.orElse(info.bufferRequestBodies).getOrElse(!exchange.canBlock)
         exchange.maxEntitySize = math.min(exchange.maxEntitySize, info.maxEntitySize)
@@ -365,26 +366,12 @@ private[container] final class ServletInitialHandler(manager: DeploymentManager,
 
   private def run(exchange: HttpServerExchange, matched: Matched, body: Option[Array[Byte]]): Unit =
     val request  = new ContainerRequest(exchange, manager, matched, body)
-    val response = request.response
     request.asyncSupported = matched.servlet.info.asyncSupported && matched.chain(DispatcherType.Request).forall(_.info.asyncSupported)
     exchange.putAttachment(ServletInitialHandler.Key, request)
-    manager.turn(request, first = true) {
-      var failure: Throwable = null
-      try
-        manager.runtime.sessions.begin(exchange)
-        next.handleRequest(exchange)
-      catch case NonFatal(t) => failure = t
-      try ErrorPages.complete(manager, request, Option(failure))
-      catch case NonFatal(t) => exchange.reportError(t)
-      if request.initialised then
-        val ls = manager.runtime.listeners.requestListeners
-        var i  = ls.length - 1
-        while i >= 0 do
-          try ls(i).requestDestroyed(new ServletRequestEvent(manager.servletContext, request))
-          catch case NonFatal(t) => exchange.reportError(t)
-          i -= 1
-      try response.finish()
-      catch case NonFatal(t) => exchange.fail(t)
+    // The request ends when this turn does, unless it went asynchronous (RequestLife, 10.1).
+    request.life.turn(first = true) {
+      manager.runtime.sessions.begin(exchange)
+      next.handleRequest(exchange)
     }
 
 private[container] object ServletInitialHandler:

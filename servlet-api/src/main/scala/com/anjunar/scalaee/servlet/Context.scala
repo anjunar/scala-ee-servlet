@@ -181,7 +181,7 @@ trait ServletRequestAttributeListener extends EventListener:
 
 // -- asynchronous processing (Spec 2.3.3.3, ch. 3 and 5; docs/ARCHITECTURE.md 10, S4) -------------------------------------
 
-/** The asynchronous state of a request (10.1). Its implementation arrives with S4. */
+/** The asynchronous state of a request (10.1). */
 trait AsyncContext:
   def request: ServletRequest
   def response: ServletResponse
@@ -199,6 +199,17 @@ trait AsyncContext:
   /** Milliseconds; 30,000 by default, 0 or less for none. */
   def timeout: Long
   def timeout_=(millis: Long): Unit
+
+object AsyncContext:
+  /** The attributes an asynchronous dispatch sets, from the request it was started with (Spec 9.7.2). */
+  val AsyncRequestUri  = "jakarta.servlet.async.request_uri"
+  val AsyncContextPath = "jakarta.servlet.async.context_path"
+  val AsyncMapping     = "jakarta.servlet.async.mapping"
+  val AsyncPathInfo    = "jakarta.servlet.async.path_info"
+  val AsyncServletPath = "jakarta.servlet.async.servlet_path"
+  val AsyncQueryString = "jakarta.servlet.async.query_string"
+  /** Milliseconds, as the specification sets it. */
+  val DefaultTimeout   = 30000L
 
 final class AsyncEvent(
     val asyncContext: AsyncContext,

@@ -1,0 +1,132 @@
+  -- order aabb
+    turn first /step/a
+  requestInitialized /step/a
+    end of turn /step/a
+    turn first /step/b
+  requestInitialized /step/b
+    end of turn /step/b
+    turn later /step/a
+    end of turn /step/a
+    turn later /step/a
+  requestDestroyed /step/a
+    end of turn /step/a
+    turn later /step/b
+    end of turn /step/b
+    turn later /step/b
+  requestDestroyed /step/b
+    end of turn /step/b
+  left 0
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /a; two /a'
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /b; two /b'
+  -- order abab
+    turn first /step/a
+  requestInitialized /step/a
+    end of turn /step/a
+    turn first /step/b
+  requestInitialized /step/b
+    end of turn /step/b
+    turn later /step/a
+    end of turn /step/a
+    turn later /step/b
+    end of turn /step/b
+    turn later /step/a
+  requestDestroyed /step/a
+    end of turn /step/a
+    turn later /step/b
+  requestDestroyed /step/b
+    end of turn /step/b
+  left 0
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /a; two /a'
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /b; two /b'
+  -- order abba
+    turn first /step/a
+  requestInitialized /step/a
+    end of turn /step/a
+    turn first /step/b
+  requestInitialized /step/b
+    end of turn /step/b
+    turn later /step/a
+    end of turn /step/a
+    turn later /step/b
+    end of turn /step/b
+    turn later /step/b
+  requestDestroyed /step/b
+    end of turn /step/b
+    turn later /step/a
+  requestDestroyed /step/a
+    end of turn /step/a
+  left 0
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /a; two /a'
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /b; two /b'
+  -- order baab
+    turn first /step/a
+  requestInitialized /step/a
+    end of turn /step/a
+    turn first /step/b
+  requestInitialized /step/b
+    end of turn /step/b
+    turn later /step/b
+    end of turn /step/b
+    turn later /step/a
+    end of turn /step/a
+    turn later /step/a
+  requestDestroyed /step/a
+    end of turn /step/a
+    turn later /step/b
+  requestDestroyed /step/b
+    end of turn /step/b
+  left 0
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /a; two /a'
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /b; two /b'
+  -- order baba
+    turn first /step/a
+  requestInitialized /step/a
+    end of turn /step/a
+    turn first /step/b
+  requestInitialized /step/b
+    end of turn /step/b
+    turn later /step/b
+    end of turn /step/b
+    turn later /step/a
+    end of turn /step/a
+    turn later /step/b
+  requestDestroyed /step/b
+    end of turn /step/b
+    turn later /step/a
+  requestDestroyed /step/a
+    end of turn /step/a
+  left 0
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /a; two /a'
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /b; two /b'
+  -- order bbaa
+    turn first /step/a
+  requestInitialized /step/a
+    end of turn /step/a
+    turn first /step/b
+  requestInitialized /step/b
+    end of turn /step/b
+    turn later /step/b
+    end of turn /step/b
+    turn later /step/b
+  requestDestroyed /step/b
+    end of turn /step/b
+    turn later /step/a
+    end of turn /step/a
+    turn later /step/a
+  requestDestroyed /step/a
+    end of turn /step/a
+  left 0
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /a; two /a'
+  status 200; events head 200 length=14 | body 14 | end
+  body 'one /b; two /b'

@@ -1,0 +1,43 @@
+    turn first /start
+  start: queued
+    end of turn /start
+    turn later /start
+  start: the body runs in a later turn
+    end of turn /start
+  status 200; events head 200 length=10 | body 10 | end
+  body 'from start'
+  -- start's body throws: onError, then the error page
+    turn first /throws
+    end of turn /throws
+    turn later /throws
+  throws: onError the body failed
+  error listener: IllegalStateException: the body failed
+  throws: onComplete
+    end of turn /throws
+  status 500; events head 500 length=27 | body 27 | end
+  body 'error page: the body failed'
+  -- completeWith a future completed later
+    turn first /future
+    end of turn /future
+  status 0; events 
+  open
+    turn later /future
+    end of turn /future
+  status 200; events head 200 length=15 | body 15 | end
+  body 'from the future'
+  -- completeWith a failed future
+    turn first /failed
+    end of turn /failed
+    turn later /failed
+  failed: onError the future failed
+  error listener: IOException: the future failed
+  failed: onComplete
+    end of turn /failed
+  status 500; events head 500 length=29 | body 29 | end
+  body 'error page: the future failed'
+  -- the servlet throws after startAsync
+    turn first /after-start
+  error listener: ServletException: thrown after startAsync
+    end of turn /after-start
+  status 500; events head 500 length=35 | body 35 | end
+  body 'error page: thrown after startAsync'

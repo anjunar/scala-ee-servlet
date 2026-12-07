@@ -18,7 +18,8 @@ final class ManualScheduler(start: Long = 0L) extends Scheduler:
   private var seq   = 0L
   private final class Timer(val at: Long, val seq: Long, val task: () => Unit, var cancelled: Boolean)
   private val timers = mutable.ArrayBuffer.empty[Timer]
-  private val queue  = mutable.Queue.empty[() => Unit]
+  /** Each task with the exchange it belongs to, if any (its `TestResponse`), so that a test can pick which runs next. */
+  private val queue  = mutable.ArrayBuffer.empty[(Any, () => Unit)]
 
   def now(): Long = clock
 
@@ -29,11 +30,20 @@ final class ManualScheduler(start: Long = 0L) extends Scheduler:
     () => t.cancelled = true
 
   /** Posts a task for `runAll` (an exchange's `execute`). */
-  def post(task: () => Unit): Unit = queue.enqueue(task)
+  def post(task: () => Unit): Unit = queue += ((null, task))
+  /** Posts a task of one exchange, named by `owner`, for `runOne(owner)` as well as `runAll`. */
+  def post(owner: Any, task: () => Unit): Unit = queue += ((owner, task))
   def pending: Int                 = queue.size
+  /** The tasks of one exchange waiting to run. */
+  def pendingFor(owner: Any): Int  = queue.count(_._1 == owner)
   def pendingTimers: Int           = timers.count(!_.cancelled)
 
-  def runOne(): Boolean = if queue.isEmpty then false else { queue.dequeue()(); true }
+  def runOne(): Boolean = if queue.isEmpty then false else { queue.remove(0)._2(); true }
+
+  /** Runs the oldest task of the exchange `owner`: two exchanges interleaved in an order the test chooses (18.3). */
+  def runOne(owner: Any): Boolean =
+    val i = queue.indexWhere(_._1 == owner)
+    if i < 0 then false else { queue.remove(i)._2(); true }
 
   /** Runs posted tasks until none is left; returns how many ran. */
   def runAll(): Int =
@@ -114,6 +124,20 @@ final class InMemoryEngine(
 
   def stop(): Future[Unit] = Future.unit
 
+  /** With `holdWrites` a written part has not "left" until the test calls `releaseWrites`: a slow client, so that
+    * `isReady` of a write listener turns false (docs/ARCHITECTURE.md 10.3).
+    */
+  var holdWrites: Boolean = false
+  private val held       = mutable.ArrayBuffer.empty[(TestResponse, () => Unit)]
+  private[testing] def hold(owner: TestResponse, done: () => Unit): Unit = held += ((owner, done))
+  /** The parts held so far leave: their completions are posted on the scheduler. Returns how many. */
+  def releaseWrites(): Int =
+    val n = held.length
+    held.foreach((owner, done) => scheduler.post(owner, done))
+    held.clear()
+    if autoRun then scheduler.runAll()
+    n
+
   /** Serves one request; the response may still be open if the handler dispatched it. */
   def send(request: TestRequest): TestResponse =
     if config == null then throw new IllegalStateException("the server is not started")
@@ -124,7 +148,7 @@ final class InMemoryEngine(
       val version = HeadChecks.version(request.protocol)
       HeadChecks.check(request.method, version, headers, config.options(ServerOptions.MaxHeaders))
       val target     = RequestTarget.parse(request.method, request.target)
-      val connection = new InMemoryConnection(request, response, scheduler, blocking)
+      val connection = new InMemoryConnection(request, response, scheduler, blocking, this)
       val exchange   = Connectors.create(config, connection, request.method, target, version, headers)
       Connectors.serve(config, exchange)
     catch
@@ -136,7 +160,7 @@ final class InMemoryEngine(
     if autoRun then scheduler.runAll()
     response
 
-private final class InMemoryConnection(request: TestRequest, response: TestResponse, sched: ManualScheduler, blocking: Boolean)
+private final class InMemoryConnection(request: TestRequest, response: TestResponse, sched: ManualScheduler, blocking: Boolean, engine: InMemoryEngine)
     extends ExchangeConnection:
   private var offset      = 0
   private var paused      = false
@@ -173,7 +197,7 @@ private final class InMemoryConnection(request: TestRequest, response: TestRespo
   def resumeBody(): Unit =
     if paused then
       paused = false
-      sched.post(() => pump())
+      sched.post(response, () => pump())
 
   def writeHead(status: Int, headers: Seq[(String, String)], contentLength: Option[Long]): Unit =
     response.status = status
@@ -185,7 +209,7 @@ private final class InMemoryConnection(request: TestRequest, response: TestRespo
     // A HEAD response's body is dropped by the engine, as Undertow's HeadStreamSinkConduit does.
     if !head then response.body.write(bytes, 0, bytes.length)
     response.events += s"body ${bytes.length}${if head then " dropped" else ""}"
-    done()
+    if engine.holdWrites then engine.hold(response, done) else done()
 
   def finish(): Unit =
     response.complete = true
@@ -195,7 +219,7 @@ private final class InMemoryConnection(request: TestRequest, response: TestRespo
     response.aborted = Some(cause.getClass.getSimpleName)
     response.events += "abort"
 
-  def execute(task: () => Unit): Unit = sched.post(task)
+  def execute(task: () => Unit): Unit = sched.post(response, task)
   def canBlock: Boolean               = blocking
 
   def blockingInput(): InputStream =

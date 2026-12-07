@@ -76,6 +76,8 @@ object DeploymentScenarios:
       check("a @Streaming servlet is W106 exactly where the platform cannot stream", w106(streaming) == !PlatformTests.canStream)
       check("a servlet that refuses a buffered body likewise", w106(refusing) == !PlatformTests.canStream)
       check("a deployment that refuses buffered bodies likewise", w106(deployed) == !PlatformTests.canStream)
+      check("an asynchronous servlet that refuses a buffered body deploys everywhere: it reads through a ReadListener",
+        !w106(Servlets.deployment.addServlet(servlet("s", "/s").setBufferRequestBody(false).setAsyncSupported(true))))
       check("a servlet that asks for a buffered body deploys everywhere",
         !w106(Servlets.deployment.addServlet(servlet("s", "/s").setBufferRequestBody(true))))
       check("the discovered @Streaming servlet is marked", Servlets.deployment.discover("com.anjunar.scalaee.servlet.tests.streaming")

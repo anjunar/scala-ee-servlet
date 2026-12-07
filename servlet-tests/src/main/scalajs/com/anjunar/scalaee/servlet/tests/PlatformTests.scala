@@ -11,11 +11,20 @@ object Args:
     js.Dynamic.global.process.argv.asInstanceOf[js.Array[String]].toSeq.drop(2)
 
 object PlatformTests:
-  /** Whether the platform gives contract A (docs/ARCHITECTURE.md 7.3): not on Node.js before S4. */
-  val canStream: Boolean = false
+  /** Whether the platform can give contract A (docs/ARCHITECTURE.md 7.3): linked to WebAssembly, with direct style. */
+  val canStream: Boolean = scala.scalajs.LinkingInfo.isWebAssembly
   val name: String       = "node"
 
   def announce(line: String): Unit = js.Dynamic.global.process.stdout.write(line + "\n")
+
+  /** One suspension of the running turn under direct style (B-S5, 15.2): an orphan `js.await` on a settled promise, as
+    * S0's experiment 4 measured it, inside the interceptors of `Suspension` (7.4). Linked to JavaScript it does nothing.
+    */
+  def suspendOnce(): Unit =
+    scala.scalajs.LinkingInfo.linkTimeIf(scala.scalajs.LinkingInfo.isWebAssembly) {
+      import scala.scalajs.js.wasm.JSPI.allowOrphanJSAwait
+      com.anjunar.scalaee.http.spi.Suspension.run(() => js.await(js.Promise.resolve[Unit](())))
+    } { () }
 
   def nanoTime(): Long = System.nanoTime()
 
