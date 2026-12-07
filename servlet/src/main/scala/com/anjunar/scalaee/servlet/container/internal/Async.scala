@@ -38,6 +38,8 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
 
   // -- the turns ---------------------------------------------------------------------------------------------------------
 
+  def isCompleted: Boolean = state == Completed
+
   /** Runs `work` as a turn of the request and settles what it asked for. */
   def turn(first: Boolean)(work: => Unit): Unit =
     manager.turn(origin, first) {

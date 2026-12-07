@@ -1,0 +1,5 @@
+GET /session/new-and-cart -> 200 'session <s4>; cart.add in the request that created it: ContextNotActiveException'
+  log: session context of <s4> initialized
+GET /session/cart, in the session -> 200 'cart [y]'
+  log: cart destroyed with [y]
+  log: session context of <s4> destroyed

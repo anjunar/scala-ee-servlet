@@ -77,7 +77,7 @@ object Chapter9:
           throws("a dispatch of an unrelated request")(
             rq.getRequestDispatcher("/front").get.forward(new ServletRequest {
               def getAttribute(name: String) = None; def attributeNames = Nil; def setAttribute(name: String, value: Any) = ()
-              def removeAttribute(name: String) = (); def characterEncoding = None; def characterEncoding_=(e: String) = ()
+              def removeAttribute(name: String) = (); def characterEncoding = None; def setCharacterEncoding(e: String) = ()
               def contentLength = None; def contentType = None; def inputStream = foreign.inputStream; def reader = foreign.reader
               def getParameter(name: String) = None; def parameterNames = Nil; def getParameterValues(name: String) = Nil
               def parameterMap = Map.empty; def protocol = ""; def scheme = ""; def serverName = ""; def serverPort = 0

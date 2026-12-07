@@ -1,0 +1,8 @@
+Servlet conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the container's program by chapter of Servlet 6.1 on the in-memory engine, compared with servlet-tests/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 76 scenarios (1 with per-platform golden files), 1925 lines, identical to the golden files
+js-javascript: 76 scenarios (1 with per-platform golden files), 1923 lines, identical to the golden files
+js-wasm: 76 scenarios (1 with per-platform golden files), 1925 lines, identical to the golden files
+native-image: 76 scenarios (1 with per-platform golden files), 1925 lines, identical to the golden files
+raw output identical to the JVM's: js-wasm, native-image (the [per-platform] scenarios differ by design)
+result: PASS

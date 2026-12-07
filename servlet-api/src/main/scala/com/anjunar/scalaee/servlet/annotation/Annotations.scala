@@ -2,7 +2,7 @@ package com.anjunar.scalaee.servlet.annotation
 
 import scala.annotation.StaticAnnotation
 
-import com.anjunar.scalaee.reflection.annotation.reflect
+import com.anjunar.scalaee.reflection.annotation.{notInherited, reflect}
 import com.anjunar.scalaee.servlet.DispatcherType
 
 // The annotations of docs/ARCHITECTURE.md 11.2, read by the container's discovery through Scala EE Reflection (8.2).
@@ -55,3 +55,10 @@ import com.anjunar.scalaee.servlet.DispatcherType
   * (W106) instead of buffering the body silently.
   */
 @reflect final class Streaming() extends StaticAnnotation
+
+/** Marks the API traits that an integration injects through generated client proxies (the built-in beans of
+  * `scala-ee-servlet-cdi`, 12.2): `HttpServletRequest`, `HttpSession` and `ServletContext`. A proxy dispatches through
+  * the trait's descriptor, and under `reflectionScope := Annotated` this marker makes the trait a root. It is not
+  * inherited, so the container's implementations are not described for it.
+  */
+@reflect @notInherited final class Described() extends StaticAnnotation

@@ -99,11 +99,11 @@ object Chapter3:
         throws("a read listener outside asynchronous mode")(in.setReadListener(new NonBlocking.Echo("x", null, in, rs)))
       }
       val setEncoding = fn { (rq, _) =>
-        throws("an unknown charset")(rq.characterEncoding = "x-unknown")
-        rq.characterEncoding = "ISO-8859-1"
+        throws("an unknown charset")(rq.setCharacterEncoding("x-unknown"))
+        rq.setCharacterEncoding("ISO-8859-1")
         say(s"set encoding ${rq.characterEncoding}; read '${rq.reader.readLine()}'")
-        rq.characterEncoding = "UTF-8"
-        rq.characterEncoding = "x-unknown"
+        rq.setCharacterEncoding("UTF-8")
+        rq.setCharacterEncoding("x-unknown")
         say(s"after the reader the encoding stays ${rq.characterEncoding}, even for an unknown charset")
       }
       val info = Servlets.deployment

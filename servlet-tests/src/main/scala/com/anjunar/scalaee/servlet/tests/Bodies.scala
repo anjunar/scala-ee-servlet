@@ -37,7 +37,7 @@ object Bodies:
   def register(): Unit =
     scenario("ch3-form-parameters") {
       val probe = fn { (rq, rs) =>
-        rq.getParameter("charset").foreach(c => rq.characterEncoding = c)
+        rq.getParameter("charset").foreach(c => rq.setCharacterEncoding(c))
         say(s"map ${rq.parameterMap.toSeq.sortBy(_._1)}; a ${rq.getParameter("a")}; encoding ${rq.characterEncoding}")
         say(s"the stream after the parameters holds ${rq.inputStream.readAllBytes().length} bytes")
       }

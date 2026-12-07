@@ -1,0 +1,13 @@
+  -- contract B
+  200 application/json {"got":{"a":[1,2.50,"x"],"b":null},"contract":"B"}
+  400 application/problem+json {"type":"about:blank","title":"Bad Request","status":400,"detail":"the body is no JSON: expected a string as the key at line 1, column 8","line":1,"column":8}
+  400 application/problem+json {"type":"about:blank","title":"Bad Request","status":400,"detail":"the body is no JSON: duplicate key at line 1, column 8","line":1,"column":8}
+  409 application/problem+json {"type":"https://example.com/conflict","title":"Conflict","status":409,"detail":"the order was changed","version":7}
+  -- contract A
+  200 application/json {"got":{"a":[1,2.50,"x"],"b":null},"contract":"A"}
+  400 application/problem+json {"type":"about:blank","title":"Bad Request","status":400,"detail":"the body is no JSON: expected a string as the key at line 1, column 8","line":1,"column":8}
+  400 application/problem+json {"type":"about:blank","title":"Bad Request","status":400,"detail":"the body is no JSON: duplicate key at line 1, column 8","line":1,"column":8}
+  409 application/problem+json {"type":"https://example.com/conflict","title":"Conflict","status":409,"detail":"the order was changed","version":7}
+  -- on the core's exchange
+  200 application/json [[true],[true]]
+  400 application/problem+json {"type":"about:blank","title":"Bad Request","status":400,"detail":"the body is no JSON: invalid literal at line 1, column 1","line":1,"column":1}

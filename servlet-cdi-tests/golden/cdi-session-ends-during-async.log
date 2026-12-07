@@ -1,0 +1,11 @@
+GET /session/new -> 200 'session <s3>'
+  log: session context of <s3> initialized
+R1, asynchronous, in the session -> still open
+  log: R1: first turn, request bean 10
+R2: GET /session/invalidate, in the session -> 200 'invalidated'
+  log: cart destroyed with [R1-first]
+  log: session context of <s3> destroyed
+  the server ran 1 turns
+R1 -> 200 'tag=R1'
+  log: R1: another execution, tag outside the snapshot: ContextNotActiveException, inside: R1; cart.add: ContextNotActiveException
+  log: request bean 10 destroyed (tag 'R1')

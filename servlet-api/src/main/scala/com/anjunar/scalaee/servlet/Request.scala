@@ -18,8 +18,12 @@ trait ServletRequest:
   def characterEncoding: Option[String]
   /** Has no effect once the reader or the parameters have been taken. An unknown charset throws
     * `java.io.UnsupportedEncodingException`.
+    *
+    * A method, not `characterEncoding_=`: a setter whose type differs from its getter's (here `String` and
+    * `Option[String]`) is a property Reflection 1.0 cannot describe, and so the request could not be a generated client
+    * proxy, which the built-in bean of `scala-ee-servlet-cdi` is (12.2).
     */
-  def characterEncoding_=(encoding: String): Unit
+  def setCharacterEncoding(encoding: String): Unit
 
   /** The declared length of the body, `None` when not declared (chunked or none). */
   def contentLength: Option[Long]
@@ -88,12 +92,12 @@ trait ServletResponse:
   /** The type as set, with its charset once one is set or the writer was taken. */
   def contentType: Option[String]
   /** A `charset` parameter sets `characterEncoding`, unless the writer was taken. No effect after the commit. */
-  def contentType_=(value: String): Unit
+  @com.anjunar.scalaee.reflection.annotation.unreflected def contentType_=(value: String): Unit
 
   /** Sets `Content-Length`; no effect after the commit. */
   /** The `Content-Length` set, if any. */
   def contentLength: Option[Long]
-  def contentLength_=(length: Long): Unit
+  @com.anjunar.scalaee.reflection.annotation.unreflected def contentLength_=(length: Long): Unit
 
   def outputStream: ServletOutputStream
   def writer: PrintWriter
@@ -221,7 +225,7 @@ class ServletRequestWrapper(private var wrapped: ServletRequest) extends Servlet
   def setAttribute(name: String, value: Any): Unit       = wrapped.setAttribute(name, value)
   def removeAttribute(name: String): Unit                = wrapped.removeAttribute(name)
   def characterEncoding: Option[String]                  = wrapped.characterEncoding
-  def characterEncoding_=(encoding: String): Unit        = wrapped.characterEncoding = encoding
+  def setCharacterEncoding(encoding: String): Unit       = wrapped.setCharacterEncoding(encoding)
   def contentLength: Option[Long]                        = wrapped.contentLength
   def contentType: Option[String]                        = wrapped.contentType
   def inputStream: ServletInputStream                    = wrapped.inputStream

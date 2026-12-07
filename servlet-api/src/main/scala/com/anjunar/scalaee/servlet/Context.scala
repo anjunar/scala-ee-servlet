@@ -5,6 +5,7 @@ import com.anjunar.scalaee.reflection.ClassDescriptor
 /** The deployment as its servlets see it (Spec ch. 4; docs/ARCHITECTURE.md 8.6). Removed: `getRealPath`, class-loader
   * resources, `getContext(path)`, `log`, the JSP methods and registration by class name (11.4).
   */
+@com.anjunar.scalaee.servlet.annotation.Described
 trait ServletContext:
   /** `""` for the root, else `/name` without a trailing slash. */
   def contextPath: String

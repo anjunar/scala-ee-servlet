@@ -99,6 +99,103 @@ lazy val servlet = projectMatrix
   .jvmPlatform(scalaVersions = Seq(scalaV))
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
+// S5 (18.2): the test kit (4.1, 6.4) and the JSON helpers (12.3). Shared code on both platforms.
+lazy val servletTestkit = projectMatrix
+  .in(file("servlet-testkit"))
+  .withId("servletTestkit")
+  .dependsOn(servlet)
+  .settings(name := "scala-ee-servlet-testkit")
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
+
+// scala-ee-json 1.0.0-SNAPSHOT from the local Ivy repository until the family is on Maven Central (4.4).
+lazy val jsonV = "1.0.0-SNAPSHOT"
+
+lazy val servletJson = projectMatrix
+  .in(file("servlet-json"))
+  .withId("servletJson")
+  .dependsOn(servletApi, http)
+  .settings(name := "scala-ee-servlet-json", libraryDependencies += "com.anjunar" %% "scala-ee-json" % jsonV)
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
+
+
+// S5 (12.2): the CDI integration on CDI's API, 1.0.0-SNAPSHOT from the local Ivy repository until the family is on
+// Maven Central (4.4).
+lazy val cdiV = "1.0.0-SNAPSHOT"
+
+lazy val servletCdi = projectMatrix
+  .in(file("servlet-cdi"))
+  .withId("servletCdi")
+  .dependsOn(servlet)
+  .enablePlugins(ScalaEeReflectionPlugin)
+  .settings(
+    name                  := "scala-ee-servlet-cdi",
+    libraryDependencies   += "com.anjunar" %% "scala-ee-cdi-api" % cdiV,
+    // The extension is described (Extension carries @reflect); the client proxies of the built-in beans (12.2) are
+    // generated here, so that an application registers no shapes of its own.
+    reflectionScope       := ReflectionScope.Annotated,
+    reflectionProxyShapes := Seq(
+      "com.anjunar.scalaee.servlet.cdi.CurrentRequest",
+      "com.anjunar.scalaee.servlet.http.HttpServletRequest",
+      "com.anjunar.scalaee.servlet.http.HttpSession",
+      "com.anjunar.scalaee.servlet.ServletContext"
+    ).map(Seq(_))
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
+
+// The CDI integration's conformance program (S5): an application of CDI's, its scenarios on HotSpot, in a native image
+// and on Node.js linked to JavaScript and to WebAssembly, compared with servlet-cdi-tests/golden/. Not published.
+lazy val servletCdiTests = projectMatrix
+  .in(file("servlet-cdi-tests"))
+  .withId("servletCdiTests")
+  .dependsOn(servletCdi, servletTestkit)
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name                := "scala-ee-servlet-cdi-tests",
+    notPublished,
+    reflectionScope     := ReflectionScope.All,
+    cdiApplication      := true,
+    // The container on the compile class path, as CDI's own Scala.js rows have it: Scala.js links Compile's class path.
+    libraryDependencies ~= (_.map(m => if (m.name == "scala-ee-cdi-runtime") m.withConfigurations(None) else m)),
+    Compile / mainClass := Some("com.anjunar.scalaee.servlet.cdi.tests.Main")
+  )
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = Seq(run / fork := true, run / javaOptions += "-Dstdout.encoding=UTF-8"))
+  .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking :+ (scalaJSUseMainModuleInitializer := true))
+
+lazy val servletCdiTestsWasm = project
+  .in(file("servlet-cdi-tests-wasm"))
+  .dependsOn(servletCdiTests.js(scalaV))
+  .enablePlugins(ScalaJSPlugin, ScalaEeReflectionPlugin)
+  .settings(ScalaEeCdiPlugin.signatureSkeletons)
+  .settings(
+    name                := "scala-ee-servlet-cdi-tests-wasm",
+    notPublished,
+    reflectionScope     := ReflectionScope.Annotated,
+    Compile / mainClass := Some("com.anjunar.scalaee.servlet.cdi.tests.Main"),
+    wasmLinking
+  )
+
+lazy val servletCdiConformanceCheck = taskKey[Unit]("S5: the CDI integration's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with servlet-cdi-tests/golden/.")
+
+// S5 (12.2): a deployment that is wrong on purpose, an application of CDI's on the JVM. Its `cdiValidate` must fail with the
+// deployment's problems as CDI deployment problems: a duplicate mapping (W101) and a servlet whose dependency CDI cannot
+// satisfy (W104). Not in the root aggregate, which would fail with it; `servletCdiValidateCheck` runs it.
+lazy val servletCdiBroken = project
+  .in(file("servlet-cdi-broken"))
+  .dependsOn(servletCdi.jvm(scalaV))
+  .enablePlugins(ScalaEeCdiPlugin)
+  .settings(
+    name            := "scala-ee-servlet-cdi-broken",
+    scalaVersion    := scalaV,
+    notPublished,
+    reflectionScope := ReflectionScope.All,
+    cdiApplication  := true
+  )
+
+lazy val servletCdiValidateCheck = taskKey[Unit]("S5: cdiValidate of servlet-cdi-broken fails with W101 and W104 as CDI deployment problems (12.2).")
+
 lazy val httpTests = projectMatrix
   .in(file("http-tests"))
   .withId("httpTests")
@@ -129,7 +226,7 @@ lazy val httpTestsWasm = project
 lazy val servletTests = projectMatrix
   .in(file("servlet-tests"))
   .withId("servletTests")
-  .dependsOn(servlet)
+  .dependsOn(servlet, servletTestkit, servletJson)
   .enablePlugins(ScalaEeReflectionPlugin)
   .settings(
     name                := "scala-ee-servlet-tests",
@@ -280,7 +377,7 @@ lazy val servletDirectBenchCheck = taskKey[Unit]("B-S5: direct style on Node.js 
 lazy val root = project
   .in(file("."))
   .aggregate((http.projectRefs ++ httpTests.projectRefs ++ servletApi.projectRefs ++ servlet.projectRefs ++
-    servletTests.projectRefs ++ Seq[ProjectReference](httpTestsWasm, servletTestsWasm, httpBench, servletBench))*)
+    servletTests.projectRefs ++ servletTestkit.projectRefs ++ servletJson.projectRefs ++ servletCdi.projectRefs ++ servletCdiTests.projectRefs ++ Seq[ProjectReference](httpTestsWasm, servletTestsWasm, servletCdiTestsWasm, httpBench, servletBench))*)
   .settings(
     name := "scala-ee-servlet-root",
     notPublished,
@@ -321,6 +418,40 @@ lazy val root = project
         streams.value.log,
         title = "Servlet conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the container's program by chapter of Servlet 6.1 on the in-memory engine, compared with servlet-tests/golden/"
       )
+    },
+    servletCdiConformanceCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val jvmCp   = (servletCdiTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (servletCdiTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (servletCdiTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (servletCdiTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (servletCdiTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val base    = (ThisBuild / baseDirectory).value
+      Conformance.run(
+        jvmCp,
+        "com.anjunar.scalaee.servlet.cdi.tests.Main",
+        Seq("js-javascript" -> jsDir / "main.js", "js-wasm" -> wasmDir / "main.mjs"),
+        sys.env.get("SCALA_EE_SKIP_NATIVE_IMAGE").isEmpty,
+        base / "servlet-cdi-tests" / "golden",
+        base / "target" / "servlet" / "cdi-conformance",
+        streams.value.log,
+        title = "Servlet CDI conformance check (docs/ARCHITECTURE.md 12.2, 18.2 S5): the CDI integration's program, compared with servlet-cdi-tests/golden/"
+      )
+    },
+    servletCdiValidateCheck := Def.uncached {
+      val log    = streams.value.log
+      val result = (servletCdiBroken / cdiValidate).result.value
+      val out    = (ThisBuild / baseDirectory).value / "target" / "servlet" / "cdi-validate" / "result.txt"
+      result match {
+        case Result.Value(problems) => sys.error("servletCdiValidateCheck: cdiValidate of servlet-cdi-broken passed: " + problems.mkString("; "))
+        case Result.Inc(inc) =>
+          val text     = Incomplete.allExceptions(inc).map(_.getMessage).mkString("\n")
+          val expected = Seq("W101 URL pattern '/same' is mapped to servlets", "W104 com.anjunar.scalaee.servlet.cdi.broken.Needs cannot be created")
+          IO.write(out, text + "\n")
+          val missing = expected.filterNot(text.contains)
+          if (missing.nonEmpty) sys.error("servletCdiValidateCheck: cdiValidate failed, but without " + missing.mkString(", ") + "; see " + out)
+          log.info(s"[servlet-cdi] cdiValidate of servlet-cdi-broken fails as expected, with W101 and W104 ($out)")
+      }
     },
     mapperSnapshot := Def.uncached {
       val base    = (ThisBuild / baseDirectory).value
@@ -430,8 +561,16 @@ lazy val root = project
       val apiDir  = (servletApi.jvm(scalaV) / Compile / classDirectory).value
       val _       = (servlet.jvm(scalaV) / Compile / compile).value
       val contDir = (servlet.jvm(scalaV) / Compile / classDirectory).value
+      // S5: the test kit, the JSON helpers and the CDI integration, under the same rules; they may also use scala-ee-json
+      // and CDI's API (4.1).
+      val _       = (servletTestkit.jvm(scalaV) / Compile / compile).value
+      val kitDir  = (servletTestkit.jvm(scalaV) / Compile / classDirectory).value
+      val _       = (servletJson.jvm(scalaV) / Compile / compile).value
+      val jsonDir = (servletJson.jvm(scalaV) / Compile / classDirectory).value
+      val _       = (servletCdi.jvm(scalaV) / Compile / compile).value
+      val cdiDir  = (servletCdi.jvm(scalaV) / Compile / classDirectory).value
       val log     = streams.value.log
-      for ((label, d) <- Seq("servlet-api" -> apiDir, "servlet" -> contDir))
+      for ((label, d) <- Seq("servlet-api" -> apiDir, "servlet" -> contDir, "servlet-testkit" -> kitDir, "servlet-json" -> jsonDir, "servlet-cdi" -> cdiDir))
         ForbiddenApiScan.run(
           d,
           base / "target" / "s2" / s"forbidden-api-scan-$label.txt",
@@ -439,7 +578,7 @@ lazy val root = project
           subject = s"scala-ee-$label (JVM row)",
           own = "com/anjunar/scalaee/servlet/",
           exempt = Set("java/util/concurrent/atomic/"),
-          allowedPrefixes = Seq("java/io/", "com/anjunar/scalaee/http/", "com/anjunar/scalaee/reflection/"),
+          allowedPrefixes = Seq("java/io/", "com/anjunar/scalaee/http/", "com/anjunar/scalaee/reflection/", "com/anjunar/scalaee/json/", "com/anjunar/scalaee/cdi/"),
           // S3: the container's one piece of platform code, the temporary files of multipart and `Part.write` (8.8, 13).
           skip = _.startsWith("com/anjunar/scalaee/servlet/container/internal/MultipartPlatform")
         )

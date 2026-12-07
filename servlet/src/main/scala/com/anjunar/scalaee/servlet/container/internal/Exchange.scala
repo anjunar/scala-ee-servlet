@@ -233,6 +233,7 @@ private[container] final class ContainerRequest(
   var initialised: Boolean = false
 
   def request: HttpServletRequest = this
+  def ended: Boolean              = life.isCompleted
   def notes: mutable.Map[String, Any] =
     if notesMap == null then notesMap = mutable.HashMap.empty
     notesMap
@@ -326,7 +327,7 @@ private[container] final class ContainerRequest(
   def characterEncoding: Option[String] =
     if encoding == null then encoding = contentType.flatMap(Text.charsetOf)
     encoding
-  def characterEncoding_=(value: String): Unit =
+  def setCharacterEncoding(value: String): Unit =
     if bufferedReader == null && params == null then
       Text.checkCharset(value)
       encoding = Some(value)

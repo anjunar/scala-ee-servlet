@@ -1,0 +1,6 @@
+cdiValidate failed for scala-ee-servlet-cdi-broken:
+  C299 error com.anjunar.scalaee.servlet.cdi.ServletCdiExtension: added in AfterDeploymentValidation: com.anjunar.scalaee.servlet.container.DeploymentException: deployment failed: W101 URL pattern '/same' is mapped to servlets com.anjunar.scalaee.servlet.cdi.broken.First and com.anjunar.scalaee.servlet.cdi.broken.Second (Spec 12.2)
+    at servlet-cdi/src/main/scala/com/anjunar/scalaee/servlet/cdi/ServletCdiExtension.scala:39:13
+  C299 error com.anjunar.scalaee.servlet.cdi.ServletCdiExtension: added in AfterDeploymentValidation: com.anjunar.scalaee.servlet.container.DeploymentException: deployment failed: W104 com.anjunar.scalaee.servlet.cdi.broken.Needs cannot be created: No injection target for com.anjunar.scalaee.servlet.cdi.broken.Needs: C201 com.anjunar.scalaee.servlet.cdi.broken.Needs(missing): unsatisfied dependency: no bean has the type Missing and the qualifiers @Default
+    at servlet-cdi/src/main/scala/com/anjunar/scalaee/servlet/cdi/ServletCdiExtension.scala:39:13
+  summary level=application beans=5 errors=2 warnings=0 bootstrap-ms=251

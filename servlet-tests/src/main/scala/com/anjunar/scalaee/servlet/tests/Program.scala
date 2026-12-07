@@ -107,6 +107,7 @@ object Program:
     Contracts.register()
     Asynchronous.register()
     NonBlocking.register()
+    Modules.register()
     for (name, body) <- scenarios do
       println(s"=== $name")
       ids.clear()

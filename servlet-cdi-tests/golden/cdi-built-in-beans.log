@@ -1,0 +1,28 @@
+deployment 'first' started
+  log: WhoServlet created; the context is first
+GET /who?first -> 200 'GET /who in first, visit 1'
+  log: the injected request is this request: true
+  log: session context of <s5> initialized
+GET /who?second -> 200 'GET /who in first, visit 2'
+  log: the injected request is this request: true
+GET /who?async -> still open
+  the task ran elsewhere; the server ran 1 turns
+GET /who?async -> 200 'later: async; GET /who in first, visit 3'
+  log: the injected request is this request: true
+deployment 'first' stopped
+  log: session context of <s5> destroyed
+deployment 'second' started
+  log: WhoServlet created; the context is second
+GET /who?first -> 200 'GET /who in second, visit 1'
+  log: the injected request is this request: true
+  log: session context of <s6> initialized
+GET /who?second -> 200 'GET /who in second, visit 2'
+  log: the injected request is this request: true
+GET /who?async -> still open
+  the task ran elsewhere; the server ran 1 turns
+GET /who?async -> 200 'later: async; GET /who in second, visit 3'
+  log: the injected request is this request: true
+deployment 'second' stopped
+  log: session context of <s6> destroyed
+  the request bean outside a request: ContextNotActiveException
+  the context bean with no deployment: IllegalStateException

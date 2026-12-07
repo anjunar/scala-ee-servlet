@@ -63,6 +63,7 @@ abstract class HttpFilter extends GenericFilter:
     chain.doFilter(request, response)
 
 /** An HTTP request (Spec ch. 3; 8.8). */
+@com.anjunar.scalaee.servlet.annotation.Described
 trait HttpServletRequest extends ServletRequest:
   def method: String
   /** The path as the client sent it, without the query, still encoded. */
@@ -247,6 +248,7 @@ enum MappingMatch:
 final case class HttpServletMapping(matchValue: String, pattern: String, servletName: String, mappingMatch: MappingMatch)
 
 /** A session (Spec ch. 7; 9): a view of the core's session. */
+@com.anjunar.scalaee.servlet.annotation.Described
 trait HttpSession:
   def id: String
   def creationTime: Long

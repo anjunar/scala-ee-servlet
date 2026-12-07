@@ -55,6 +55,10 @@ trait RequestSetupAction:
 trait HttpServletRequestHandle:
   def request: com.anjunar.scalaee.servlet.http.HttpServletRequest
   def notes: mutable.Map[String, Any]
+  /** Whether the request has ended: true at the end of the turn in which it completed, after the request listeners'
+    * `requestDestroyed`, so that an integration ends its own per-request state last (12.2).
+    */
+  def ended: Boolean
 
 /** Where a servlet, a filter or a listener comes from: a class, to be created by the deployment's class factory, or a
   * factory of the application's.

@@ -1,0 +1,24 @@
+GET /session/new -> 200 'session <s2>'
+  log: session context of <s2> initialized
+A, completed by AsyncContext.start -> still open
+B, completed by plain code with a snapshot -> still open
+C, completed by a Future on a propagating execution context -> still open
+  log: A: first turn, request bean 7
+  log: B: first turn, request bean 8
+  log: C: first turn, request bean 9
+  between the turns, a request-scoped bean from outside: ContextNotActiveException
+  elsewhere ran 1 tasks, the server 1 turns: C completes
+C -> 200 'tag=C'
+  log: C: Future on a propagating execution context, request bean 9, tag 'C'
+  log: request bean 9 destroyed (tag 'C')
+  B's task ran elsewhere; the server ran 1 turns
+B -> 200 'tag=B'
+  log: B: another execution, tag outside the snapshot: ContextNotActiveException, inside: B; cart.add: ok
+  log: request bean 8 destroyed (tag 'B')
+  the server ran 1 turns
+A -> 200 'tag=A'
+  log: A: AsyncContext.start, request bean 7, tag 'A'
+  log: request bean 7 destroyed (tag 'A')
+GET /session/list -> 200 'cart [A-first,B-first,C-first,C-late,B-late,A-late]'
+  log: cart destroyed with [A-first,B-first,C-first,C-late,B-late,A-late]
+  log: session context of <s2> destroyed

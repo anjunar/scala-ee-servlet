@@ -1,0 +1,10 @@
+  -- without a client, every request is a new visitor
+  200 'visit 1', 200 'visit 1'
+  -- a client keeps the session cookie
+  visit 1, visit 2, visit 3; cookies kept: JSESSIONID
+  -- a failure the error page answers, and the server's error listener
+  status 500; errors IllegalStateException
+  -- an asynchronous request without autoRun: open until the test runs the queued turns
+  complete false; pending 1
+  ran 1; complete true; body 'later'
+  stopped: Deployed
