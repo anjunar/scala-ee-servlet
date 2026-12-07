@@ -4,6 +4,7 @@
 |---|---|
 | Date | 2026-12-07 |
 | Phase | S3 (`ARCHITECTURE.md` 18.2), started at the owner's word (his "okay" to "Soll scala-ee-servlet mit S3 weitermachen?"), interrupted once by the usage limit and continued at his "dann mal weiter, das kontingent ist wieder da" (E-S3) |
+| Addendum | **B-S3 met after Q-S17** (2026-12-07, section 10): the owner chose to work on the core's Node engine first; with it the servlet path is at 0.745 and 0.744 of `node:http` on JavaScript and 0.711 and 0.714 on WebAssembly in two runs, the core alone at 0.82 to 0.84 and 0.75 to 0.76. Every check passes unchanged. What follows in sections 1 to 9 is the state before it. |
 | Result | **Both acceptance criteria met.** Chapter 7 of Servlet 6.1 is shown by eight scenarios, forms and multipart by three under both contracts, the default servlet by three; the conformance program gives the same log on HotSpot, in a native image and on Node.js linked to JavaScript and to WebAssembly (66 scenarios). Uploads within and beyond every limit are sent over sockets to the JVM's engine and to Node's (37 cases, six differences, each explained by the contract). B-S3's servlet path on Node.js is measured and **missed**: 0.63 of a bare `node:http` handler on JavaScript and 0.58 on WebAssembly against the floor of 0.65, with the core alone at 0.70 and 0.65 in the same runs (8.1; Q-S17 is new for it). B-S4 after S3: 1,120 bytes per request beyond the core's, within 2.5 kB and lower than S2's 2,008. |
 | Code | `servlet/` grew from 2,270 to 3,070 lines as `wc -l` counts them at `ceb93bd` and now (S2's report gave 1,900 by another count), 108 of the new ones per platform (multipart's temporary files and `Part.write`); `servlet-tests/` from 1,670 to 2,530 lines and from 52 to 68 golden files, with a wire check of its own (`servlet-tests/wire/`); in the core, one method made public and one order changed (6) |
 | Evidence | `docs/s3/evidence/` (conformance, wire, scans, bench, the allocation probe) |
@@ -36,7 +37,7 @@ Shared code still takes no lock and has no volatile field. The one piece of plat
 | Chapter 7 | **Met.** Eight scenarios: creating and joining, attributes and `invalidate`, the listeners' order and `changeSessionId`, the timeout (by the sweep and exactly), the commit and requests without a session, listeners that throw, the application's store and the undeploy, the cap. Identical on four targets | `servlet-tests/golden/ch7-*.log`, `evidence/conformance/` |
 | Uploads within and beyond the limits on both engines | **Met.** The wire check sends 17 uploads over sockets to the JVM's engine and to Node's, linked to JavaScript and to WebAssembly: eight within the limits (a file of exactly `maxFileSize`, a request just inside `maxRequestSize`, chunked, every byte value, `Part.write` of a part from a temporary file and from memory, fifty parts) and nine beyond them or malformed (one byte over, the request over its limit with a length and chunked, over the entity limit, 51 parts, a part's head over its limit, a body cut off, no boundary line, a servlet without a configuration). Every part comes back with its size and a hash of its bytes; afterwards no temporary file is left. Six cases differ between the engines, each by the contract (4) | `servlet-tests/wire/`, `evidence/wire/` |
 | Forms, encodings, the default servlet, welcome files (S3's content) | Three scenarios for forms and multipart under contracts A and B, three for the default servlet; five form cases, six session cases and eight static cases in the wire check | `servlet-tests/golden/ch3-*.log`, `ch10-*.log` |
-| B-S3, the servlet path on Node.js (15.2 names S3 for it) | **Missed.** Two runs after the container's changes: the servlet path 0.636 and 0.632 of `node:http` on JavaScript, 0.587 and 0.580 on WebAssembly, against 0.65; the core alone 0.70 and 0.71, and 0.66 and 0.64. Before the changes 0.578 on JavaScript. No errors. The container is at about a tenth of its core, so the miss is mostly the core's (8.1, Q-S17) | `evidence/bench/` |
+| B-S3, the servlet path on Node.js (15.2 names S3 for it) | **Met after Q-S17** (section 10): 0.745 and 0.711. Before it **missed**: Two runs after the container's changes: the servlet path 0.636 and 0.632 of `node:http` on JavaScript, 0.587 and 0.580 on WebAssembly, against 0.65; the core alone 0.70 and 0.71, and 0.66 and 0.64. Before the changes 0.578 on JavaScript. No errors. The container is at about a tenth of its core, so the miss is mostly the core's (8.1, Q-S17) | `evidence/bench/` |
 
 The other checks pass with S3 in the build: the core's conformance program (30 scenarios, four targets), the core's wire check (124 cases, 7 expected differences), the source scan, and the class-file scan of the core, the API and the container with no violation.
 
@@ -144,5 +145,28 @@ The probe of S2, run twice after S3 (`evidence/probes/b-s4-allocation.txt`); the
 * **S4:** asynchronous processing, the read and write listeners, upgrade, direct style with JSPI; with it the include of a Node.js directory resource and trailers.
 * **S5:** CDI's session scope over these sessions (9.5, XR-S2).
 * **S6:** the comparison with Undertow by the same requests, where the choices of section 6 are set beside Undertow's.
-* **B-S3's servlet path** (Q-S17): work on the core's Node engine at the three places of 8.1 and measure again, or state the floor per layer, or leave the miss recorded until S6. The recommendation is the first, then the second with what it reaches.
+* **B-S3's servlet path** (Q-S17): done after this report, section 10.
 * **The machine's disturbances** make single rounds of the Node benchmark useless; S6's benchmarks should run more rounds and judge the median.
+
+## 10. After the report: Q-S17 and the core's Node engine
+
+The owner decided Q-S17 as recommended (2026-12-07, 01:01 UTC, "alles okay =)", E-S3): work on the core's Node engine first, and state the floor per layer only if 0.65 is still out of reach. A first profile of the core alone (`node --cpu-prof`, fastopt, the S1 bench server under a Node load of 64 connections) gave about 20 µs of busy time per request against 11.7 µs for a bare `node:http` handler: about 11 µs in the socket's `writev` against 8 µs, and 9 µs of the core's own code against 3.5. Four changes, all in `scala-ee-http`, none in its API:
+
+* **`HeaderMap` searches linearly** in an array of entries, without case, instead of a `LinkedHashMap` keyed by a lowered copy of each name: Scala.js does not cache a string's hash, so every lookup lowered and hashed the name. It counts its values, and has `foreach` and an internal `valuesOf` that copy nothing. Node's engine refuses more fields than `MaxHeaders` before it builds the map (Node passes up to 2,000), as the JVM's parser does while it reads, so the linear search stays bounded.
+* **`HeadChecks.check`** reads the five headers it looks at without copying them and no longer copies the whole map to count it; `Ascii.list` splits by hand (`split(',')` compiles a regular expression on Scala.js); `Ascii.isToken` uses a table.
+* **Node's engine writes the head with one call**, `writeHead(status, reason, flatArray)`, instead of grouping the headers in a map and calling `setHeader` per name; Node validates names and values there as it does in `setHeader`. `HTTP/1.1` is taken as it is, without building and parsing the version string.
+* **The exchange's commit** builds the head once in a list, without the two copies it made; `Sender.send(text)` copies ASCII text in an ASCII-compatible charset by hand instead of encoding it through a `CharsetEncoder`.
+
+The profile then gave 51,800 requests per second for the fastopt core where it had 43,900. Measured by `servletNodeBenchCheck`, two runs, round 1 of 64 connections (`evidence/bench/b-s3-servlet-core-run1.md`, `-run2.md`):
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| `node:http` | 63,475 | 62,866 |
+| Core alone, JavaScript | 52,117 (0.821) | 52,852 (0.841) |
+| **Servlet, JavaScript** | 47,258 (**0.745**) | 46,749 (**0.744**) |
+| Core alone, WebAssembly | 47,884 (0.754) | 47,913 (0.762) |
+| **Servlet, WebAssembly** | 45,150 (**0.711**) | 44,894 (**0.714**) |
+
+**B-S3's floor of 0.65 is met** on both backends with room, by both runs, without errors; S0's prototype had 0.69 and 0.66. Round 2 of run 1 agrees (0.739, 0.699); round 2 of run 2 was disturbed on WebAssembly.
+
+Checked again with the changes: all checks with the native image (the core's conformance program and wire check, the container's conformance program and wire check, the class-file and source scans), unchanged golden files. S1's own benchmark (`benchCheck`, `evidence/bench/b-s1-core-after.md`, `b-s3-core-after.md`): B-S1 on the JVM 0.73 of Undertow's core with a better p99 (631 against 1,183 µs), as in S1; a 10 MB body 3.0 ms above a bare handler on JavaScript and 32.1 ms on WebAssembly, within 15 and 60. A first run of it was disturbed (Undertow and this core at half their usual throughput, `node:http` at 17,554) and is not used. B-S4 (`evidence/probes/b-s4-allocation-after-core.txt`): the core alone allocates 1,944 bytes per request where it allocated 3,448, and the container 840 beyond it with one servlet or 50, 864 with three filters, 1,784 to 1,848 for an unmapped path.

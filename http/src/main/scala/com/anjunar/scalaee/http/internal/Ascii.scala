@@ -34,6 +34,9 @@ object Ascii:
 
   private val Separators = "()<>@,;:\\\"/[]?={} \t"
 
+  /** By character below 128, whether it may stand in a token: a table, since every header name of every head is checked. */
+  private val TokenChars: Array[Boolean] = Array.tabulate(128)(c => c > 32 && c < 127 && Separators.indexOf(c) < 0)
+
   /** A token of RFC 9110 5.6.2: visible ASCII without separators. */
   def isToken(s: String): Boolean =
     s.nonEmpty && {
@@ -41,7 +44,7 @@ object Ascii:
       var ok = true
       while ok && i < s.length do
         val c = s.charAt(i)
-        ok = c > 32 && c < 127 && Separators.indexOf(c.toInt) < 0
+        ok = c < 128 && TokenChars(c)
         i += 1
       ok
     }
@@ -55,5 +58,18 @@ object Ascii:
     s.substring(a, e)
 
   /** The elements of a comma-separated header list (RFC 9110 5.6.1), trimmed, empty ones dropped. */
-  def list(values: Seq[String]): Seq[String] =
-    values.flatMap(_.split(',')).map(trimOws).filter(_.nonEmpty)
+  def list(values: scala.collection.Seq[String]): Seq[String] =
+    if values.isEmpty then Nil
+    else
+      // Split by hand: `split(',')` compiles a regular expression on Scala.js on every call (B-S3).
+      val out = Seq.newBuilder[String]
+      values.foreach { v =>
+        var from = 0
+        while from <= v.length do
+          var to = v.indexOf(',', from)
+          if to < 0 then to = v.length
+          val item = trimOws(v.substring(from, to))
+          if item.nonEmpty then out += item
+          from = to + 1
+      }
+      out.result()

@@ -67,6 +67,7 @@ private[internal] trait IncomingMessage extends NodeReadable:
 private[internal] trait ServerResponse extends NodeEmitter:
   def setHeader(name: String, value: js.Any): Unit = js.native
   def writeHead(status: Int, reason: String): Unit = js.native
+  def writeHead(status: Int, reason: String, headers: js.Array[String]): Unit = js.native
   def write(chunk: Uint8Array): Boolean            = js.native
   def end(): Unit                                  = js.native
   def end(chunk: Uint8Array): Unit                 = js.native
@@ -174,9 +175,13 @@ final class NodeEngine extends Engine:
     check()
     closed.future
 
+  /** Refuses more fields than `ServerOptions.MaxHeaders` before it adds them, as the JVM's parser does: Node passes up to
+    * 2,000, and the map searches linearly.
+    */
   private def headers(req: IncomingMessage): HeaderMap =
     val h   = new HeaderMap
     val raw = req.rawHeaders
+    if raw.length / 2 > config.options(ServerOptions.MaxHeaders) then throw new HttpStatusException(431, "too many header fields")
     var i   = 0
     while i + 1 < raw.length do
       h.add(raw(i), raw(i + 1))
@@ -215,7 +220,7 @@ final class NodeEngine extends Engine:
 
   /** The head checks of the JVM's parser that Node lets through (E-S7), and the path checks of 14. */
   private def checked(req: IncomingMessage): (String, HeaderMap, RequestTarget) =
-    val version = HeadChecks.version(s"HTTP/${req.httpVersion}")
+    val version = if req.httpVersion == "1.1" then "HTTP/1.1" else HeadChecks.version(s"HTTP/${req.httpVersion}")
     val h       = headers(req)
     HeadChecks.check(req.method, version, h, config.options(ServerOptions.MaxHeaders))
     (version, h, RequestTarget.parse(req.method, req.url))
@@ -299,14 +304,15 @@ private final class NodeExchangeConnection(engine: NodeEngine, req: IncomingMess
   def writeHead(status: Int, headers: Seq[(String, String)], contentLength: Option[Long]): Unit =
     started = true
     declared = contentLength.getOrElse(-1L)
-    val grouped = scala.collection.mutable.LinkedHashMap.empty[String, js.Array[String]]
-    for (n, v) <- headers do grouped.getOrElseUpdate(n, js.Array[String]()).push(v)
-    for (n, vs) <- grouped do res.setHeader(n, if vs.length == 1 then vs(0) else vs)
+    // One flat array of names and values to `writeHead`, which Node writes as it comes: no `setHeader` per name, no map
+    // (B-S3, docs/s3/report.md 8.1). Node validates names and values here as `setHeader` would.
+    val flat = js.Array[String]()
+    headers.foreach((n, v) => { flat.push(n); flat.push(v) })
     // RFC 9110 8.6: no Content-Length in a 1xx or 204 response.
-    if status >= 200 && status != 204 && status != 304 then contentLength.foreach(n => res.setHeader("Content-Length", n.toString))
+    if status >= 200 && status != 204 && status != 304 then contentLength.foreach(n => { flat.push("Content-Length"); flat.push(n.toString) })
     // RFC 9110 10.1.1: a final status without 100 Continue leaves it open whether the body comes; close after.
-    if expectContinue && !continued then res.setHeader("Connection", "close")
-    res.writeHead(status, StatusCodes.reason(status))
+    if expectContinue && !continued then { flat.push("Connection"); flat.push("close") }
+    res.writeHead(status, StatusCodes.reason(status), flat)
 
   private def writeJs(chunk: Uint8Array, done: () => Unit, error: Throwable => Unit): Unit =
     if res.destroyed then error(new java.io.IOException("the connection is closed"))

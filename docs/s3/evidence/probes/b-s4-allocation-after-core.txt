@@ -1,0 +1,12 @@
+B-S4 after the core's Node engine and header map were reworked for Q-S17 (2026-12-07), the same probe as b-s4-allocation.txt, two runs:
+
+alloc-probe jvm: core alone                       1944 bytes per request; beyond the core 0
+alloc-probe jvm: 1 servlet                        2784 bytes per request; beyond the core 840
+alloc-probe jvm: 50 servlets                      2784 bytes per request; beyond the core 840
+alloc-probe jvm: 50 servlets, a path not mapped   3728 bytes per request; beyond the core 1784
+alloc-probe jvm: 50 servlets, 3 filters on /*     2808 bytes per request; beyond the core 864
+alloc-probe jvm: core alone                       1944 bytes per request; beyond the core 0
+alloc-probe jvm: 1 servlet                        2784 bytes per request; beyond the core 840
+alloc-probe jvm: 50 servlets                      2784 bytes per request; beyond the core 840
+alloc-probe jvm: 50 servlets, a path not mapped   3792 bytes per request; beyond the core 1848
+alloc-probe jvm: 50 servlets, 3 filters on /*     2808 bytes per request; beyond the core 864

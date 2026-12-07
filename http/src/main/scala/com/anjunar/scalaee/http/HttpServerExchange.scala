@@ -8,7 +8,7 @@ import scala.collection.mutable
 import scala.concurrent.{ExecutionContext, Future, Promise}
 import scala.util.control.NonFatal
 
-import com.anjunar.scalaee.http.internal.UrlCoding
+import com.anjunar.scalaee.http.internal.{Ascii, UrlCoding}
 import com.anjunar.scalaee.http.spi.ExchangeConnection
 
 /** One request and its response (docs/ARCHITECTURE.md 5.1), after Undertow's `HttpServerExchange`.
@@ -252,14 +252,15 @@ final class HttpServerExchange private[http] (
       if !responseHeaders.contains(Headers.Date) then
         responseHeaders.put(Headers.Date, HttpDate.current(connection.scheduler.now()))
       val length = if upgrade then scala.None else contentLength.orElse(declaredLength)
-      val head = mutable.ArrayBuffer.empty[(String, String)]
-      responseHeaders.toSeq.foreach { (n, v) =>
-        if !n.equalsIgnoreCase(Headers.ContentLength) && !n.equalsIgnoreCase(Headers.TransferEncoding) then head += n -> v
+      // A list builder: its result is the list itself, without the copy an array buffer's `toSeq` makes (B-S3).
+      val head = mutable.ListBuffer.empty[(String, String)]
+      responseHeaders.foreach { (n, v) =>
+        if !Ascii.equalsIgnoreCase(n, Headers.ContentLength) && !Ascii.equalsIgnoreCase(n, Headers.TransferEncoding) then head += n -> v
       }
-      cookies.valuesIterator.foreach(c => head += Headers.SetCookie -> c.render)
+      if cookies.nonEmpty then cookies.valuesIterator.foreach(c => head += Headers.SetCookie -> c.render)
       started.set(true)
       responseHeaders.freeze("the response has started: its headers are final")
-      connection.writeHead(status, head.toSeq, length)
+      connection.writeHead(status, head.toList, length)
 
   /** Reports `t` to the server's error listener without changing the exchange: for a layer above the core that
     * answers a failure itself (the servlet container's error pages, 8.7).
@@ -356,7 +357,7 @@ final class Receiver private[http] (exchange: HttpServerExchange):
 /** Writes the body without blocking (5.3). */
 final class Sender private[http] (exchange: HttpServerExchange):
   /** Sends `text` and ends the exchange (Undertow's `send(String)`, K18). */
-  def send(text: String, charset: Charset = StandardCharsets.UTF_8): Unit = send(text.getBytes(charset))
+  def send(text: String, charset: Charset = StandardCharsets.UTF_8): Unit = send(Sender.encode(text, charset))
 
   /** Sends `bytes` and ends the exchange. If nothing was sent yet the response gets a `Content-Length`. */
   def send(bytes: Array[Byte]): Unit =
@@ -468,3 +469,21 @@ final class BlockingExchange private[http] (exchange: HttpServerExchange):
         else
           writeOut()
           exchange.endExchange()
+
+private[http] object Sender:
+  /** `text.getBytes(charset)`, with ASCII text in an ASCII-compatible charset copied by hand: Scala.js encodes through a
+    * `CharsetEncoder` and its buffers for every call (B-S3).
+    */
+  def encode(text: String, charset: Charset): Array[Byte] =
+    val ascii = charset == StandardCharsets.UTF_8 || charset == StandardCharsets.ISO_8859_1 || charset == StandardCharsets.US_ASCII
+    val n     = text.length
+    var i     = 0
+    if ascii then while i < n && text.charAt(i) < 0x80 do i += 1
+    if !ascii || i < n then text.getBytes(charset)
+    else
+      val out = new Array[Byte](n)
+      i = 0
+      while i < n do
+        out(i) = text.charAt(i).toByte
+        i += 1
+      out

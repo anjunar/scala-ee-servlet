@@ -144,3 +144,20 @@ fertig ist, bitte dort weitermachen"):
 > dann mal weiter, das kontingent ist wieder da
 
 **Recorded as.** S3 goes on where it stopped; nothing else is decided with it. S3's report is `docs/s3/report.md`.
+
+## 2026-12-07: the commit of S3, Q-S17, and what comes next
+
+**Put to him** by the coordinator, first that S3 was done and asked for a local commit ("S3 ist fertig und alle
+Prüfungen sind grün. Darf ich lokal committen?"), answered at 00:59 UTC:
+
+> Alles okay. scalajs-ui und scala-jfx werden aber eine komplette neuimplementation oder?
+
+then Q-S17 (`ARCHITECTURE.md` 17.3) with its recommendation, in the coordinator's words: "Die Empfehlung ist, zuerst
+die Node-Engine im Core zu optimieren und die Grenze nur dann pro Schicht festzulegen, wenn es danach immer noch nicht
+reicht. Ist das okay, und soll danach S4 starten?", answered at 01:01 UTC:
+
+> alles okay =)
+
+**Recorded as.** S3 committed locally (`0e47971`), not pushed. Q-S17 decided as recommended: the core's Node engine is
+worked on first and B-S3 measured again; if the servlet path still misses 0.65, the floor is stated per layer. S4 starts
+after that. (His question about scalajs-ui and scala-jfx belongs to another repository and is not recorded here.)

@@ -1,0 +1,3 @@
+B-S3 servlet path throughput: 0,745 (JavaScript), 0,711 (WebAssembly) of node:http (floor 0.65): within
+B-S3 servlet path errors: none
+result: PASS

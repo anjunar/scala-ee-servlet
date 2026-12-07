@@ -78,6 +78,9 @@ final case class Framing(
   * (E-S7). Every refusal is an `HttpStatusException` carrying its status.
   */
 object HeadChecks:
+  private def values(headers: HeaderMap, name: String): scala.collection.Seq[String] =
+    val v = headers.valuesOf(name)
+    if v == null then Nil else v
   private def bad(message: String): Nothing = throw new HttpStatusException(400, message)
   private val HostChars = "-._~!$&'()*+,;=:[]%"
   private def isHostChar(c: Char): Boolean =
@@ -92,10 +95,11 @@ object HeadChecks:
 
   def check(method: String, version: String, headers: HeaderMap, maxHeaders: Int): Framing =
     if !Ascii.isToken(method) then bad("illegal method")
-    if headers.toSeq.size > maxHeaders then throw new HttpStatusException(431, "too many header fields")
+    if headers.valueCount > maxHeaders then throw new HttpStatusException(431, "too many header fields")
     val http11  = version == "HTTP/1.1"
-    val te      = headers.getAll(Headers.TransferEncoding)
-    val cl      = headers.getAll(Headers.ContentLength)
+    // Without copies where a header is absent, which is the common case for all but Host (B-S3).
+    val te      = values(headers, Headers.TransferEncoding)
+    val cl      = values(headers, Headers.ContentLength)
     var chunked = false
     var length  = 0L
     if te.nonEmpty then
@@ -113,16 +117,16 @@ object HeadChecks:
       if s.isEmpty || s.length > 18 || !s.forall(Ascii.isDigit) then bad("malformed Content-Length")
       length = s.toLong
 
-    val hosts = headers.getAll(Headers.Host)
+    val hosts = values(headers, Headers.Host)
     if hosts.size > 1 || (http11 && hosts.isEmpty) then bad("an HTTP/1.1 request needs exactly one Host")
     if hosts.exists(h => !h.forall(isHostChar)) then bad("malformed Host")
 
     var expect = false
-    headers.getAll(Headers.Expect).foreach { e =>
+    values(headers, Headers.Expect).foreach { e =>
       // RFC 9110 10.1.1: an HTTP/1.0 request's 100-continue is ignored; any other expectation fails.
       if Ascii.lower(Ascii.trimOws(e)) == "100-continue" then expect = http11
       else throw new HttpStatusException(417, s"unsupported expectation '$e'")
     }
-    val tokens = Ascii.list(headers.getAll(Headers.Connection)).map(Ascii.lower)
+    val tokens = Ascii.list(values(headers, Headers.Connection)).map(Ascii.lower)
     // docs/ARCHITECTURE.md 6.2: an HTTP/1.0 request is answered and its connection closed.
     Framing(version, http11 && !tokens.contains("close"), chunked, length, expect)

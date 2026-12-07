@@ -1,0 +1,7 @@
+B-S1 core throughput: 0,73 of Undertow's core (budget 0.70): within
+B-S1 core p99: 631 µs against 1183 µs (budget: no worse): within
+B-S1 errors: none
+B-S3 core throughput: 1,07 (JavaScript), 0,81 (WebAssembly) of node:http (budget 0.65, the servlet path's): within
+B-S3 10 MB read whole, above the bare handler (107,8 ms): 3,0 ms on JavaScript (budget 15), 32,1 ms on WebAssembly (budget 60): within
+B-S3 errors: none
+result: PASS
