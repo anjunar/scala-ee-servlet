@@ -1,0 +1,18 @@
+  awaitShutdown before shutdown: throws IllegalStateException (shutdown() was not called)
+  running 2
+  a new exchange while shutting down
+  status 503; events head 503 length=0 | end
+  headers Connection: close; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  after shutdown: running 2, completed false
+  status 200; events head 200 length=9 | body 9 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'slow /one'
+  status 200; events head 200 length=9 | body 9 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'slow /two'
+  after the running ones ended: running 0, completed Some(true)
+  started again
+  status 200; events head 200 length=10 | body 10 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'slow /four'
+  shut down with nothing running: completed Some(true)

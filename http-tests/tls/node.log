@@ -1,0 +1,16 @@
+=== tls
+tls/handshake: TLSv1.3 alpn=http/1.1
+tls/hello: 200 [Content-Type: text/plain; Content-Length: 13] 'Hello, World!'
+tls/scheme: 200 [Content-Length: 24] 'scheme=https secure=true'
+tls/keep-alive-two-requests: 200 [Content-Type: text/plain; Content-Length: 13] 'Hello, World!' | 200 [Content-Length: 24] 'scheme=https secure=true'
+tls/post-50000: 200 [Content-Length: 5] '50000'
+tls/chunked-upload: 200 [Content-Length: 2] '11'
+tls/big-200000: 200 [Content-Length: 200000] '200000 bytes'
+tls/chunked-response: 200 [Transfer-Encoding: chunked] 'part 1;part 2;part 3;'
+tls/gzip: 200 Content-Encoding=gzip Transfer-Encoding=chunked Vary=Accept-Encoding decoded 100000 bytes as sent, smaller true
+tls/close: 200 [Connection: close; Content-Length: 7] 'closing' | closed
+tls/upgrade-echo: 101 [Upgrade: echo; Connection: Upgrade] | EOFException: the connection ended inside a response head (9 bytes)
+tls/bad-request: 400 [Content-Length: 0; Connection: close] | closed
+tls/plain-http-to-tls-port: no HTTP response, closed
+tls/untrusted-client: refused by the client: SSLException
+tls/shutdown: 200 [Content-Length: 3] 'bye' | closed

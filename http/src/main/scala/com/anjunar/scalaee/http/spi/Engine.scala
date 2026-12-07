@@ -25,8 +25,8 @@ final case class EngineConfig(
     errorListener: (HttpServerExchange, Throwable) => Unit
 )
 
-/** One listener: plain HTTP/1.1 in 1.0; TLS joins in S6 (docs/ARCHITECTURE.md 18.2). */
-final case class ListenerConfig(port: Int, host: String)
+/** One listener: plain HTTP/1.1, or HTTPS with `tls` (S6, docs/ARCHITECTURE.md 5.5). */
+final case class ListenerConfig(port: Int, host: String, tls: Option[com.anjunar.scalaee.http.TlsConfiguration] = None)
 
 /** Timers and the clock (6.1, "Schedules"). A task runs on the engine's timer execution, not on an exchange's: work
   * that touches an exchange goes through `HttpServerExchange.execute` (5.1, rule 4).

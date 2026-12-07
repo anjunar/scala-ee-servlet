@@ -1,6 +1,6 @@
 package com.anjunar.scalaee.http.internal.jvm
 
-import java.io.{BufferedOutputStream, EOFException, InputStream}
+import java.io.{EOFException, InputStream}
 import java.net.{InetSocketAddress, ServerSocket, Socket, SocketTimeoutException}
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets.ISO_8859_1
 import java.nio.file.{Path, StandardOpenOption}
 import java.util.concurrent.{ConcurrentHashMap, Executors, LinkedBlockingQueue, ScheduledExecutorService, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.{SSLServerSocket, SSLSocket}
 
 import scala.concurrent.{Future, Promise}
 import scala.util.control.NonFatal
@@ -48,7 +49,14 @@ final class JvmEngine extends Engine:
     try
       config = c
       sockets = c.listeners.map { l =>
-        val s = new ServerSocket()
+        val s = l.tls match
+          case None => new ServerSocket()
+          case Some(tls) =>
+            val ss = JvmTls.context(tls).getServerSocketFactory.createServerSocket().asInstanceOf[SSLServerSocket]
+            val p  = ss.getSSLParameters
+            p.setApplicationProtocols(Array("http/1.1"))
+            ss.setSSLParameters(p)
+            ss
         s.setReuseAddress(true)
         s.bind(new InetSocketAddress(l.host, l.port), 1024)
         s
@@ -58,7 +66,7 @@ final class JvmEngine extends Engine:
       acceptors = sockets.map(s => Thread.ofPlatform().name(s"scala-ee-http-accept-${s.getLocalPort}").start(() => acceptLoop(s)))
       Future.successful(sockets.map { s =>
         val a = s.getLocalSocketAddress.asInstanceOf[InetSocketAddress]
-        ListenerInfo("http", SocketAddress(a.getAddress.getHostAddress, a.getPort))
+        ListenerInfo(if s.isInstanceOf[SSLServerSocket] then "https" else "http", SocketAddress(a.getAddress.getHostAddress, a.getPort))
       })
     catch case NonFatal(t) => Future.failed(t)
 
@@ -88,19 +96,84 @@ final class JvmEngine extends Engine:
 
   def openConnections: Int = connections.size
 
+private object Connections:
+  /** Milliseconds a connection waits idle with its buffers before it gives them up. */
+  val IdleRelease = 1000
+
+/** The connection's output, buffered as `BufferedOutputStream` is, with a buffer that an idle connection gives up
+  * (B-S6). Written under the connection's write lock.
+  */
+private final class Output(out: java.io.OutputStream) extends java.io.OutputStream:
+  private var buf: Array[Byte] = null
+  private var count            = 0
+
+  private def buffer(): Array[Byte] =
+    if buf == null then buf = new Array[Byte](16 * 1024)
+    buf
+
+  private def flushBuffer(): Unit =
+    if count > 0 then
+      out.write(buf, 0, count)
+      count = 0
+
+  def write(b: Int): Unit =
+    val a = buffer()
+    if count == a.length then flushBuffer()
+    a(count) = b.toByte
+    count += 1
+
+  override def write(b: Array[Byte], off: Int, len: Int): Unit =
+    val a = buffer()
+    if len >= a.length then
+      flushBuffer()
+      out.write(b, off, len)
+    else
+      if len > a.length - count then flushBuffer()
+      System.arraycopy(b, off, a, count, len)
+      count += len
+
+  override def flush(): Unit =
+    flushBuffer()
+    out.flush()
+
+  override def close(): Unit = out.close()
+
+  /** Drops the buffer when it is empty. */
+  def release(): Unit = if count == 0 then buf = null
+
 /** The connection's input with its own buffer: the parser reads lines from it, the body decoders bytes. */
 private final class Input(in: InputStream, socket: Socket):
-  private val buf = new Array[Byte](16 * 1024)
+  private var buf = new Array[Byte](16 * 1024)
   private var pos = 0
   private var lim = 0
   /** `System.nanoTime` by which the head must have arrived; 0 for none. */
   var deadline: Long = 0L
+
+  /** Drops the buffer of a connection that waits idle, when nothing is buffered (B-S6): it is allocated again by the
+    * first byte that comes.
+    */
+  def release(): Unit = if pos == lim then buf = null
+
+  /** Waits for the first byte without a buffer of 16 KiB, after `release`. */
+  def awaitFirst(): Boolean =
+    if pos < lim || buf != null then awaitData()
+    else
+      val one = new Array[Byte](1)
+      val n   = in.read(one, 0, 1)
+      if n <= 0 then false
+      else
+        buf = new Array[Byte](16 * 1024)
+        buf(0) = one(0)
+        pos = 0
+        lim = 1
+        true
 
   private def fill(): Boolean =
     if deadline != 0L then
       val left = (deadline - System.nanoTime()) / 1000000L
       if left <= 0 then throw new SocketTimeoutException("the head did not arrive in time")
       socket.setSoTimeout(left.toInt.max(1))
+    if buf == null then buf = new Array[Byte](16 * 1024)
     val n = in.read(buf, 0, buf.length)
     if n <= 0 then false
     else
@@ -224,7 +297,7 @@ private final class FixedInput(in: Input, length: Long) extends InputStream:
     if len == 0 then 0
     else if left == 0 then -1
     else
-      val n = in.read(b, off, math.min(len.toLong, left).toInt)
+      val n = Wire.timed(in.read(b, off, math.min(len.toLong, left).toInt))
       if n < 0 then throw new HttpStatusException(400, "the body is shorter than its Content-Length")
       left -= n
       n
@@ -262,15 +335,23 @@ private final class ChunkedInput(in: Input, o: ServerOptions) extends InputStrea
   override def read(b: Array[Byte], off: Int, len: Int): Int =
     if len == 0 then 0
     else
-      while left == 0 && !done do advance()
+      while left == 0 && !done do
+        try Wire.timed(advance())
+        catch case _: EOFException => throw new HttpStatusException(400, "the connection ended inside the chunked body")
       if done then -1
       else
-        val n = in.read(b, off, math.min(len.toLong, left).toInt)
+        val n = Wire.timed(in.read(b, off, math.min(len.toLong, left).toInt))
         if n < 0 then throw new HttpStatusException(400, "the connection ended inside a chunk")
         left -= n
         n
 
 private object Wire:
+  /** A read of the body that waits longer than `BodyTimeout` is the client's failure: 408, not a failure of the server
+    * (found by the fuzzing of S6, which saw 500).
+    */
+  def timed[T](read: => T): T =
+    try read
+    catch case _: SocketTimeoutException => throw new HttpStatusException(408, "the body did not arrive in time")
   val CRLF: Array[Byte]      = "\r\n".getBytes(ISO_8859_1)
   val LastChunk: Array[Byte] = "0\r\n\r\n".getBytes(ISO_8859_1)
   val Continue: Array[Byte]  = "HTTP/1.1 100 Continue\r\n\r\n".getBytes(ISO_8859_1)
@@ -464,7 +545,7 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
 
   def sourceAddress: SocketAddress      = conn.remote
   def destinationAddress: SocketAddress = conn.local
-  def secure: Boolean                   = false
+  def secure: Boolean                   = conn.secure
   def scheduler: Scheduler              = conn.engine.scheduler
 
 /** A connection's virtual thread: request after request until the connection is closed or not reusable. */
@@ -473,9 +554,10 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
   val options: ServerOptions    = config.options
   val remote: SocketAddress     = address(socket.getRemoteSocketAddress)
   val local: SocketAddress      = address(socket.getLocalSocketAddress)
+  val secure: Boolean           = socket.isInstanceOf[SSLSocket]
   val writeLock                 = new Object
   var input: Input              = null
-  var out: BufferedOutputStream = null
+  var out: Output               = null
   @volatile var busy            = false
 
   private def address(a: java.net.SocketAddress): SocketAddress = a match
@@ -486,7 +568,7 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
     try
       socket.setTcpNoDelay(true)
       input = new Input(socket.getInputStream, socket)
-      out = new BufferedOutputStream(socket.getOutputStream, 16 * 1024)
+      out = new Output(socket.getOutputStream)
       var again = true
       while again && engine.running do again = serveOne()
     catch case NonFatal(_) => ()
@@ -496,8 +578,21 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
 
   private def serveOne(): Boolean =
     input.deadline = 0L
-    socket.setSoTimeout(options(ServerOptions.IdleTimeout))
-    val hasData = try input.awaitData() catch case _: SocketTimeoutException => false
+    val idle = options(ServerOptions.IdleTimeout)
+    // A connection that stays idle for a second gives up its two buffers of 16 KiB and waits for the first byte of
+    // the next request without them: 10,000 idle connections cost about a tenth of their memory then (B-S6). Under
+    // load the next request comes sooner and nothing changes.
+    val first = math.min(idle, Connections.IdleRelease)
+    socket.setSoTimeout(first)
+    val hasData =
+      try input.awaitData()
+      catch
+        case _: SocketTimeoutException if idle > first =>
+          input.release()
+          writeLock.synchronized(out.release())
+          socket.setSoTimeout(idle - first)
+          try input.awaitFirst() catch case _: SocketTimeoutException => false
+        case _: SocketTimeoutException => false
     if !hasData || !engine.running then false
     else
       busy = true
@@ -596,6 +691,8 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
     try
       if !socket.isClosed then
         if out != null then writeLock.synchronized(out.flush())
+      // TLS has no half close: closing sends close_notify after what was flushed.
+      if !socket.isClosed && !secure then
         socket.shutdownOutput()
         socket.setSoTimeout(200)
         val in    = socket.getInputStream

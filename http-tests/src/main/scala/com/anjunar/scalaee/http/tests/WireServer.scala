@@ -28,6 +28,7 @@ object WireServer:
       (_: Throwable) => ()
     ))
       .addExactPath("/shutdown", x => { x.responseSender.send("bye"); stop() })
+      .addExactPath("/scheme", x => x.responseSender.send(s"scheme=${x.requestScheme} secure=${x.isSecure}"))
       .addExactPath("/hello", x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.responseSender.send("Hello, World!") })
       .addExactPath("/count", x => x.requestReceiver.receiveFullBytes((b: Array[Byte]) => x.responseSender.send(b.length.toString), (_: Throwable) => ()))
       .addExactPath("/chunks", { x =>
@@ -47,6 +48,10 @@ object WireServer:
         x.responseSender.send("partial".getBytes(UTF_8), () => (), (_: Throwable) => ())
         throw new IllegalStateException("handler failed after the start")
       })
+      .addExactPath("/gzip", new EncodingHandler(x => {
+        x.responseHeaders.put(Headers.ContentType, "text/plain")
+        x.responseSender.send(Array.tabulate[Byte](100000)(i => ('a' + i % 26).toByte))
+      }))
       .addExactPath("/close", x => { x.responseHeaders.put(Headers.Connection, "close"); x.responseSender.send("closing") })
       .addExactPath("/session", new SessionHandler(sessions, CookieSessionConfig(), { x =>
         val s = Sessions.getOrCreate(x)
@@ -58,10 +63,12 @@ object WireServer:
       .addExactPath("/expect", x => { x.statusCode = 417; x.endExchange() })
       .addPrefixPath("/static", new ResourceHandler(resources))
 
-  def run(bench: Boolean): Unit =
+  def run(bench: Boolean, tls: Option[TlsConfiguration] = None): Unit =
     var server: HttpServer = null
-    val builder = HttpServer.builder
-      .addHttpListener(0, "127.0.0.1")
+    val listening = tls match
+      case None    => HttpServer.builder.addHttpListener(0, "127.0.0.1")
+      case Some(t) => HttpServer.builder.addHttpsListener(0, "127.0.0.1", t)
+    val builder = listening
       .setOption(ServerOptions.MaxEntitySize, if bench then 64L * 1024 * 1024 else 100000L)
       .setOption(ServerOptions.RequestTimeout, if bench then 300000 else 1500)
       .setOption(ServerOptions.IdleTimeout, 5000)

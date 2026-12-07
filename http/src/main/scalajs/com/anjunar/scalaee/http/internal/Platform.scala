@@ -24,6 +24,9 @@ object Platform:
 
   def defaultEngine(): Engine = new NodeEngine
 
+  /** gzip for `EncodingHandler` (5.4). */
+  private[http] def gzip(): Compressor = new NodeGzip
+
   def directoryResources(root: String): ResourceManager = new NodeResourceManager(NodePath.resolve(root))
 
 /** A directory through `node:fs` (5.4). Looking a resource up is a `statSync`, as Undertow's is synchronous; its bytes
@@ -52,3 +55,18 @@ private final class NodeFileResource(val path: String, file: String, stat: js.Dy
       if err != null && !js.isUndefined(err) then onError(js.JavaScriptException(err))
       else onData(Bytes.toScala(data.subarray(offset.toInt, (offset + length).toInt)))
     )
+
+@js.native
+@JSImport("node:zlib", JSImport.Namespace)
+private object NodeZlib extends js.Object:
+  def gzipSync(buffer: Uint8Array): Uint8Array = js.native
+
+/** gzip through `node:zlib`: Node's synchronous deflater has no stream that outlives a call, so each part is a gzip
+  * member of its own, as RFC 1952 2.2 allows; a decoder reads the members as one body.
+  */
+private[http] final class NodeGzip extends Compressor:
+  private var any = false
+  def part(bytes: Array[Byte]): Array[Byte] =
+    any = true
+    Bytes.toScala(NodeZlib.gzipSync(Bytes.toJS(bytes)))
+  def end(): Array[Byte] = if any then Array.emptyByteArray else Bytes.toScala(NodeZlib.gzipSync(Bytes.toJS(Array.emptyByteArray)))

@@ -1,0 +1,8 @@
+S1 conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the core's program on the in-memory engine, compared with http-tests/golden/
+java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+jvm: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+js-javascript: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+js-wasm: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+native-image: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+raw output identical to the JVM's: js-javascript, js-wasm, native-image (the [per-platform] scenarios differ by design)
+result: PASS

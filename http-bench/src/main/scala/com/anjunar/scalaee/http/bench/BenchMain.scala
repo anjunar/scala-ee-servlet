@@ -20,6 +20,13 @@ object BenchMain:
   def main(args: Array[String]): Unit =
     args.toList match
       case "serve" :: "undertow-core" :: Nil => serveUndertow()
+      case "serve" :: "idle-ours" :: Nil     => IdleBench.serveOurs()
+      case "serve" :: "idle-undertow" :: Nil => IdleBench.serveUndertow()
+      // B-S6 (S6): idle connections, memory.
+      case "idle" :: dir :: connections :: Nil =>
+        val out = Path.of(dir)
+        Files.createDirectories(out)
+        System.exit(if IdleBench.run(out.resolve("b-s6.md"), connections.toInt) then 0 else 1)
       // For profiling a server started by hand: the load alone, against a port.
       case "load" :: port :: connections :: seconds :: Nil =>
         println(Load.run(port.toInt, "/hello", connections.toInt, 2, seconds.toInt).show)

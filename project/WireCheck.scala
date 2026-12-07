@@ -25,7 +25,7 @@ object WireCheck {
   }
 
   /** Starts the server, waits for `listening <port>`, runs the client, waits for the server to stop. */
-  private def one(label: String, server: Seq[String], client: Int => Seq[String], out: File, log: Logger): Seq[String] = {
+  def one(label: String, server: Seq[String], client: Int => Seq[String], out: File, log: Logger): Seq[String] = {
     val t0    = System.nanoTime()
     val p     = new ProcessBuilder(server.asJava).redirectErrorStream(true).start()
     val lines = new LinkedBlockingQueue[String]()
@@ -62,12 +62,14 @@ object WireCheck {
 
   def run(jvmCp: Seq[File], mainClass: String, nodes: Seq[(String, File)], dir: File, out: File, log: Logger,
           direct: Seq[(String, File)] = Nil,
-          title: String = "S1 wire check (docs/ARCHITECTURE.md 18.2, 18.3): the wire tests and the malformed-request corpus against both engines"): Unit = {
+          title: String = "S1 wire check (docs/ARCHITECTURE.md 18.2, 18.3): the wire tests and the malformed-request corpus against both engines",
+          serverMode: Seq[String] = Seq("wire-server"),
+          clientMode: Int => Seq[String] = port => Seq("wire-client", port.toString)): Unit = {
     IO.createDirectory(out)
     val update = sys.env.get("SCALA_EE_UPDATE_GOLDEN").exists(_.nonEmpty)
-    val serverArgs = argFile(out, "jvm-server.args", jvmCp, mainClass, Seq("wire-server"))
+    val serverArgs = argFile(out, "jvm-server.args", jvmCp, mainClass, serverMode)
     val client = (port: Int) => {
-      val c = argFile(out, s"client-$port.args", jvmCp, mainClass, Seq("wire-client", port.toString))
+      val c = argFile(out, s"client-$port.args", jvmCp, mainClass, clientMode(port))
       val buf = new StringBuilder
       val code = scala.sys.process.Process(Seq(javaExe, "@" + c.getAbsolutePath)).!(scala.sys.process.ProcessLogger(l => buf ++= l ++= "\n", l => buf ++= "stderr: " ++= l ++= "\n"))
       if (code != 0) sys.error(s"wire check: the client exited with $code:\n$buf")
@@ -75,9 +77,9 @@ object WireCheck {
     }
     val runs = mutable.ArrayBuffer.empty[(String, Seq[String])]
     runs += "jvm" -> one("jvm", Seq(javaExe, "@" + serverArgs.getAbsolutePath), client, out, log)
-    for ((label, main) <- nodes) runs += label -> one(label, Seq("node", main.getAbsolutePath, "wire-server"), client, out, log)
+    for ((label, main) <- nodes) runs += label -> one(label, Seq("node", main.getAbsolutePath) ++ serverMode, client, out, log)
     // Rows with direct style (S4, 7.1): a golden file each, outside the comparison of the engines below.
-    val directRuns   = direct.map { case (label, main) => label -> one(label, Seq("node", main.getAbsolutePath, "wire-server", "direct"), client, out, log) }
+    val directRuns   = direct.map { case (label, main) => label -> one(label, Seq("node", main.getAbsolutePath) ++ serverMode :+ "direct", client, out, log) }
     val directLabels = directRuns.map(_._1).toSet
 
     val summary  = mutable.ArrayBuffer.empty[String]
@@ -131,6 +133,46 @@ object WireCheck {
     IO.write(out / "summary.txt", summary.mkString("", "\n", "\n"), UTF_8)
     summary.foreach(l => log.info("[wire] " + l))
     if (failures > 0) sys.error(s"wire check failed; see ${out / "summary.txt"}")
+  }
+
+  /** The comparison with Undertow of S6 (docs/differences-from-undertow.md): the same wire client against Undertow 2.4's
+    * core serving the same routes (`UndertowWireServer`), every case compared with the JVM engine's golden line. A case
+    * that differs must be listed in `differences.txt` with its reason; a listed case that no longer differs is stale.
+    */
+  def undertow(serverCp: Seq[File], serverMain: String, clientCp: Seq[File], clientMain: String, golden: File,
+               differencesFile: File, out: File, log: Logger): Unit = {
+    IO.createDirectory(out)
+    val serverArgs = argFile(out, "undertow-server.args", serverCp, serverMain, Nil)
+    val client = (port: Int) => {
+      val c   = argFile(out, s"client-$port.args", clientCp, clientMain, Seq("wire-client", port.toString))
+      val buf = new StringBuilder
+      val code = scala.sys.process.Process(Seq(javaExe, "@" + c.getAbsolutePath)).!(scala.sys.process.ProcessLogger(l => buf ++= l ++= "\n", l => buf ++= "stderr: " ++= l ++= "\n"))
+      if (code != 0) sys.error(s"undertow check: the client exited with $code:\n$buf")
+      buf.toString.linesIterator.toVector
+    }
+    val lines    = one("undertow", Seq(javaExe, "@" + serverArgs.getAbsolutePath), client, out, log)
+    // The order of the header fields is not compared: Undertow writes `Connection` first, the engine last.
+    def norm(l: String): String = """\[([^\]]*)\]""".r.replaceAllIn(l, m => java.util.regex.Matcher.quoteReplacement("[" + m.group(1).split("; ").sorted.mkString("; ") + "]"))
+    val ours     = IO.readLines(golden, UTF_8).filterNot(_.startsWith("===")).map(l => key(l) -> norm(l)).toMap
+    val theirs   = lines.filterNot(_.startsWith("===")).map(l => key(l) -> norm(l)).toMap
+    val listed   = if (differencesFile.exists) IO.readLines(differencesFile, UTF_8).filter(l => l.nonEmpty && !l.startsWith("#")).map(l => key(l) -> l).toMap else Map.empty[String, String]
+    val differing = ours.keySet.filter(k => theirs.get(k) != ours.get(k)).toSeq.sorted
+    val summary  = mutable.ArrayBuffer.empty[String]
+    var failures = 0
+    summary += "S6 comparison with Undertow 2.4.3's core (docs/differences-from-undertow.md): the wire tests and the corpus against the same routes on Undertow"
+    summary += s"Undertow and the JVM's engine differ in ${differing.size} of ${ours.size} cases; ${listed.size} differences listed"
+    for (k <- differing) {
+      val line = listed.get(k)
+      if (line.isDefined) summary += s"  listed: ${line.get}"
+      else { failures += 1; summary += s"  UNLISTED: $k" }
+      summary += s"    ours     ${ours(k).drop(k.length + 2)}"
+      summary += s"    undertow ${theirs.get(k).fold("<none>")(_.drop(k.length + 2))}"
+    }
+    for (k <- listed.keySet.toSeq.sorted if !differing.contains(k)) { failures += 1; summary += s"  STALE: $k is listed but both answer alike" }
+    summary += (if (failures == 0) "result: PASS" else s"result: FAIL ($failures problems)")
+    IO.write(out / "summary.txt", summary.mkString("", "\n", "\n"), UTF_8)
+    summary.foreach(l => log.info("[undertow] " + l))
+    if (failures > 0) sys.error(s"undertow check failed; see ${out / "summary.txt"}")
   }
 
   private def nodesAgree(runs: Seq[(String, Seq[String])]): Boolean = {

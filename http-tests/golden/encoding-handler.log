@@ -1,0 +1,69 @@
+  accepted: compressed, chunked
+  status 200; chunked; ended true
+  headers Content-Type: text/plain; charset=UTF-8; Vary: Accept-Encoding; Content-Encoding: gzip
+  decoded body 1000 bytes, The quick brown fox <2026>
+  smaller than the text: ok
+  decodes to the text: ok
+  not accepted: as it is, with Vary
+  status 200; length=1000; ended true
+  headers Content-Type: text/plain; charset=UTF-8; Vary: Accept-Encoding
+  body 1000 bytes, The quick brown fox <2026>
+  gzip;q=0
+  status 200; length=1000; ended true
+  headers Content-Type: text/plain; charset=UTF-8; Vary: Accept-Encoding
+  body 1000 bytes, The quick brown fox <2026>
+  *;q=0.5
+  status 200; chunked; ended true
+  headers Content-Type: text/plain; charset=UTF-8; Vary: Accept-Encoding; Content-Encoding: gzip
+  decoded body 1000 bytes, The quick brown fox <2026>
+  HEAD
+  status 200; length=1000; ended true
+  headers Content-Type: text/plain; charset=UTF-8
+  body ''
+  below the minimum size
+  status 200; length=5; ended true
+  headers Content-Type: text/plain; Vary: Accept-Encoding
+  body 'short'
+  not a compressible type
+  status 200; length=1000; ended true
+  headers Content-Type: image/png
+  body 1000 bytes, The quick brown fox <2026>
+  encoded already
+  status 200; length=1000; ended true
+  headers Content-Type: text/plain; Content-Encoding: br
+  body 1000 bytes, The quick brown fox <2026>
+  304 and 204
+  status 304; length=0; ended true
+  headers Content-Type: text/plain
+  body ''
+  status 204; length=0; ended true
+  headers 
+  body ''
+  a strong ETag becomes weak, a weak one stays; an existing Vary is extended
+  status 200; chunked; ended true
+  headers Content-Type: application/json; ETag: W/"v1"; Vary: Origin; Vary: Accept-Encoding; Content-Encoding: gzip
+  decoded body 701 bytes, ["item","item","item<2026>
+  status 200; chunked; ended true
+  headers Content-Type: text/html; ETag: W/"v2"; Vary: accept-encoding; Content-Encoding: gzip
+  decoded body 1000 bytes, The quick brown fox <2026>
+  streamed in parts with no length
+  status 200; chunked; ended true
+  headers Content-Type: text/plain; Vary: Accept-Encoding; Content-Encoding: gzip
+  decoded body 805 bytes, one,one,one,one,one,<2026>
+  an empty body
+  status 200; length=0; ended true
+  headers Content-Type: text/plain; Vary: Accept-Encoding
+  body ''
+  a resource
+  status 200; chunked; ended true
+  headers Content-Type: text/plain; Vary: Accept-Encoding; Content-Encoding: gzip
+  decoded body 1000 bytes, The quick brown fox <2026>
+  a transform after the response started: throws IllegalStateException (the response has started: its headers are final)
+  acceptsGzip [gzip] = true
+  acceptsGzip [GZIP;Q=1.0] = true
+  acceptsGzip [deflate | gzip;q=0.1] = true
+  acceptsGzip [*] = true
+  acceptsGzip [*;q=0] = false
+  acceptsGzip [gzip;q=0 | *] = false
+  acceptsGzip [identity] = false
+  acceptsGzip [] = false

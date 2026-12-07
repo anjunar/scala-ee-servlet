@@ -1,0 +1,7 @@
+S6 TLS check (docs/ARCHITECTURE.md 5.5, 6.2, 6.3): the wire server over TLS on both engines, the JVM's TLS client against each
+jvm: 15 cases, identical to jvm.log
+node-javascript: 15 cases, identical to node.log
+node-wasm: 15 cases, identical to node.log
+JVM and Node differ in 0 of 15 cases; 0 expected differences listed
+node-javascript and node-wasm: identical
+result: PASS

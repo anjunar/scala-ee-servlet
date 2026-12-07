@@ -16,6 +16,11 @@ private[internal] object NodeHttp extends js.Object:
   def createServer(options: js.Object): NodeHttpServer = js.native
 
 @js.native
+@JSImport("node:https", JSImport.Namespace)
+private[internal] object NodeHttps extends js.Object:
+  def createServer(options: js.Object): NodeHttpServer = js.native
+
+@js.native
 @JSImport("node:fs", JSImport.Namespace)
 private[internal] object NodeFs extends js.Object:
   def statSync(path: String): js.Dynamic                                = js.native
@@ -134,7 +139,7 @@ final class NodeEngine extends Engine:
         "ServerOptions.DirectStyle needs a program linked to WebAssembly with JSPI; this one is linked to JavaScript (docs/ARCHITECTURE.md 7.1)"))
     val all = c.listeners.map { l =>
       val bound = Promise[ListenerInfo]()
-      val s = NodeHttp.createServer(js.Dynamic.literal(
+      val options = js.Dynamic.literal(
         maxHeaderSize = o(ServerOptions.MaxHeaderSize): Int,
         headersTimeout = o(ServerOptions.HeadTimeout): Int,
         // Off: the exchange's RequestTimeout is the core's timer (Connectors.serve), the same on both engines; Node's own
@@ -145,7 +150,14 @@ final class NodeEngine extends Engine:
         connectionsCheckingInterval = math.min(1000, o(ServerOptions.HeadTimeout)),
         // The core's HeadChecks refuse a missing Host, as the JVM's engine does; Node's own refusal is framed differently.
         requireHostHeader = false
-      ))
+      )
+      l.tls.foreach { tls =>
+        if tls.platform.isDefined then throw new IllegalArgumentException("Node's engine takes PEM text, not a platform context (TlsConfiguration.pem)")
+        options.cert = tls.certificateChain
+        options.key = tls.privateKey
+        options.ALPNProtocols = js.Array("http/1.1")
+      }
+      val s = if l.tls.isDefined then NodeHttps.createServer(options) else NodeHttp.createServer(options)
       s.on("request", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = false))
       // With a listener Node leaves 100 Continue to the engine: sent when the body is first asked for (5.3).
       s.on("checkContinue", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = true))
@@ -159,7 +171,7 @@ final class NodeEngine extends Engine:
       s.on("error", (e: js.Any) => bound.tryFailure(js.JavaScriptException(e)))
       s.listen(l.port, l.host, () => {
         val a = s.address()
-        bound.trySuccess(ListenerInfo("http", SocketAddress(a.address.asInstanceOf[String], a.port.asInstanceOf[Int])))
+        bound.trySuccess(ListenerInfo(if l.tls.isDefined then "https" else "http", SocketAddress(a.address.asInstanceOf[String], a.port.asInstanceOf[Int])))
       })
       servers = servers :+ s
       bound.future

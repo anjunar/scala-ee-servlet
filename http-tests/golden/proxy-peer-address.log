@@ -1,0 +1,11 @@
+  nothing forwarded: source=192.0.2.1:40000 scheme=http secure=false host=localhost
+  untrusted peer: source=192.0.2.1:40000 scheme=http secure=false host=localhost
+  Forwarded: source=203.0.113.5:0 scheme=https secure=true host=example.com
+  Forwarded, the last element counts: source=2001:db8::1:4711 scheme=https secure=true host=localhost
+  Forwarded, unknown: source=192.0.2.1:40000 scheme=https secure=true host=localhost
+  Forwarded, obfuscated: source=192.0.2.1:40000 scheme=http secure=false host=localhost
+  Forwarded wins over X-Forwarded: source=203.0.113.5:0 scheme=http secure=false host=localhost
+  X-Forwarded-*: source=203.0.113.9:8443 scheme=https secure=true host=example.org:8443
+  X-Forwarded-For IPv6: source=2001:db8::2:0 scheme=http secure=false host=localhost
+  X-Forwarded-Proto not a scheme: source=192.0.2.1:40000 scheme=http secure=false host=localhost
+  a bad port: source=192.0.2.1:40000 scheme=http secure=false host=localhost

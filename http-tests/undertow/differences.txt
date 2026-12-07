@@ -1,0 +1,46 @@
+# Where Undertow 2.4.3's core and the JVM's engine answer the wire client differently (S6, docs/differences-from-undertow.md).
+# One line per case: its key, then the verdict and why. "accepted" means the engine's answer is the one 14 asks for and
+# stays; "route" means the two servers' routes cannot be written alike and the case says nothing about the engines.
+# Nothing is listed as fixed: no case showed the engine wrong. Header order is not compared.
+either/absolute-form-other-host: accepted. RFC 9112 3.2.2: with a target in absolute form the server ignores Host; Undertow refuses a Host that differs
+either/chunk-size-trailing-space: accepted. White space after a chunk size without an extension is not in RFC 9112's grammar; the engine refuses it, Undertow reads it
+malformed/body-shorter-than-content-length: accepted. A body that ends early is the client's fault, 400; Undertow answers 500
+malformed/chunk-data-without-crlf: accepted. The engine refuses at once; Undertow waits and answers nothing
+malformed/chunk-extension-10k: accepted. MaxChunkLine bounds a chunk line (14); Undertow reads any length
+malformed/chunk-extension-control: accepted. A control character in a chunk extension is refused (14); Undertow accepts it
+malformed/chunk-lines-with-bare-lf: accepted. RFC 9112 forbids a bare LF as a line end in the body's framing; Undertow accepts it
+malformed/chunk-size-negative: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+malformed/chunk-size-not-hex: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+malformed/chunk-size-overflow: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+malformed/end-inside-a-chunk: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+malformed/expect-unknown: accepted. RFC 9110 10.1.1 lets a server answer an unknown expectation with 417; Undertow ignores it
+malformed/header-obs-fold: accepted. RFC 9112 5.2: a server refuses obsolete line folding or replaces it; the engine refuses, Undertow joins the lines
+malformed/header-value-70k: accepted. MaxHeaderSize bounds the head (431, 14); Undertow's limit is larger
+malformed/headers-300: accepted. MaxHeaders bounds the count with 431, the status RFC 6585 names; Undertow answers 400
+malformed/path-encoded-nul: accepted. An encoded NUL in the path is refused (14); Undertow decodes it into the path
+malformed/path-encoded-slash: accepted. An encoded slash is refused, so that a path cannot hide a segment; Undertow keeps it encoded
+malformed/path-leaves-root: accepted. A path that leaves the root is refused (14); Undertow passes "/../etc/passwd" to the handler
+malformed/path-leaves-root-encoded: accepted. As above, encoded; Undertow decodes it to "/../etc/passwd" and passes it on
+malformed/request-line-20k: accepted. MaxRequestLine bounds the request line with 414; Undertow's limit is larger
+malformed/target-authority-form: accepted. The authority form is for CONNECT through a proxy, which this server is not (N-S6); Undertow passes it to the handler
+malformed/te-chunked-then-gzip: accepted. RFC 9112 6.3: chunked must be the last coding of a request; Undertow reads the body as empty
+malformed/te-gzip-then-chunked: accepted. No transfer coding but chunked is implemented, 501 (RFC 9112 6.1); Undertow reads the body as empty
+malformed/te-identity: accepted. "identity" is no transfer coding since RFC 7230; the engine refuses, Undertow waits
+malformed/te-in-http-1.0: accepted. RFC 9112 6.1: Transfer-Encoding in HTTP/1.0 is a sign of smuggling and the connection is closed after 400; Undertow serves it
+malformed/te-unknown: accepted. An unknown transfer coding is refused (RFC 9112 6.1); Undertow reads the body as empty
+malformed/te-xchunked: accepted. As above; "xchunked" is not "chunked"
+malformed/version-0.9: accepted. HTTP/0.9 is refused with 505; Undertow answers in HTTP/0.9's form, which no client of HTTP/1.1 reads
+malformed/version-2.0: accepted. 505 is the status for a version the server does not support (RFC 9110 15.6.6); Undertow answers 400
+valid/absolute-form: accepted. requestURI is the path of an absolute-form target (5.1), so a handler sees one form; Undertow gives the target as sent
+valid/dot-segment-inside-root: accepted. The engine removes dot segments (RFC 3986 5.2.4) before routing, so that "/a/../b" is "/b"; Undertow routes "/a/../b" as it is
+valid/expect-100-body-sent-at-once: accepted. RFC 9110 10.1.1 lets a server omit 100 when the body has already arrived; the engine sends it, as Node's engine does, so both answer alike (6.2)
+valid/one-empty-line-first: accepted. RFC 9112 2.2: a server should ignore at least one empty line before the request line; Undertow refuses it
+wire/body-limit-chunked: accepted. Beyond MaxEntitySize the engine answers 413 and drains; Undertow resets the connection
+wire/body-limit-declared: accepted. 413 for a declared length beyond the limit; Undertow answers 500
+wire/expect-continue: accepted. The engine sends 100 when the handler starts reading; Undertow's receiver does not send it before reading here. Both answer the request
+wire/handler-fails-after-start: route. Undertow's sender writes "partial" and ends the exchange before the handler throws; the engine's sends a part, so the failure aborts the response. Both report the exception
+wire/request-timeout: accepted. RequestTimeout answers an exchange nobody ends with 503 (5.1, rule 2); Undertow has no request timeout and leaves it open
+wire/session: accepted. The session cookie is HttpOnly and SameSite=Lax by default (9.2); Undertow's has neither
+wire/static-file: accepted. ResourceHandler writes an ETag and a charset for text; Undertow's PathResourceManager writes no ETag by default
+wire/static-not-modified: accepted. Follows from the ETag: the client's If-None-Match matches the engine's ETag; Undertow has none and answers 200
+wire/static-range: accepted. The ETag, as in static-file

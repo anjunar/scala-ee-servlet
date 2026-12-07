@@ -35,6 +35,10 @@
 //   benchCheck, servletBenchCheck, servletNodeBenchCheck  B-S1 and B-S3 (S1); B-S1's servlet path (S2); B-S3's (S3)
 //   servletDirectBenchCheck  B-S5 (S4): direct style against contract B on WebAssembly
 //   servletCdiCheck    servlet-cdi-wasm against its golden file (S4)
+//   tlsCheck           S6: the wire server over TLS on both engines, the JVM's TLS client, compared with http-tests/tls/
+//   fuzzCheck          S6: 20,000 mutated requests against the JVM's engine (target/s6/fuzz/summary.txt)
+//   undertowCheck      S6: the wire client against Undertow's core with the same routes; differences in http-tests/undertow/
+//   idleBenchCheck     S6: B-S6, memory of 10,000 idle kept-alive connections, ours and Undertow's (target/s6/bench)
 //   mapperSnapshot, mapperSuiteCheck  the mapper's suite on WebAssembly (S4, R-S2)
 
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
@@ -363,6 +367,10 @@ lazy val conformanceCheck  = taskKey[Unit]("The core's conformance program on Ho
 lazy val servletConformanceCheck = taskKey[Unit]("The container's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with servlet-tests/golden/.")
 lazy val servletWireCheck  = taskKey[Unit]("The container's wire tests (uploads, forms, sessions, the default servlet) against the JVM's and Node's engines, compared with servlet-tests/wire/.")
 lazy val wireCheck         = taskKey[Unit]("The wire tests and the malformed-request corpus against the JVM's and Node's engines, compared with http-tests/wire/.")
+lazy val tlsCheck = taskKey[Unit]("S6: the wire server over TLS on the JVM's engine and Node's (JavaScript, WebAssembly), the JVM's TLS client against each, compared with http-tests/tls/.")
+lazy val undertowCheck = taskKey[Unit]("S6: the wire tests and the corpus against Undertow 2.4.3's core serving the same routes, every difference from the JVM's engine listed in http-tests/undertow/differences.txt.")
+lazy val fuzzCheck = taskKey[Unit]("S6: 20,000 requests mutated from a corpus of valid ones against the JVM's engine (seed 1), into target/s6/fuzz.")
+lazy val idleBenchCheck = taskKey[Unit]("S6: B-S6, 10,000 idle kept-alive connections on the JVM, memory, the JVM's engine and Undertow's core (docs/ARCHITECTURE.md 15.2).")
 lazy val forbiddenApiCheck = taskKey[Unit]("The forbidden-API scan of the shared code's class files (docs/ARCHITECTURE.md 4.2, 13).")
 lazy val sourceScan        = taskKey[Unit]("The source and dependency scan of scala-ee-http (docs/ARCHITECTURE.md 4.1).")
 @transient
@@ -537,12 +545,48 @@ lazy val root = project
         streams.value.log
       )
     },
+    fuzzCheck := Def.uncached(Def.taskDyn {
+      val out = (ThisBuild / baseDirectory).value / "target" / "s6" / "fuzz"
+      IO.delete(out)
+      (httpTests.jvm(scalaV) / Compile / runMain).toTask(s" com.anjunar.scalaee.http.tests.Main fuzz 20000 1 ${out.getAbsolutePath}")
+    }.value),
+    undertowCheck := Def.uncached {
+      val conv     = fileConverter.value
+      val benchCp  = (httpBench / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val testsCp  = (httpTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val base     = (ThisBuild / baseDirectory).value
+      WireCheck.undertow(benchCp, "com.anjunar.scalaee.http.bench.UndertowWireServer", testsCp, "com.anjunar.scalaee.http.tests.Main",
+        base / "http-tests" / "wire" / "jvm.log", base / "http-tests" / "undertow" / "differences.txt", base / "target" / "s6" / "undertow", streams.value.log)
+    },
+    tlsCheck := Def.uncached {
+      val conv    = fileConverter.value
+      val jvmCp   = (httpTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)
+      val _       = (httpTests.js(scalaV) / Compile / fastLinkJS).value
+      val jsDir   = (httpTests.js(scalaV) / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val _       = (httpTestsWasm / Compile / fastLinkJS).value
+      val wasmDir = (httpTestsWasm / Compile / fastLinkJS / scalaJSLinkerOutputDirectory).value
+      val base    = (ThisBuild / baseDirectory).value
+      val dir     = base / "http-tests" / "tls"
+      WireCheck.run(
+        jvmCp,
+        "com.anjunar.scalaee.http.tests.Main",
+        Seq("node-javascript" -> jsDir / "main.js", "node-wasm" -> wasmDir / "main.mjs"),
+        dir,
+        base / "target" / "s6" / "tls",
+        streams.value.log,
+        title = "S6 TLS check (docs/ARCHITECTURE.md 5.5, 6.2, 6.3): the wire server over TLS on both engines, the JVM's TLS client against each",
+        serverMode = Seq("wire-server", "tls", dir.getAbsolutePath),
+        clientMode = port => Seq("tls-client", port.toString, dir.getAbsolutePath)
+      )
+    },
     forbiddenApiCheck := Def.uncached {
       val _    = (http.jvm(scalaV) / Compile / compile).value
       val dir  = (http.jvm(scalaV) / Compile / classDirectory).value
       val base = (ThisBuild / baseDirectory).value
       val platform = (n: String) =>
-        n.startsWith("com/anjunar/scalaee/http/internal/jvm/") || n.startsWith("com/anjunar/scalaee/http/internal/Platform")
+        n.startsWith("com/anjunar/scalaee/http/internal/jvm/") || n.startsWith("com/anjunar/scalaee/http/internal/Platform") ||
+          // S6: the JVM's gzip and its TLS material, both in src/main/scalajvm.
+          n.startsWith("com/anjunar/scalaee/http/internal/JvmGzip") || n.startsWith("com/anjunar/scalaee/http/JvmTls")
       ForbiddenApiScan.run(
         dir,
         base / "target" / "s1" / "forbidden-api-scan.txt",
@@ -605,6 +649,11 @@ lazy val root = project
       val args    = Seq(base / "target" / "s1" / "bench", jsDir / "main.js", wasmDir / "main.mjs", base / "http-bench" / "src" / "main" / "node" / "bare.mjs")
       (httpBench / Compile / run).toTask(" all " + args.map(_.getAbsolutePath).mkString(" "))
     }.value,
+    // B-S6 (S6): about a minute; the results go to target/s6/bench.
+    idleBenchCheck := Def.uncached(Def.taskDyn {
+      val base = (ThisBuild / baseDirectory).value
+      (httpBench / Compile / run).toTask(" idle " + (base / "target" / "s6" / "bench").getAbsolutePath + " 10000")
+    }.value),
     // S2's half of B-S1 (15.2): about 2 minutes; the results go to target/s2/bench.
     servletBenchCheck := Def.taskDyn {
       val base = (ThisBuild / baseDirectory).value

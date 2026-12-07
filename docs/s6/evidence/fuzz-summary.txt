@@ -1,0 +1,8 @@
+S6 hardening: 20000 mutated requests (seed 1, 113528 KiB) against the JVM's engine, at most 128 at a time and 110 a second, half of them half-closing, 181992 ms
+statuses: 100=56 200=2494 400=15930 408=1135 417=55 431=658 501=11 505=21
+cases without any response (closed at once): 922
+exceptions reported to the error listener (other than the refusals, HttpStatusException): none
+a plain request afterwards: 200, closed
+open connections afterwards: 0
+findings: 0
+result: PASS

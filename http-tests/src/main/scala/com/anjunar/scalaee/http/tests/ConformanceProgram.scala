@@ -68,6 +68,7 @@ object ConformanceProgram:
     Core.register()
     Bodies.register()
     HandlerScenarios.register()
+    ServerScenarios.register()
     SessionScenarios.register()
     Application.register()
     for (name, body) <- scenarios do

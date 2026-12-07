@@ -106,6 +106,9 @@ object HttpServer:
 
     /** A plain HTTP/1.1 listener; port 0 binds a free port. */
     def addHttpListener(port: Int, host: String): Builder = copy(listeners = listeners :+ ListenerConfig(port, host))
+    /** An HTTPS listener (S6): HTTP/1.1 over TLS with `tls`'s key material; port 0 binds a free port. */
+    def addHttpsListener(port: Int, host: String, tls: TlsConfiguration): Builder =
+      copy(listeners = listeners :+ ListenerConfig(port, host, Some(tls)))
     def setHandler(h: HttpHandler): Builder               = copy(handler = h)
     def setOption[T](option: ServerOption[T], value: T): Builder = copy(options = options.set(option, value))
     /** Told of every failure of an exchange (5.1, rule 5): exceptions are reported, never swallowed. */
@@ -115,5 +118,5 @@ object HttpServer:
 
     def build(): HttpServer =
       if handler == null then throw new IllegalStateException("no handler: call setHandler")
-      if listeners.isEmpty && engine.isEmpty then throw new IllegalStateException("no listener: call addHttpListener")
+      if listeners.isEmpty && engine.isEmpty then throw new IllegalStateException("no listener: call addHttpListener or addHttpsListener")
       new HttpServer(EngineConfig(listeners, handler, options, errorListener), engine.getOrElse(Platform.defaultEngine()))

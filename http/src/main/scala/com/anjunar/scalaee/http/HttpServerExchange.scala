@@ -126,6 +126,8 @@ final class HttpServerExchange private[http] (
   private val commitListeners           = mutable.ArrayBuffer.empty[HttpServerExchange => Unit]
   private val completeListeners         = mutable.ArrayBuffer.empty[HttpServerExchange => Unit]
   private val attachments               = mutable.HashMap.empty[AttachmentKey[?], Any]
+  private var transform: BodyTransform   = null
+  private var transforming               = false
 
   /** The largest request body the receiver and the input stream accept (5.3); from `ServerOptions.MaxEntitySize`. */
   var maxEntitySize: Long = options(ServerOptions.MaxEntitySize)
@@ -147,6 +149,14 @@ final class HttpServerExchange private[http] (
 
   /** Runs when the exchange has ended, in reverse order of registration, as in Undertow. */
   def addExchangeCompleteListener(listener: HttpServerExchange => Unit): Unit = completeListeners += listener
+
+  /** Sets the transformation of the response body (5.4: `EncodingHandler`), before the response starts. At the commit
+    * it decides whether it applies; if it does, every part of the body passes through it. One per exchange: a second
+    * replaces the first.
+    */
+  def setResponseTransform(t: BodyTransform): Unit =
+    checkNotStarted()
+    transform = t
 
   def getAttachment[T](key: AttachmentKey[T]): Option[T] = attachments.get(key).map(_.asInstanceOf[T])
   def putAttachment[T](key: AttachmentKey[T], value: T): Option[T] = attachments.put(key, value).map(_.asInstanceOf[T])
@@ -193,7 +203,12 @@ final class HttpServerExchange private[http] (
     else if complete.compareAndSet(false, true) then
       try
         if !started.get then commit(Some(0L))
-        connection.finish()
+        if transforming then
+          val tail = transform.end()
+          transforming = false
+          if tail.length > 0 then connection.writeBody(tail, () => connection.finish(), t => abortConnection(t))
+          else connection.finish()
+        else connection.finish()
       catch case NonFatal(t) => abortConnection(t)
       completed()
 
@@ -237,6 +252,17 @@ final class HttpServerExchange private[http] (
     if bodyStarted then throw new IllegalStateException("the request body is already being read")
     bodyStarted = true
 
+  /** A part of the body, through the transformation when one applies. */
+  private[http] def writeBody(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
+    if !transforming then connection.writeBody(bytes, done, error)
+    else
+      val out = transform.part(bytes)
+      if out.length == 0 then done() else connection.writeBody(out, done, error)
+
+  private[http] def writeResource(resource: Resource, offset: Long, length: Long, done: () => Unit, error: Throwable => Unit): Unit =
+    if !transforming then connection.writeResource(resource, offset, length, done, error)
+    else resource.read(offset, length, bytes => writeBody(bytes, done, error), error)
+
   private[http] def declaredLength: Option[Long] = responseHeaders.get(Headers.ContentLength).flatMap(_.toLongOption)
 
   /** Commits the head once: commit listeners in reverse order (rule 3), then `Date` if absent, then the head. A commit
@@ -249,9 +275,12 @@ final class HttpServerExchange private[http] (
         try commitListeners(i)(this)
         catch case NonFatal(t) => errorListener(this, t)
         i -= 1
+      val declared0 = if upgrade then scala.None else contentLength.orElse(declaredLength)
+      transforming = transform != null && !upgrade && transform.begin(this, declared0)
       if !responseHeaders.contains(Headers.Date) then
         responseHeaders.put(Headers.Date, HttpDate.current(connection.scheduler.now()))
-      val length = if upgrade then scala.None else contentLength.orElse(declaredLength)
+      // A transformed body has a length nobody knows in advance: chunked.
+      val length = if transforming then scala.None else declared0
       // A list builder: its result is the list itself, without the copy an array buffer's `toSeq` makes (B-S3).
       val head = mutable.ListBuffer.empty[(String, String)]
       responseHeaders.foreach { (n, v) =>
@@ -364,13 +393,13 @@ final class Sender private[http] (exchange: HttpServerExchange):
     exchange.markResumed()
     if !exchange.isResponseStarted then exchange.commit(Some(bytes.length.toLong))
     if bytes.length == 0 then exchange.endExchange()
-    else exchange.connection.writeBody(bytes, () => exchange.endExchange(), t => exchange.fail(t))
+    else exchange.writeBody(bytes, () => exchange.endExchange(), t => exchange.fail(t))
 
   /** Sends a part; `whenWritten` runs when it has left (Node.js: `drain`). The caller ends the exchange. */
   def send(bytes: Array[Byte], whenWritten: () => Unit, error: Throwable => Unit): Unit =
     exchange.markResumed()
     exchange.commit(exchange.declaredLength)
-    exchange.connection.writeBody(bytes, () => exchange.guard(whenWritten()), t => exchange.guard(error(t)))
+    exchange.writeBody(bytes, () => exchange.guard(whenWritten()), t => exchange.guard(error(t)))
 
   /** Where the platform can block (`canBlock`, 7.2): sends a part and waits until it has left; a failed write throws.
     * Contract A of 7.3 writes through this. The caller ends the exchange.
@@ -387,7 +416,7 @@ final class Sender private[http] (exchange: HttpServerExchange):
     exchange.markResumed()
     if !exchange.isResponseStarted then exchange.commit(Some(length))
     if length == 0 then exchange.endExchange()
-    else exchange.connection.writeResource(resource, offset, length, () => exchange.endExchange(), t => exchange.fail(t))
+    else exchange.writeResource(resource, offset, length, () => exchange.endExchange(), t => exchange.fail(t))
 
   /** Ends the exchange (what was sent is the body). */
   def close(): Unit = exchange.endExchange()
@@ -464,7 +493,7 @@ final class BlockingExchange private[http] (exchange: HttpServerExchange):
           filled = 0
           buffer = Array.emptyByteArray
           exchange.commit(Some(bytes.length.toLong))
-          if bytes.nonEmpty then exchange.connection.block((done, error) => exchange.connection.writeBody(bytes, done, error))
+          if bytes.nonEmpty then exchange.connection.block((done, error) => exchange.writeBody(bytes, done, error))
           exchange.endExchange()
         else
           writeOut()
