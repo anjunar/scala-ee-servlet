@@ -7,16 +7,27 @@ import scala.util.control.NonFatal
 import com.anjunar.scalaee.http.{Resource, ResourceManager}
 
 /** A directory through `java.nio.file` (5.4). The path is resolved under the root and may not leave it; symbolic links
-  * are not followed out of it.
+  * are not followed out of it. A file is found only under its name as stored, element by element, as Undertow's
+  * case-sensitive default does (the parser review's F-3): on a file system that matches names without case, or knows
+  * other names for a file (8.3 names, a trailing dot on Windows), another spelling would reach a file that no filter
+  * mapping, which compares with case, recognises. A path with an empty segment inside is not served either.
   */
 private[internal] final class PathResourceManager(root: Path) extends ResourceManager:
+  private lazy val storedRoot = root.toRealPath(LinkOption.NOFOLLOW_LINKS)
+
   def getResource(path: String): Option[Resource] =
     try
       val rel = path.dropWhile(_ == '/')
-      val p   = root.resolve(rel).normalize
-      if !p.startsWith(root) || !Files.exists(p) then None
-      else if !p.toRealPath().startsWith(root.toRealPath()) then None
-      else Some(new PathResource(path, p))
+      if rel.contains("//") then None
+      else
+        val p = root.resolve(rel).normalize
+        if !p.startsWith(root) || !Files.exists(p) then None
+        else if !p.toRealPath().startsWith(root.toRealPath()) then None
+        else
+          // The names as stored, links not followed: a link inside the root stays allowed, the check above covers it.
+          val stored = p.toRealPath(LinkOption.NOFOLLOW_LINKS)
+          if !stored.startsWith(storedRoot) || storedRoot.relativize(stored).toString != root.relativize(p).toString then None
+          else Some(new PathResource(path, p))
     catch case NonFatal(_) => None
 
 private final class PathResource(val path: String, file: Path) extends Resource:

@@ -19,8 +19,8 @@ added no module: its pilot moved the application's handlers and MCP servlets ont
 `pilot/` that Git ignores, its result `docs/s7/evidence/pilot.patch`; not published). The public API is frozen since
 S7 (`apiCheck`).
 
-The JVM's engine runs behind a reverse proxy until its parser has had the independent review of 14; that does not hold
-up the release, but the release notes say it.
+The JVM's parser has had the independent review of 14, and its findings are fixed (`docs/parser-review/fixes.md`). The
+release notes recommend a reverse proxy in front for rate limits and slow clients, no longer require one.
 
 ## 2. What the build has
 

@@ -153,6 +153,11 @@ object NonBlocking:
           rs.setHeader("X-Switched", "yes")
           rs.writer.write("dropped: a 101 has no body")
         }).addMapping("/switch"))
+        // The parser review's F-9: the application names a protocol the client did not list.
+        .addServlet(Servlets.servlet("other", fn { (rq, rs) =>
+          rq.upgrade(com.anjunar.scalaee.reflection.Reflection.of[upgraded.Echo])
+          rs.setHeader("Upgrade", "other")
+        }).addMapping("/other"))
         .addServlet(Servlets.servlet("unmakeable", fn { (rq, _) =>
           throws("a handler that cannot be created")(rq.upgrade(com.anjunar.scalaee.reflection.Reflection.of[upgraded.Unmakeable]))
         }).addMapping("/unmakeable"))
@@ -165,6 +170,12 @@ object NonBlocking:
       show(d.send(TestRequest("GET", "/switch", asking, "hello".getBytes(UTF_8))))
       say("-- the client did not ask: 500, the handler released")
       d.show("/switch")
+      say("-- the application names a protocol the client did not list: 400, the handler released")
+      show(d.send(TestRequest("GET", "/other", asking)))
+      say("-- an HTTP/1.0 request, one without the connection option, one with content: 400 (RFC 9110 7.8)")
+      show(d.send(TestRequest("GET", "/switch", Seq("Connection" -> "Upgrade", "Upgrade" -> "echo"), protocol = "HTTP/1.0")))
+      show(d.send(TestRequest("GET", "/switch", Seq("Host" -> "localhost", "Upgrade" -> "echo"))))
+      show(d.send(TestRequest("POST", "/switch", asking :+ ("Content-Length" -> "5"), "hello".getBytes(UTF_8))))
       say("-- misuse")
       d.show("/unmakeable")
       d.show("/async")

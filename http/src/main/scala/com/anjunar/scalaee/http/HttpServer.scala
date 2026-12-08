@@ -57,7 +57,10 @@ object ServerOptions:
   val HeadTimeout = new ServerOption[Int]("head-timeout-millis", 20000)
   /** Each read of a request body (JVM engine). */
   val BodyTimeout = new ServerOption[Int]("body-timeout-millis", 30000)
-  /** A request as a whole: an exchange nobody ends is ended after it (5.1, rule 2). */
+  /** A request as a whole: an exchange nobody ends is ended after it (5.1, rule 2). On the JVM it also bounds the
+    * reading of the body, from the head on, for a blocking handler as for the receiver: a body still arriving after it
+    * is answered with 408 and its connection closed.
+    */
   val RequestTimeout = new ServerOption[Int]("request-timeout-millis", 300000)
   /** What `stop()` waits for running exchanges. */
   val ShutdownTimeout = new ServerOption[Int]("shutdown-timeout-millis", 30000)
@@ -81,6 +84,11 @@ object ServerOptions:
     * response; a client that went away entirely is then noticed only when a write fails.
     */
   val AllowHalfOpen = new ServerOption[Boolean]("allow-half-open", false)
+  /** The connections each listener keeps open at once; one more is closed as soon as it is accepted (Node's
+    * `server.maxConnections`). 0, the default, sets no limit beyond the process's file descriptors (the parser review's
+    * F-11). A proxy in front usually has its own.
+    */
+  val MaxConnections = new ServerOption[Int]("max-connections", 0)
 
 /** The server (5.5), after Undertow's `Undertow.builder()` (K19): listeners, a root handler, options. `start` and
   * `stop` return futures because binding is asynchronous on Node.js; on the JVM `start` returns a completed one.

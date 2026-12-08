@@ -85,7 +85,7 @@ object HeadChecks:
     if v == null then Nil else v
   private def bad(message: String): Nothing = throw new HttpStatusException(400, message)
   private val HostChars = "-._~!$&'()*+,;=:[]%"
-  private def isHostChar(c: Char): Boolean =
+  private[internal] def isHostChar(c: Char): Boolean =
     (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || Ascii.isDigit(c) || HostChars.indexOf(c.toInt) >= 0
 
   /** `HTTP/x.y` to the version this server speaks: 1.0 and 1.1; a higher minor of 1 as 1.1 (RFC 9110 2.5); 505 else. */

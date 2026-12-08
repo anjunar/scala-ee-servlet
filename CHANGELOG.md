@@ -48,3 +48,23 @@
   is attached to it with `attach`, so that it is active for the rest of that request (a login). First turns and
   suspensions run inside `Contexts.unbound`; `ServletCdi.none` is removed. Reflection 1.0.1 before the publication
   (`docs/release.md`).
+* The parser review's findings, fixed (`docs/parser-review/report.md`, `docs/parser-review/fixes.md`; draft 0.15). Behaviour
+  that changed:
+  * A body whose framing breaks while a handler reads it, through the receiver or the blocking stream, fails every later
+    read and closes the connection after one answer (`Connection: close`); nothing after it is read as a request.
+  * The decoded path (`requestPath`, `relativePath`, the servlet path, the path info) follows Servlet 6.1 3.5.2: path
+    parameters and empty segments other than the last are removed (`/a;x//b` is `/a/b`); `requestURI` keeps them. A dot
+    or empty segment with parameters (`/a/..;/b`, `/a/;x/b`), a `..` after an empty segment (`/a//../b`), a control
+    character, encoded or not, and malformed UTF-8 are refused with 400.
+  * An absolute-form target's authority must equal `Host`; user info in it is refused.
+  * `ResourceManager.directory` finds a file only under its name as stored: another case, an 8.3 name or a trailing dot
+    on Windows is not found. The default servlet hides `WEB-INF` and `META-INF` by the first segment, ASCII-only.
+  * `upgrade` switches only an HTTP/1.1 request that lists the protocol in `Upgrade`, has the `upgrade` connection
+    option, no content and no `Expect: 100-continue`; anything else throws `HttpStatusException(400)`. The container
+    switches only to a protocol the client listed.
+  * `statusCode` accepts 200 to 599; a response `Content-Length` that is not 1 to 18 digits fails the response.
+  * The chunk extensions of a body are bounded to 64 KiB on the JVM.
+  * The receiver's buffer for a body of declared length grows as the body arrives, from 64 KiB.
+  * `ServerOptions.MaxConnections` (default 0, no limit) caps the connections per listener. On the JVM
+    `ServerOptions.RequestTimeout` also bounds the reading of the body: a body still arriving after it fails with 408.
+  * The JVM's engine is no longer required to run behind a proxy; one is recommended for rate limits.

@@ -33,6 +33,7 @@ private[internal] object NodeFs extends js.Object:
 @JSImport("node:path", JSImport.Namespace)
 private[internal] object NodePath extends js.Object:
   def resolve(paths: String*): String = js.native
+  def relative(from: String, to: String): String = js.native
   val sep: String                     = js.native
 
 @js.native
@@ -161,6 +162,9 @@ final class NodeEngine extends Engine:
       // XR-RS1 point 6: with it Node keeps answering a client that ended its side; without it (Node's default) the
       // client's end aborts the open requests, which the core hears as the client gone.
       if o(ServerOptions.AllowHalfOpen) then s.asInstanceOf[js.Dynamic].httpAllowHalfOpen = true
+      // The parser review's F-11: Node closes a connection beyond the limit as soon as it is accepted.
+      val maxConnections: Int = o(ServerOptions.MaxConnections)
+      if maxConnections > 0 then s.asInstanceOf[js.Dynamic].maxConnections = maxConnections
       s.on("request", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = false))
       // With a listener Node leaves 100 Continue to the engine: sent when the body is first asked for (5.3).
       s.on("checkContinue", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = true))
@@ -247,7 +251,7 @@ final class NodeEngine extends Engine:
     val version = if req.httpVersion == "1.1" then "HTTP/1.1" else HeadChecks.version(s"HTTP/${req.httpVersion}")
     val h       = headers(req)
     HeadChecks.check(req.method, version, h, config.options(ServerOptions.MaxHeaders))
-    (version, h, RequestTarget.parse(req.method, req.url, config.options(ServerOptions.AllowEncodedSlash)))
+    (version, h, RequestTarget.parse(req.method, req.url, h.get(Headers.Host), config.options(ServerOptions.AllowEncodedSlash)))
 
   private def serve(req: IncomingMessage, res: ServerResponse, expectContinue: Boolean): Unit =
     try

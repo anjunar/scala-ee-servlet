@@ -163,7 +163,7 @@ final class InMemoryEngine(
     try
       val version = HeadChecks.version(request.protocol)
       HeadChecks.check(request.method, version, headers, config.options(ServerOptions.MaxHeaders))
-      val target     = RequestTarget.parse(request.method, request.target, config.options(ServerOptions.AllowEncodedSlash))
+      val target     = RequestTarget.parse(request.method, request.target, headers.get(Headers.Host), config.options(ServerOptions.AllowEncodedSlash))
       val connection = new InMemoryConnection(request, response, scheduler, blocking, this)
       val exchange   = Connectors.create(config, connection, request.method, target, version, headers)
       Connectors.serve(config, exchange)

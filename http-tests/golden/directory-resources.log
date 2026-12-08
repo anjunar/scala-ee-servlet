@@ -1,0 +1,18 @@
+  '/' -> a directory
+  '/public' -> a directory
+  '/public/' -> a directory
+  '/public/a.txt' -> a file of 5 bytes
+  '/longdirectoryname/x.txt' -> a file of 1 bytes
+  '/public/../public/a.txt' -> a file of 5 bytes
+  '/PUBLIC/a.txt' -> none
+  '/Public/a.txt' -> none
+  '/public/A.TXT' -> none
+  '/public./a.txt' -> none
+  '/public/a.txt.' -> none
+  '/public/a.txt ' -> none
+  '/public/a.txt::$DATA' -> none
+  '/LONGDI~1/x.txt' -> none
+  '/longdi~1/x.txt' -> none
+  '/public//a.txt' -> none
+  '/../../golden/upgrade.log' -> none
+  '/nothing' -> none

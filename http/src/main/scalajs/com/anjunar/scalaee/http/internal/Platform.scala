@@ -30,10 +30,16 @@ object Platform:
   def directoryResources(root: String): ResourceManager = new NodeResourceManager(NodePath.resolve(root))
 
 /** A directory through `node:fs` (5.4). Looking a resource up is a `statSync`, as Undertow's is synchronous; its bytes
-  * are read asynchronously, and the engine sends a file through a read stream (6.5). The path may not leave the root.
+  * are read asynchronously, and the engine sends a file through a read stream (6.5). The path may not leave the root. A
+  * file is found only under its name as stored, as on the JVM (the parser review's F-3): `realpathSync.native` gives
+  * the stored names, `realpathSync` keeps the names asked for, and both resolve links alike, so they differ exactly when
+  * another spelling was asked for (case, an 8.3 name on Windows).
   */
 private final class NodeResourceManager(root: String) extends ResourceManager:
-  private val realRoot = NodeFs.realpathSync(root)
+  private val realRoot   = NodeFs.realpathSync(root)
+  private val storedRoot = native(root)
+
+  private def native(p: String): String = NodeFs.asInstanceOf[js.Dynamic].realpathSync.native(p).asInstanceOf[String]
 
   def getResource(path: String): Option[Resource] =
     try
@@ -42,6 +48,8 @@ private final class NodeResourceManager(root: String) extends ResourceManager:
       else
         val real = NodeFs.realpathSync(p)
         if !(real == realRoot || real.startsWith(realRoot + NodePath.sep)) then None
+        else if path.dropWhile(_ == '/').contains("//") then None
+        else if NodePath.relative(storedRoot, native(p)) != NodePath.relative(realRoot, real) then None
         else Some(new NodeFileResource(path, p, NodeFs.statSync(p)))
     catch case NonFatal(_) => None
 

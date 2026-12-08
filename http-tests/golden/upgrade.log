@@ -2,3 +2,31 @@
   headers Upgrade: echo; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
   body 'echo:hi'
   open
+  -- HTTP/1.0
+  error listener: HttpStatusException: no upgrade: an HTTP/1.0 request
+  status 400; events head 400 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- no upgrade option in Connection
+  error listener: HttpStatusException: no upgrade: Connection has no upgrade option
+  status 400; events head 400 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- another protocol listed
+  error listener: HttpStatusException: no upgrade: the client did not ask for 'echo'
+  status 400; events head 400 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- a declared length
+  error listener: HttpStatusException: no upgrade: the request has content
+  status 400; events head 400 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- chunked
+  error listener: HttpStatusException: no upgrade: the request has content
+  status 400; events head 400 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- 100-continue expected
+  error listener: HttpStatusException: no upgrade: the request expects 100 Continue
+  status 400; events head 400 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- listed among others, any case, Content-Length 0
+  status 101; events head 101 chunked | upgrade | closed
+  headers Upgrade: echo; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  open

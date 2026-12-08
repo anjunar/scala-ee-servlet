@@ -110,23 +110,37 @@ trait ExchangeConnection:
   def scheduler: Scheduler
 
 object ExchangeConnection:
-  /** Collects the chunks of a body into one array without a doubling buffer: exact when the length was declared. */
-  def collect(c: ExchangeConnection, declared: Option[Long], limit: Long, onDone: Array[Byte] => Unit,
+  /** The first buffer for a body of declared length: it grows by doubling, up to the declared length, as the body
+    * arrives, so that a head that declares 10 MiB and sends nothing holds 64 KiB, not 10 MiB (the parser review's F-5).
+    */
+  private val FirstBuffer = 64 * 1024
+
+  /** The largest body one array holds. */
+  private val MaxArray = Int.MaxValue - 8
+
+  /** Collects the chunks of a body into one array: for a declared length, a buffer that grows with what arrived and
+    * ends exact; else the chunks, copied once at the end.
+    */
+  def collect(c: ExchangeConnection, declared: Option[Long], limit0: Long, onDone: Array[Byte] => Unit,
               onError: Throwable => Unit): Unit =
+    val limit = math.min(limit0, MaxArray.toLong)
     declared match
-      case Some(n) if n > limit => onError(new com.anjunar.scalaee.http.RequestTooBigException(limit))
+      case Some(n) if n > limit => onError(new com.anjunar.scalaee.http.RequestTooBigException(limit0))
       case Some(n) =>
-        val out    = new Array[Byte](n.toInt)
+        val length = n.toInt
+        var out    = new Array[Byte](math.min(length, FirstBuffer))
         var filled = 0
         var failed = false
         c.startBody(
           chunk =>
             if !failed then
-              if filled + chunk.length > out.length then
+              if filled.toLong + chunk.length > length then
                 failed = true
                 c.pauseBody()
                 onError(new com.anjunar.scalaee.http.HttpStatusException(400, "the body is longer than its Content-Length"))
               else
+                if filled + chunk.length > out.length then
+                  out = java.util.Arrays.copyOf(out, math.min(length.toLong, math.max(out.length * 2L, (filled + chunk.length).toLong)).toInt)
                 System.arraycopy(chunk, 0, out, filled, chunk.length)
                 filled += chunk.length
           ,
@@ -144,7 +158,7 @@ object ExchangeConnection:
               if total > limit then
                 failed = true
                 c.pauseBody()
-                onError(new com.anjunar.scalaee.http.RequestTooBigException(limit))
+                onError(new com.anjunar.scalaee.http.RequestTooBigException(limit0))
               else chunks += chunk
           ,
           () =>

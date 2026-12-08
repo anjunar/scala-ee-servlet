@@ -12,3 +12,8 @@ upload-over-the-entity-limit: under contract B the body is refused while it is b
 stream-a-body-as-it-arrives: a servlet that needs contract A exists where the exchange can block (the JVM; Node.js linked to WebAssembly with direct style, node-wasm-direct.log); Node.js without direct style has none, and the default servlet answers 404
 stream-chunked: as stream-a-body-as-it-arrives, with a chunked body
 stream-over-the-entity-limit: under contract A the servlet's read fails and the error page answers (the JVM, node-wasm-direct); without the servlet, Node.js refuses the body while it is buffered, before any servlet and without an error page (8.4)
+F1-a-input-stream-caught: the parser review's F-1: under contract A the servlet reads the broken body itself, catches the failure and answers, with Connection: close; under contract B Node refuses the framing while the body is buffered, before any servlet, with 400. Both close
+F1-b-input-stream-caught: as F1-a-input-stream-caught, for a chunk size of 16 digits
+F1-d-input-stream-escaped: as F1-a-input-stream-caught, with the failure escaping the servlet: the error page's 400 under contract A, Node's 400 under contract B. Both close
+F1-h-input-stream-caught: as F1-a-input-stream-caught, for chunk data followed by a stray byte
+F1-whole-body-then-a-request: the same answers; Node writes Connection: keep-alive on a kept HTTP/1.1 connection, the JVM's engine writes nothing

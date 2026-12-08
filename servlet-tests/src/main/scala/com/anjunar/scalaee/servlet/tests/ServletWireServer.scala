@@ -98,7 +98,8 @@ object ServletWireServer:
     val resources = ResourceManager.inMemory(Map(
       "/index.html"      -> "<h1>home</h1>".getBytes(UTF_8),
       "/files/data.bin"  -> Array.tabulate[Byte](1000)(i => (i % 256).toByte),
-      "/files/index.html" -> "<h1>files</h1>".getBytes(UTF_8)
+      "/files/index.html" -> "<h1>files</h1>".getBytes(UTF_8),
+      "/WEB-INF/web.xml"  -> "<web-app/>".getBytes(UTF_8)
     ), Program.Start)
     val stream = Program.fn { (rq, rs) =>
       val in     = rq.inputStream
@@ -165,10 +166,27 @@ object ServletWireServer:
       rs.contentType = "text/plain"
       rs.writer.print(s"uri ${rq.requestURI}; servlet path ${rq.servletPath}; path info ${rq.pathInfo.getOrElse("-")}")
     }
+    // The parser review's F-1: a servlet that reads its body through getInputStream, catching a failure and answering,
+    // or letting it escape. Where the exchange can block the body arrives through the engine's stream; elsewhere the
+    // container buffers it before the servlet runs.
+    val readCatch = Program.fn { (rq, rs) =>
+      val text = try s"read ${describe(rq.inputStream)}" catch case scala.util.control.NonFatal(t) => s"read failed: ${t.getMessage}"
+      rs.contentType = "text/plain"
+      rs.writer.print(text)
+    }
+    val readEscape = Program.fn { (rq, rs) =>
+      val text = s"read ${describe(rq.inputStream)}"
+      rs.contentType = "text/plain"
+      rs.writer.print(text)
+    }
     val second = Program.fn { (_, rs) =>
       rs.contentType = "text/plain"
       rs.writer.print(secondPort.get.toString)
     }
+    // The parser review's F-4 and F-2: an authorisation filter on a sub-path of a servlet's mapping, as one on
+    // `/api/admin/*` in front of a JAX-RS servlet on `/api/*`. The container maps the path without its parameters and
+    // its empty segments, so the filter applies to every spelling that the servlet is given as the admin path.
+    val guard = Program.filterOf((_, rs, _) => rs.sendError(403))
     val info =
       Servlets.deployment.setContextPath("/app").setMaxEntitySize(500000).setResourceManager(resources)
         .addServlet(Servlets.servlet("upload", upload).addMapping("/upload")
@@ -184,6 +202,10 @@ object ServletWireServer:
         .addServlet(Servlets.servlet("half-report", halfReport).addMapping("/half-report"))
         .addServlet(Servlets.servlet("paths", paths).addMapping("/paths/*"))
         .addServlet(Servlets.servlet("second-port", second).addMapping("/second-port"))
+        .addServlet(Servlets.servlet("read-catch", readCatch).addMapping("/read-catch"))
+        .addServlet(Servlets.servlet("read-escape", readEscape).addMapping("/read-escape"))
+        .addServlet(Servlets.servlet("api", paths).addMapping("/api/*"))
+        .addFilter(Servlets.filter("admin-guard", guard)).addFilterUrlMapping("admin-guard", "/api/admin/*")
     if streaming then info.addServlet(Servlets.servlet("stream", stream).addMapping("/stream").setStreaming(true))
     else info
 

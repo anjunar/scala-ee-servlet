@@ -17,7 +17,9 @@ One program runs on four hosts. What a servlet may do with a request body depend
 
 A servlet marked `@Streaming` needs contract A and fails deployment where it cannot have it (W106). An asynchronous
 servlet reads with a `ReadListener`, which works under both. `request.isBodyBuffered` says which contract a request has.
-The JVM's engine has not had an independent review of its parser yet: run it behind a reverse proxy (14).
+The JVM's parser has had an independent review, and its findings are fixed (`docs/parser-review/`). A reverse proxy in
+front is recommended on the internet, for what the server does not do: rate limits per client and a minimum body rate
+(14).
 
 ## 2. The core: server, handlers, exchange
 
@@ -41,7 +43,10 @@ server.stop()       // Future[Unit]
 ```
 
 The exchange has the request's `requestMethod`, `requestURI`, `requestPath`, `relativePath`, `queryString`,
-`requestHeaders` and cookies, and the response's `statusCode`, `responseHeaders`, cookies and `responseSender`. Headers
+`requestHeaders` and cookies, and the response's `statusCode`, `responseHeaders`, cookies and `responseSender`.
+`requestURI` is the target as sent; `requestPath` and `relativePath` are decoded and normalised as Servlet 6.1 3.5.2
+does, without path parameters and empty segments (`/a;x//b` is `/a/b`), and the servlet path and path info follow from
+them. A final status is 200 to 599. Headers
 are names in any case; `get` returns an `Option`. Cookies are values (`Cookie(name, value).withHttpOnly(true)`):
 `setResponseCookie` replaces one. Attachments are typed (`AttachmentKey[T]("name")`, `getAttachment` returns an
 `Option`). A body arrives through `requestReceiver` (`receiveFullBytes` as a `Future` or with callbacks), within
@@ -54,7 +59,8 @@ The options (`ServerOptions`, 5.5), with their defaults:
 |---|---|---|
 | `MaxEntitySize` | 10 MiB | a request body beyond it is answered with 413 |
 | `MaxRequestLine`, `MaxHeaderSize`, `MaxHeaders`, `MaxChunkLine`, `MaxTrailerSize` | 8 KiB, 16 KiB, 100, 4 KiB, 8 KiB | the parser's limits (14) |
-| `IdleTimeout`, `HeadTimeout`, `BodyTimeout`, `RequestTimeout`, `ShutdownTimeout` | 60 s, 20 s, 30 s, 300 s, 30 s | |
+| `IdleTimeout`, `HeadTimeout`, `BodyTimeout`, `RequestTimeout`, `ShutdownTimeout` | 60 s, 20 s, 30 s, 300 s, 30 s | `BodyTimeout` bounds each read of a body; on the JVM `RequestTimeout` bounds the whole body too, so a slow upload of a large file needs a larger one |
+| `MaxConnections` | 0, no limit | the connections each listener keeps open; one more is closed at once |
 | `MaxDrain` | 64 KiB | how much of an unread body is drained to keep a connection |
 | `DirectStyle` | false | blocking style on Node.js linked to WebAssembly (7.1) |
 | `AllowEncodedSlash` | false | lets `%2F` in a path through, kept encoded in the decoded path (5.5) |
@@ -100,7 +106,8 @@ default servlet for static resources (`setResourceManager`), forms and multipart
 later turn of the request, and `completeWith(future)`, which completes when the future does (10.6). `schedule(delay)`
 runs a turn after a delay on the exchange's clock, and `request.scheduler` is that clock (10.7). A client that goes away
 while a request waits is an `onError` with a `ClientAbortException`. Read and write listeners work under both contracts
-(10.3); upgrade hands over a `WebConnection` (10.5).
+(10.3); upgrade hands over a `WebConnection` (10.5), for an HTTP/1.1 request that asked for the protocol with
+`Upgrade` and `Connection: upgrade`, without content (RFC 9110 7.8).
 
 ## 5. Sessions and security
 
@@ -186,4 +193,4 @@ S7's pilot moved the application's nine handlers and three MCP servlets (a copy 
 ## 10. Not in 1.0
 
 HTTP/2 (Q-S5), WebSocket beyond upgrade (Q-S6, after 1.0), declarative security, `login` and `authenticate` (Q-S7),
-session replication (N-S7), and a JVM engine without a proxy in front before the review of 14.
+session replication (N-S7), rate limits and a minimum body rate (a proxy in front does these, 14).

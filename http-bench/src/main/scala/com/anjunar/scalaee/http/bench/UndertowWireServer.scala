@@ -70,6 +70,24 @@ object UndertowWireServer:
       // Undertow has no request timeout: a worker that waits for a completion that never comes waits for ever; the route
       // leaves the exchange open instead, as /never does, so that the check does not hold a worker.
       .addExactPath("/block-never", x => x.dispatch(SameThreadExecutor.INSTANCE, (() => ()): Runnable))
+      // The parser review's F-1: the body read through the blocking stream on a worker, the failure caught or not.
+      .addExactPath("/read-catch", new HttpHandler:
+        def handleRequest(x: HttpServerExchange): Unit =
+          if x.isInIoThread then x.dispatch(this)
+          else
+            x.startBlocking()
+            val text =
+              try s"read ${x.getInputStream.readAllBytes().length} bytes"
+              catch case scala.util.control.NonFatal(t) => s"read failed: ${t.getMessage}"
+            send(x, text)
+      )
+      .addExactPath("/read-escape", new HttpHandler:
+        def handleRequest(x: HttpServerExchange): Unit =
+          if x.isInIoThread then x.dispatch(this)
+          else
+            x.startBlocking()
+            send(x, s"read ${x.getInputStream.readAllBytes().length} bytes")
+      )
       .addExactPath("/fail", _ => throw new IllegalStateException("handler failed"))
       .addExactPath("/fail-late", { x =>
         x.getResponseSender.send("partial", IoCallback.END_EXCHANGE)

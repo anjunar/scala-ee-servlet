@@ -138,16 +138,50 @@ object Core:
     }
 
     scenario("request-target") {
-      def t(method: String, target: String): Unit =
+      def t(method: String, target: String, host: Option[String] = Some("h"), slash: Boolean = false): Unit =
+        val label = (if host == Some("h") then "" else s" (Host ${host.getOrElse("absent")})") +
+          (if slash then " (encoded slash allowed)" else "")
         try
-          val r = RequestTarget.parse(method, target)
-          say(s"$method $target -> raw '${r.rawPath}' query '${r.query}' path '${esc(r.path)}'")
-        catch case e: HttpStatusException => say(s"$method $target -> ${e.status} ${e.getMessage}")
+          val r = RequestTarget.parse(method, target, host, slash)
+          say(s"$method $target$label -> raw '${r.rawPath}' query '${r.query}' path '${esc(r.path)}'")
+        catch case e: HttpStatusException => say(s"$method $target$label -> ${e.status} ${e.getMessage}")
       Seq("/", "/a/b?x=1&y", "/a/./b/../c", "/a/..", "/a%20b/%C3%A4", "/%41", "http://h/x?q", "https://h", "http://h?q",
           "/a/b/.", "/a/b/..").foreach(t("GET", _))
       t("OPTIONS", "*")
       Seq("*", "a", "/a#b", "/..", "/a/../..", "/%2e%2e/x", "/a%2Fb", "/a%5cb", "/a%00", "/a%zz", "/a?%z", "/a\\b", "/ä", "/a b")
         .foreach(t("GET", _))
+      // The parser review (docs/parser-review/report.md): path parameters and empty segments (F-2, F-4, F-7).
+      Seq("/a;p=1/b;q", "/a;p/..", "//WEB-INF/web.xml", "/a//b//", "/a/./", "/a/;p/b", "/a/..;x/b", "/a/.;x", "/a//../b",
+          "//../a", "/a/%2E/b").foreach(t("GET", _))
+      // Control characters and malformed UTF-8 (F-7).
+      Seq("/a%01", "/a%1F", "/a%7F", "/a%C2%85", "/%C0%AF", "/%E0%80%AF", "/%ED%A0%80", "/%F4%90%80%80", "/%E2%82", "/%FF",
+          "/%F0%9F%98%80", "/%C2%A0").foreach(t("GET", _))
+      // The absolute form against Host (F-6).
+      t("GET", "http://H/x")
+      t("GET", "http://other/x")
+      t("GET", "http://u@h/x")
+      t("GET", "http:///x")
+      t("GET", "http://h:80/x")
+      t("GET", "http://h:80/x", host = Some("h:80"))
+      t("GET", "http://h/x", host = None)
+      t("GET", "http://h%2F/x")
+      // An allowed encoded slash keeps it, and its `%`, encoded (XR-RS1 point 5).
+      Seq("/a%2Fb/c;p=1", "/a%25b%2F", "/a%2F..%2Fb").foreach(t("GET", _, slash = true))
+    }
+
+    scenario("directory-resources") {
+      // The parser review's F-3: a file of a directory is found under its name as stored only, so that on a file system
+      // that matches names without case, or knows other names for a file (an 8.3 name, a trailing dot, a stream on
+      // Windows), no other spelling reaches it. The same answers on every file system. Relative to the repository, where
+      // the checks run.
+      val rm = ResourceManager.directory("http-tests/fixtures/resources")
+      Seq("/", "/public", "/public/", "/public/a.txt", "/longdirectoryname/x.txt", "/public/../public/a.txt",
+          "/PUBLIC/a.txt", "/Public/a.txt", "/public/A.TXT", "/public./a.txt", "/public/a.txt.", "/public/a.txt ",
+          "/public/a.txt::$DATA", "/LONGDI~1/x.txt", "/longdi~1/x.txt", "/public//a.txt", "/../../golden/upgrade.log",
+          "/nothing")
+        .foreach { p =>
+          say(s"'$p' -> ${rm.getResource(p).fold("none")(r => if r.isDirectory then "a directory" else s"a file of ${r.contentLength} bytes")}")
+        }
     }
 
     scenario("exchange-request") {
@@ -160,6 +194,8 @@ object Core:
         x.responseSender.send("hello ä")
       }
       show(e.send(TestRequest(Methods.Get, "/a/%C3%A4/../b?x=1&y=a+b&x=%C3%A4&z", Seq("Host" -> "example.com:8080"))))
+      show(e.send(TestRequest(Methods.Get, "http://[::1]:80/p?q=1", Seq("Host" -> "[::1]:80"), secure = true)))
+      // The parser review's F-6: an absolute-form authority that is not Host's is refused.
       show(e.send(TestRequest(Methods.Get, "http://other/p?q=1", Seq("Host" -> "[::1]:80"), secure = true)))
     }
 
@@ -182,6 +218,20 @@ object Core:
       show(e.send(get("/")))
       val e2 = server(x => throws("status out of range")(x.statusCode = 42))
       show(e2.send(get("/")))
+      // The parser review's F-10: a final status is 200 to 599; 101 is `upgrade`'s.
+      val e3 = server { x =>
+        Seq(100, 101, 102, 199, 600, 999).foreach(c => throws(s"status $c")(x.statusCode = c))
+        x.statusCode = 599
+      }
+      show(e3.send(get("/")))
+      // A response Content-Length that is not 1 to 18 digits fails the exchange before its head: 500. (`send` of a whole
+      // body writes its own length.)
+      Seq("-1", "+5", " 5", "5, 5", "0x10", "1234567890123456789", "").foreach { v =>
+        say(s"-- Content-Length '$v'")
+        show(server { x => x.responseHeaders.put("Content-Length", v); x.responseSender.send("hello".getBytes(UTF_8), () => x.endExchange(), _ => ()) }.send(get("/")))
+      }
+      say("-- Content-Length '000000000000000005' is 5")
+      show(server { x => x.responseHeaders.put("Content-Length", "000000000000000005"); x.responseSender.send("hello".getBytes(UTF_8), () => x.endExchange(), _ => ()) }.send(get("/")))
     }
 
     scenario("commit-and-complete-listeners") {
@@ -269,6 +319,18 @@ object Core:
         }
       }
       show(e.send(TestRequest(Methods.Get, "/ws", Seq("Host" -> "a", "Upgrade" -> "echo", "Connection" -> "Upgrade"), "hi".getBytes(UTF_8))))
+      // The parser review's F-9 (RFC 9110 7.8): not switched, 400.
+      def refused(why: String, headers: Seq[(String, String)], protocol: String = "HTTP/1.1"): Unit =
+        say(s"-- $why")
+        show(e.send(TestRequest(Methods.Get, "/ws", headers, protocol = protocol)))
+      refused("HTTP/1.0", Seq("Upgrade" -> "echo", "Connection" -> "Upgrade"), protocol = "HTTP/1.0")
+      refused("no upgrade option in Connection", Seq("Host" -> "a", "Upgrade" -> "echo"))
+      refused("another protocol listed", Seq("Host" -> "a", "Upgrade" -> "websocket, h2c", "Connection" -> "keep-alive, Upgrade"))
+      refused("a declared length", Seq("Host" -> "a", "Upgrade" -> "echo", "Connection" -> "Upgrade", "Content-Length" -> "5"))
+      refused("chunked", Seq("Host" -> "a", "Upgrade" -> "echo", "Connection" -> "Upgrade", "Transfer-Encoding" -> "chunked"))
+      refused("100-continue expected", Seq("Host" -> "a", "Upgrade" -> "echo", "Connection" -> "Upgrade", "Expect" -> "100-continue"))
+      say("-- listed among others, any case, Content-Length 0")
+      show(e.send(TestRequest(Methods.Get, "/ws", Seq("Host" -> "a", "Upgrade" -> "h2c, ECHO", "Connection" -> "keep-alive, upgrade", "Content-Length" -> "0"))))
     }
 
     scenario("head-checks") {

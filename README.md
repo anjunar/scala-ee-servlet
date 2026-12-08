@@ -36,8 +36,9 @@ application's handlers and MCP servlets onto this repository (a copy under `pilo
 `docs/s7/evidence/pilot.patch`), the API frozen with `apiCheck`, and the guide
 ([docs/guide.md](docs/guide.md), `docs/s7/report.md`). The design is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-The JVM's engine has not yet had the independent review of its parser that the architecture asks for (14): until then
-it runs behind a reverse proxy. Nothing is published yet: the Scala EE family goes to Maven Central together, once every
+The JVM's parser has had the independent review that the architecture asks for, and its findings are fixed
+([docs/parser-review/fixes.md](docs/parser-review/fixes.md)). A reverse proxy in front is recommended, no longer
+required, for rate limits and slow clients (14). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
 member is at 1.0.
 
 ## Modules

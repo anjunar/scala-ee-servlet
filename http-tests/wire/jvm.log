@@ -18,6 +18,18 @@ wire/connection-close-by-handler: 200 [Connection: close; Content-Length: 7] 'cl
 wire/body-limit-declared: 413 [Content-Length: 0] | open
 wire/body-limit-chunked: 413 [Content-Length: 0] | open
 wire/body-unread-is-drained: 200 [Content-Type: text/plain; Content-Length: 13] 'Hello, World!' || 200 [Content-Type: text/plain; Content-Length: 13] 'Hello, World!' | open
+wire/F1-a-catch: 200 [Content-Length: 33; Connection: close] 'read failed: malformed chunk size' | closed
+wire/F1-b-catch: 200 [Content-Length: 33; Connection: close] 'read failed: malformed chunk size' | closed
+wire/F1-c-escape: 400 [Content-Length: 0; Connection: close] | closed
+wire/F1-e-receiver: 400 [Content-Length: 0; Connection: close] | closed
+wire/F1-g-catch: 200 [Content-Length: 44; Connection: close] 'read failed: chunk data not followed by CRLF' | closed
+wire/F1-h-catch: 200 [Content-Length: 44; Connection: close] 'read failed: chunk data not followed by CRLF' | closed
+wire/F1-h-escape: 400 [Content-Length: 0; Connection: close] | closed
+wire/F1-cut-off-catch: 200 [Content-Length: 56; Connection: close] 'read failed: the body is shorter than its Content-Length' | closed
+wire/upgrade-http-1.0: 400 [Content-Length: 0; Connection: close] | closed
+wire/upgrade-without-connection-option: 400 [Content-Length: 0] | open
+wire/upgrade-with-content: 400 [Content-Length: 0] | open
+wire/F1-read-whole: 200 [Content-Length: 12] 'read 3 bytes' || 200 [Content-Type: text/plain; Content-Length: 13] 'Hello, World!' | open
 wire/expect-refused-without-continue: 417 [Content-Length: 0; Connection: close] | closed
 wire/static-file: 200 [ETag: "d-1a248a67c00"; Last-Modified: Sun, 06 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8; Content-Length: 13] '<h1>home</h1>' | open
 wire/static-range: 206 [ETag: "3e8-1a248a67c00"; Last-Modified: Sun, 06 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: application/octet-stream; Content-Range: bytes 10-14/1000; Content-Length: 5] '<a><b><c><d><e>' | open
@@ -26,6 +38,8 @@ wire/static-missing: 404 [Content-Length: 0] | open
 wire/session: 200 [Set-Cookie: JSESSIONID=wire-1; Path=/; HttpOnly; SameSite=Lax; Content-Length: 10] 'wire-1 n=1' || 200 [Content-Length: 10] 'wire-1 n=2' | open
 wire/expect-continue: before the body 'HTTP/1.1 100 Continue<d><a><d><a>' || after 200 [Content-Length: 1] '4'
 wire/upgrade: HTTP/1.1 101 Switching Protocols [Upgrade: echo; Connection: Upgrade] then 'echo:ping'
+wire/F1-f-stalled-body: 200 [Content-Length: 44; Connection: close] 'read failed: the body did not arrive in time' | closed
+wire/max-connections: first 200 [Content-Length: 7] 'limited' | open || second no response | closed || first again 200 [Content-Length: 7] 'limited' | open
 === corpus
 valid/get: 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
 valid/head: 200 [Content-Length: 27] | open
@@ -46,6 +60,8 @@ valid/empty-value: 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
 valid/expect-100-body-sent-at-once: 100 || 200 [Content-Length: 27] 'POST / path=/ query= body=4' | open
 valid/dot-segment-inside-root: 200 [Content-Length: 33] 'GET /a/../b path=/b query= body=0' | open
 valid/encoded-letter: 200 [Content-Length: 30] 'GET /%41 path=/A query= body=0' | open
+valid/path-parameters-removed: 200 [Content-Length: 38] 'GET /a;p=1/b;q path=/a/b query= body=0' | open
+valid/empty-segments-removed: 200 [Content-Length: 34] 'GET //a//b path=/a/b query= body=0' | open
 valid/connection-close: 200 [Content-Length: 26; Connection: close] 'GET / path=/ query= body=0' | closed
 malformed/content-length-and-chunked: 400 [Content-Length: 0; Connection: close] | closed
 malformed/cl-te-smuggling: 400 [Content-Length: 0; Connection: close] | closed
@@ -73,6 +89,7 @@ malformed/chunk-data-without-crlf: 400 [Content-Length: 0; Connection: close] | 
 malformed/chunk-lines-with-bare-lf: 400 [Content-Length: 0; Connection: close] | closed
 malformed/chunk-extension-control: 400 [Content-Length: 0; Connection: close] | closed
 malformed/chunk-extension-10k: 400 [Content-Length: 0; Connection: close] | closed
+malformed/chunk-extensions-80k: 400 [Content-Length: 0; Connection: close] | closed
 malformed/request-line-bare-lf: 400 [Content-Length: 0; Connection: close] | closed
 malformed/request-line-two-spaces: 400 [Content-Length: 0; Connection: close] | closed
 malformed/request-line-tab: 400 [Content-Length: 0; Connection: close] | closed
@@ -96,6 +113,12 @@ malformed/path-encoded-slash: 400 [Content-Length: 0; Connection: close] | close
 malformed/path-encoded-nul: 400 [Content-Length: 0; Connection: close] | closed
 malformed/path-bad-escape: 400 [Content-Length: 0; Connection: close] | closed
 malformed/path-backslash: 400 [Content-Length: 0; Connection: close] | closed
+malformed/path-dot-dot-removes-empty-segment: 400 [Content-Length: 0; Connection: close] | closed
+malformed/path-dot-dot-with-parameters: 400 [Content-Length: 0; Connection: close] | closed
+malformed/path-empty-segment-with-parameters: 400 [Content-Length: 0; Connection: close] | closed
+malformed/path-encoded-control: 400 [Content-Length: 0; Connection: close] | closed
+malformed/path-overlong-utf-8: 400 [Content-Length: 0; Connection: close] | closed
+malformed/absolute-form-userinfo: 400 [Content-Length: 0; Connection: close] | closed
 malformed/request-line-20k: 414 [Content-Length: 0; Connection: close] | closed
 malformed/header-bare-lf: 400 [Content-Length: 0; Connection: close] | closed
 malformed/header-bare-cr: 400 [Content-Length: 0; Connection: close] | closed
@@ -123,6 +146,6 @@ either/content-length-leading-zeros: 200 [Content-Length: 27] 'POST / path=/ que
 either/te-trailing-comma: 200 [Content-Length: 27] 'POST / path=/ query= body=0' | open
 either/expect-100-in-http-1.0: 200 [Content-Length: 27; Connection: close] 'POST / path=/ query= body=4' | closed
 either/content-length-in-trailer: 200 [Content-Length: 27] 'POST / path=/ query= body=5' | open
-either/absolute-form-other-host: 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
+either/absolute-form-other-host: 400 [Content-Length: 0; Connection: close] | closed
 either/get-with-body: 200 [Content-Length: 26] 'GET / path=/ query= body=3' | open
 wire/shutdown: 200 [Content-Length: 3] 'bye' | ends

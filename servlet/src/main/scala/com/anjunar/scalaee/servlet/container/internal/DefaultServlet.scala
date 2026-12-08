@@ -56,9 +56,15 @@ private[container] final class DefaultServlet(manager: DeploymentManager) extend
           else directory(rm, rq, rs, kind, path + "/")
         case Some(r) => file(rq, rs, kind, r)
 
+  /** The first non-empty segment is `WEB-INF` or `META-INF`, compared ASCII-only without case (the parser review's F-2):
+    * not with `toUpperCase`, which follows the default locale (Turkish makes `web-inf` `WEB-İNF`), and not on a prefix of
+    * the path, which an empty segment in front would pass.
+    */
   private def hidden(path: String): Boolean =
-    val upper = path.toUpperCase
-    upper == "/WEB-INF" || upper.startsWith("/WEB-INF/") || upper == "/META-INF" || upper.startsWith("/META-INF/")
+    val first = path.split('/').find(_.nonEmpty).getOrElse("")
+    asciiUpper(first) == "WEB-INF" || asciiUpper(first) == "META-INF"
+
+  private def asciiUpper(s: String): String = s.map(c => if c >= 'a' && c <= 'z' then (c - 32).toChar else c)
 
   /** An include cannot answer with a status (Spec 9.3): a resource that is not there fails it. */
   private def missing(rs: HttpServletResponse, kind: DispatcherType, path: String): Unit =

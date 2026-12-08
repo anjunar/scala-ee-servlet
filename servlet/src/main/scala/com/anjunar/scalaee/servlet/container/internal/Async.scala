@@ -86,14 +86,19 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
   /** The 101 and the hand-over to the handler `upgrade` created (Spec 2.3.3.5, 10.5): the request ends first. */
   private def upgradeNow(upgrade: (HttpUpgradeHandler, InstanceHandle[?])): Unit =
     destroyed()
-    // Only a client that asked may be switched: the engines give an upgraded connection to such a request alone.
-    origin.getHeader("Upgrade").map(asked => origin.response.getHeader("Upgrade").getOrElse(asked)) match
+    // Only a client that asked may be switched, and only to a protocol it listed (the parser review's F-9): the one the
+    // application named in the response's Upgrade, else the client's first. The core checks the rest of RFC 9110 7.8.
+    val asked = origin.getHeaders("Upgrade").flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty)
+    (if asked.isEmpty then None else Some(origin.response.getHeader("Upgrade").map(_.trim).getOrElse(asked.head))) match
       case Some(protocol) =>
         try
           exchange.upgrade(protocol) { connection =>
             new ContainerWebConnection(connection, exchange, upgrade._1, upgrade._2).start()
           }
-        catch case NonFatal(t) => exchange.fail(t)
+        catch
+          case NonFatal(t) =>
+            upgrade._2.release()
+            exchange.fail(t)
       case None =>
         upgrade._2.release()
         exchange.fail(new IllegalStateException("upgrade: the client did not ask for one (no Upgrade header)"))

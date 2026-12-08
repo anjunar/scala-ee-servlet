@@ -41,6 +41,31 @@ static-head: 200; Content-Type: application/octet-stream; Content-Length: 1000; 
 static-directory-without-slash: 302; Content-Length: 0; Location: /app/files/; 
 static-missing: 404; Content-Type: text/plain;charset=UTF-8; Content-Length: 14; 404 Not Found
 static-post: 405; Allow: GET, HEAD; 405 Method Not Allowed
+static-web-inf: 404; Content-Type: text/plain;charset=UTF-8; Content-Length: 14; 404 Not Found
+static-web-inf-after-an-empty-segment: 404; Content-Type: text/plain;charset=UTF-8; Content-Length: 14; 404 Not Found
+static-web-inf-after-empty-segments: 404; Content-Type: text/plain;charset=UTF-8; Content-Length: 14; 404 Not Found
+static-web-inf-lower-case: 404; Content-Type: text/plain;charset=UTF-8; Content-Length: 14; 404 Not Found
+static-dot-dot-with-parameters: 400; Content-Length: 0; 
+static-path-parameters: 200; Content-Length: 1000; !"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\... 1000/655c5ffd
+=== a filter on a sub-path of a servlet's mapping (the parser review's F-4 and F-2)
+filter-on-a-sub-path /app/api/users: 200; uri /app/api/users; servlet path /api; path info /users
+filter-on-a-sub-path /app/api/admin/users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api/admin;x/users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api/admin;x=1;y=2/users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api//admin/users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api/admin//users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api/x/../admin/users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api/x;p/../admin/users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api/%61dmin/users: 403; 403 Forbidden
+filter-on-a-sub-path /app/api/admin%3Bx/users: 200; uri /app/api/admin%3Bx/users; servlet path /api; path info /admin;x/users
+filter-on-a-sub-path /app/api/ADMIN/users: 200; uri /app/api/ADMIN/users; servlet path /api; path info /ADMIN/users
+filter-on-a-sub-path /app/api/admin/..;/users: 400; 
+=== a body whose framing breaks while the servlet reads it (the parser review's F-1)
+F1-a-input-stream-caught: answers [200]; first: 'read failed: malformed chunk size', Connection close; closed
+F1-b-input-stream-caught: answers [200]; first: 'read failed: malformed chunk size', Connection close; closed
+F1-d-input-stream-escaped: answers [400]; first: '400 Bad Request', Connection close; closed
+F1-h-input-stream-caught: answers [200]; first: 'read failed: chunk data not followed by CRLF', Connection close; closed
+F1-whole-body-then-a-request: answers [200, 200]; first: 'read 3/1a47e90b', Connection -; open
 === contract A: a body read as it arrives, a large response with flushes (S4)
 stream-a-body-as-it-arrives: 200; buffered false; 300000/40328169; read in parts true
 stream-chunked: 200; buffered false; 100000/3971476; read in parts true

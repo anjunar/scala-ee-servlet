@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets.UTF_8
 
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.util.{Failure, Success}
+import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.http.*
 import com.anjunar.scalaee.http.handlers.*
@@ -14,6 +15,9 @@ import com.anjunar.scalaee.http.session.*
   * `GET /shutdown`.
   */
 object WireServer:
+  /** The port of the second server, with `MaxConnections` 1 (the parser review's F-11); -1 where there is none. */
+  @volatile var limitedPort: Int = -1
+
   def handler(stop: () => Unit, maxEntity: Long): HttpHandler =
     val resources = ResourceManager.inMemory(
       Map("/index.html" -> "<h1>home</h1>".getBytes(UTF_8), "/data.bin" -> Array.tabulate[Byte](1000)(i => (i % 256).toByte)),
@@ -28,6 +32,7 @@ object WireServer:
       (_: Throwable) => ()
     ))
       .addExactPath("/shutdown", x => { x.responseSender.send("bye"); stop() })
+      .addExactPath("/limited-port", x => x.responseSender.send(limitedPort.toString))
       .addExactPath("/scheme", x => x.responseSender.send(s"scheme=${x.requestScheme} secure=${x.isSecure}"))
       .addExactPath("/hello", x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.responseSender.send("Hello, World!") })
       .addExactPath("/count", x => x.requestReceiver.receiveFullBytes((b: Array[Byte]) => x.responseSender.send(b.length.toString), (_: Throwable) => ()))
@@ -55,6 +60,20 @@ object WireServer:
       // ... and a completion that never comes ends with the request timeout's 503, not with a request held for ever.
       .addExactPath("/block-never", { x =>
         if !x.canBlock then x.responseSender.send("cannot block") else x.connection.block((_, _) => ())
+      })
+      // The parser review's F-1: the body read through the blocking stream where the exchange can block (the JVM),
+      // by a handler that catches the failure and answers, and by one that lets it escape. A failed body closes the
+      // connection either way. Where the exchange cannot block, the receiver reads it.
+      .addExactPath("/read-catch", { x =>
+        if !x.canBlock then x.requestReceiver.receiveFullBytes((b: Array[Byte]) => x.responseSender.send(s"read ${b.length} bytes"), (_: Throwable) => ())
+        else
+          val in   = x.startBlocking().inputStream
+          val text = try s"read ${in.readAllBytes().length} bytes" catch case NonFatal(t) => s"read failed: ${t.getMessage}"
+          x.responseSender.send(text)
+      })
+      .addExactPath("/read-escape", { x =>
+        if !x.canBlock then x.requestReceiver.receiveFullBytes((b: Array[Byte]) => x.responseSender.send(s"read ${b.length} bytes"), (_: Throwable) => ())
+        else x.responseSender.send(s"read ${x.startBlocking().inputStream.readAllBytes().length} bytes")
       })
       .addExactPath("/fail", _ => throw new IllegalStateException("handler failed"))
       .addExactPath("/fail-late", { x =>
@@ -88,9 +107,15 @@ object WireServer:
       .setOption(ServerOptions.HeadTimeout, 2000)
       .setOption(ServerOptions.ShutdownTimeout, 2000)
       .onError((_, _) => ())
-    server = builder.setHandler(handler(() => server.stop(), 0)).build()
+    // F-11: a second server that serves one connection at a time; `GET /limited-port` names it.
+    val limited =
+      if bench then None
+      else
+        Some(HttpServer.builder.addHttpListener(0, "127.0.0.1").setOption(ServerOptions.MaxConnections, 1)
+          .setOption(ServerOptions.IdleTimeout, 5000).onError((_, _) => ()).setHandler(x => x.responseSender.send("limited")).build())
+    server = builder.setHandler(handler(() => { limited.foreach(_.stop()); server.stop() }, 0)).build()
     HttpTestsScheduler.set(server.engine.scheduler)
-    server.start().onComplete {
+    limited.fold(server.start())(l => l.start().flatMap { ls => limitedPort = ls.head.address.port; server.start() }).onComplete {
       case Success(listeners) => PlatformTests.announce(s"listening ${listeners.head.address.port}")
       case Failure(t)         => PlatformTests.announce(s"failed ${t.getMessage}")
     }

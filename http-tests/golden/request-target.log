@@ -24,3 +24,37 @@
   GET /a\b -> 400 backslash in the path
   GET /<e4> -> 400 illegal character in the request target
   GET /a b -> 400 illegal character in the request target
+  GET /a;p=1/b;q -> raw '/a;p=1/b;q' query '' path '/a/b'
+  GET /a;p/.. -> raw '/a;p/..' query '' path '/'
+  GET //WEB-INF/web.xml -> raw '//WEB-INF/web.xml' query '' path '/WEB-INF/web.xml'
+  GET /a//b// -> raw '/a//b//' query '' path '/a/b/'
+  GET /a/./ -> raw '/a/./' query '' path '/a/'
+  GET /a/;p/b -> 400 empty segment with path parameters
+  GET /a/..;x/b -> 400 dot segment with path parameters
+  GET /a/.;x -> 400 dot segment with path parameters
+  GET /a//../b -> 400 a dot segment that removes an empty segment
+  GET //../a -> 400 a dot segment that removes an empty segment
+  GET /a/%2E/b -> 400 encoded dot segment
+  GET /a%01 -> 400 control character in the path
+  GET /a%1F -> 400 control character in the path
+  GET /a%7F -> 400 control character in the path
+  GET /a%C2%85 -> 400 control character in the path
+  GET /%C0%AF -> 400 malformed UTF-8 in the path
+  GET /%E0%80%AF -> 400 malformed UTF-8 in the path
+  GET /%ED%A0%80 -> 400 malformed UTF-8 in the path
+  GET /%F4%90%80%80 -> 400 malformed UTF-8 in the path
+  GET /%E2%82 -> 400 malformed UTF-8 in the path
+  GET /%FF -> 400 malformed UTF-8 in the path
+  GET /%F0%9F%98%80 -> raw '/%F0%9F%98%80' query '' path '/<d83d><de00>'
+  GET /%C2%A0 -> raw '/%C2%A0' query '' path '/<a0>'
+  GET http://H/x -> raw '/x' query '' path '/x'
+  GET http://other/x -> 400 the authority of an absolute-form target differs from Host
+  GET http://u@h/x -> 400 user info in an absolute-form target
+  GET http:///x -> 400 empty authority in an absolute-form target
+  GET http://h:80/x -> 400 the authority of an absolute-form target differs from Host
+  GET http://h:80/x (Host h:80) -> raw '/x' query '' path '/x'
+  GET http://h/x (Host absent) -> 400 the authority of an absolute-form target differs from Host
+  GET http://h%2F/x -> 400 the authority of an absolute-form target differs from Host
+  GET /a%2Fb/c;p=1 (encoded slash allowed) -> raw '/a%2Fb/c;p=1' query '' path '/a%2Fb/c'
+  GET /a%25b%2F (encoded slash allowed) -> raw '/a%25b%2F' query '' path '/a%25b%2F'
+  GET /a%2F..%2Fb (encoded slash allowed) -> raw '/a%2F..%2Fb' query '' path '/a%2F..%2Fb'

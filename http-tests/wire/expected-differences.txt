@@ -1,13 +1,23 @@
 # Cases where the JVM's engine and Node's answer differently (docs/ARCHITECTURE.md 6.3, E-S7, G-S6, R-S4).
-# One line per case: its key, then why. Each but the last two comes from Node's parser (llhttp), which runs before the core's checks
-# and does not show the engine what it saw; none is a valid request that one engine refuses for a reason of the core's. The
-# last two, the probes of XR-RS1 point 4 (S7), follow from the contracts of 7.3: only one engine can block.
+# One line per case: its key, then why. Most come from Node's parser (llhttp), which runs before the core's checks and
+# does not show the engine what it saw; none is a valid request that one engine refuses for a reason of the core's. The
+# probes of XR-RS1 point 4 (S7) and the F-1 probes of the parser review (docs/parser-review/report.md) follow from the
+# contracts of 7.3: only the JVM's exchange can block, so only there does a handler read a broken body itself; on both
+# engines a broken body ends with one answer and the connection closed.
 either/content-length-in-trailer: llhttp refuses a Content-Length among the trailer fields; the JVM's engine reads trailers and drops them (RFC 9112 7.1.2 lets a recipient ignore them)
 either/te-trailing-comma: "chunked," is a list with an empty element, which RFC 9110 5.6.1 says a recipient accepts (the JVM's engine); llhttp refuses it
 either/ten-empty-lines-first: RFC 9112 2.2 asks a server to ignore at least one empty line before the request line; the JVM's engine ignores a few and refuses ten, llhttp ignores any number
 malformed/chunk-extension-10k: the JVM's engine limits a chunk line to MaxChunkLine; llhttp's limit on chunk extensions is higher, and Node does not expose the extensions to check
+malformed/chunk-extensions-80k: the parser review's F-8: the JVM's engine bounds the extensions of a body to 64 KiB together; Node does not expose the extensions, so their sum cannot be counted there (llhttp bounds those of one chunk)
 malformed/request-line-20k: llhttp counts the request line in the head's size and answers 431; the JVM's engine limits the request line on its own and answers 414
 malformed/request-line-two-spaces: llhttp accepts two spaces between method and target and does not expose the raw request line; the JVM's engine refuses it (RFC 9112 3)
 valid/http-1.2-as-1.1: RFC 9110 2.5 lets a server answer a higher minor version of 1 as 1.1 (the JVM's engine); llhttp knows only 0.9, 1.0 and 1.1 and refuses it
+wire/F1-a-catch: the contract (7.3): on the JVM the handler reads the body through the blocking stream, catches the broken framing and answers, with Connection: close; on Node llhttp refuses the framing with 400 before the receiver sees it. Both close
+wire/F1-b-catch: as F1-a-catch, for a chunk size of 16 digits
+wire/F1-cut-off-catch: as F1-a-catch, for a body that ends before its Content-Length
+wire/F1-f-stalled-body: the contract (7.3): on the JVM the blocking read waits until the request timeout, the handler answers that the read failed and the connection closes; on Node the receiver waits, the request timeout answers 503, and llhttp refuses the framing when the rest arrives
+wire/F1-g-catch: as F1-a-catch, for chunk data not followed by CRLF
+wire/F1-h-catch: as F1-g-catch, with one stray byte
 wire/block-waits-for-a-later-completion: not the parser's but the contract's (7.3): the probe of XR-RS1 point 4 waits in `block` where the exchange can block (the JVM); Node.js without direct style cannot block and says so
 wire/block-without-completion: the same contract (7.3): where the exchange can block, a completion that never comes ends with the request timeout's 503 (S7); Node.js without direct style cannot block and says so
+wire/upgrade-with-content: both refuse the upgrade with 400 (F-9); the JVM's engine then drains the declared body and keeps the connection, Node closes a connection that asked for an upgrade it did not get

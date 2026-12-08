@@ -18,6 +18,30 @@
   requestDestroyed /switch
   error listener: IllegalStateException: upgrade: the client did not ask for one (no Upgrade header)
   status 500; events head 500 length=0 | end
+  -- the application names a protocol the client did not list: 400, the handler released
+  requestInitialized /other
+  requestDestroyed /other
+  error listener: HttpStatusException: no upgrade: the client did not ask for 'other'
+  status 400; events head 400 length=0 | end
+  -- an HTTP/1.0 request, one without the connection option, one with content: 400 (RFC 9110 7.8)
+  requestInitialized /switch
+  switch: created Echo
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /switch
+  error listener: HttpStatusException: no upgrade: an HTTP/1.0 request
+  status 400; events head 400 length=0 | end
+  requestInitialized /switch
+  switch: created Echo
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /switch
+  error listener: HttpStatusException: no upgrade: Connection has no upgrade option
+  status 400; events head 400 length=0 | end
+  requestInitialized /switch
+  switch: created Echo
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /switch
+  error listener: HttpStatusException: no upgrade: the request has content
+  status 400; events head 400 length=0 | end
   -- misuse
   requestInitialized /unmakeable
   a handler that cannot be created: throws ServletException (com.anjunar.scalaee.servlet.tests.upgraded.Unmakeable cannot be created: deployment failed: W104 com.anjunar.scalaee.servlet.tests.upgraded.Unmakeable has no described public no-argument constructor; give it one or an instance factory (8.3))

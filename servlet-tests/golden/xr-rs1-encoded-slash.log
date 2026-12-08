@@ -42,8 +42,8 @@
   status 200; events head 200 length=75 | body 75 | end
   body 'uri /app/api/%2E%2E%2Fb; servlet path /api; path info /..%2Fb; match ..%2Fb'
   /app/api/a%2F/c;p=1
-  status 200; events head 200 length=83 | body 83 | end
-  body 'uri /app/api/a%2F/c;p=1; servlet path /api; path info /a%2F/c;p=1; match a%2F/c;p=1'
+  status 200; events head 200 length=75 | body 75 | end
+  body 'uri /app/api/a%2F/c;p=1; servlet path /api; path info /a%2F/c; match a%2F/c'
   /app/x%2Fy
   status 200; events head 200 length=12 | body 12 | end
   body 'exact /x%2Fy'

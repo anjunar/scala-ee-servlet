@@ -1,0 +1,135 @@
+E-S19: the parser review's findings fixed (draft 0.15, 2026-12-08)
+
+Source: docs/parser-review/report.md (bc1c8b6), the independent review of the JVM engine's parser, head checks and
+path handling. The owner approved every fix as recommended on 2026-12-08 ("Alles wie empfohlen"), passed on by the
+project's coordinator, who added that the proxy rule stays in the documentation until F-1 to F-4 are fixed.
+What changed, finding by finding, and which test shows it: docs/parser-review/fixes.md.
+
+Golden files: lines that changed (everything else in the diff is added cases)
+
+1. A path parameter is no longer part of the decoded path (F-4, Servlet 6.1 3.5.2 step 4):
+diff --git a/servlet-tests/golden/xr-rs1-encoded-slash.log b/servlet-tests/golden/xr-rs1-encoded-slash.log
+--- a/servlet-tests/golden/xr-rs1-encoded-slash.log
++++ b/servlet-tests/golden/xr-rs1-encoded-slash.log
+@@ -45,2 +45,2 @@
+-  status 200; events head 200 length=83 | body 83 | end
+-  body 'uri /app/api/a%2F/c;p=1; servlet path /api; path info /a%2F/c;p=1; match a%2F/c;p=1'
++  status 200; events head 200 length=75 | body 75 | end
++  body 'uri /app/api/a%2F/c;p=1; servlet path /api; path info /a%2F/c; match a%2F/c'
+
+2. An absolute-form target whose authority is not Host is refused (F-6), as Undertow refuses it; the case left
+   http-tests/undertow/differences.txt:
+-either/absolute-form-other-host: 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
++either/absolute-form-other-host: 400 [Content-Length: 0; Connection: close] | closed
+   (node.log the same)
+
+Golden files: cases added (lines)
+  +1    -0   http-tests/golden/exchange-request.log
+  +40   -0   http-tests/golden/headers-final-after-start.log
+  +34   -0   http-tests/golden/request-target.log
+  +28   -0   http-tests/golden/upgrade.log
+  +13   -3   http-tests/wire/expected-differences.txt
+  +24   -1   http-tests/wire/jvm.log
+  +24   -1   http-tests/wire/node.log
+  +24   -0   servlet-tests/golden/ch2-upgrade.log
+  +2    -2   servlet-tests/golden/xr-rs1-encoded-slash.log
+  +5    -0   servlet-tests/wire/expected-differences.txt
+  +25   -0   servlet-tests/wire/jvm.log
+  +25   -0   servlet-tests/wire/node-wasm-direct.log
+  +25   -0   servlet-tests/wire/node.log
+  +18   -0   http-tests/golden/directory-resources.log (new scenario, F-3)
+
+  request-target         F-2, F-4, F-6, F-7: the decoded path of parameters, empty and dot segments, control
+                         characters and UTF-8, the absolute form against Host, an encoded slash allowed
+  exchange-request       F-6: http://[::1]:80/p?q=1 with a matching Host; http://other/ refused
+  headers-final-after-start  F-10: statuses 100, 101, 102, 199, 600, 999 throw, 599 works; malformed response
+                         Content-Length values answered 500
+  upgrade                F-9: HTTP/1.0, no connection option, another protocol, content, chunked, 100-continue refused
+  directory-resources    F-3: only the stored names are found (NTFS, with the 8.3 name LONGDI~1 on this machine)
+  ch2-upgrade            F-9 in the container: a protocol the client did not list, HTTP/1.0, no option, content
+  wire (core)            23 cases: F-1 (10), F-2, F-4, F-7 in the corpus (7), F-6, F-8, F-9 (3), F-11 MaxConnections
+  wire (container)       23 cases: WEB-INF behind empty segments and parameters (6), F-1 through getInputStream (5),
+                         a filter on /api/admin/* in front of a servlet on /api/* (12)
+
+The pilot (pilot/, a git-ignored copy): HttpRoutingSpec's probe of a target starting with // now expects the decoded
+paths without the empty segment ("//other.example/de /other.example/de /other.example/de"); the application's 404 for
+such targets is unchanged.
+
+Checks run on the change (2026-12-08, Windows 11, GraalVM 25.0.4.1, Node 26.4.0)
+  conformanceCheck (the core):
+  jvm: 34 scenarios (0 with per-platform golden files), 801 lines, identical to the golden files
+  js-javascript: 34 scenarios (0 with per-platform golden files), 801 lines, identical to the golden files
+  js-wasm: 34 scenarios (0 with per-platform golden files), 801 lines, identical to the golden files
+  native-image: 34 scenarios (0 with per-platform golden files), 801 lines, identical to the golden files
+  raw output identical to the JVM's: js-javascript, js-wasm, native-image (the [per-platform] scenarios differ by design)
+  result: PASS
+  servletConformanceCheck:
+  jvm: 81 scenarios (1 with per-platform golden files), 2100 lines, identical to the golden files
+  js-javascript: 81 scenarios (1 with per-platform golden files), 2098 lines, identical to the golden files
+  js-wasm: 81 scenarios (1 with per-platform golden files), 2100 lines, identical to the golden files
+  native-image: 81 scenarios (1 with per-platform golden files), 2100 lines, identical to the golden files
+  raw output identical to the JVM's: js-wasm, native-image (the [per-platform] scenarios differ by design)
+  result: PASS
+  servletCdiConformanceCheck:
+  jvm: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+  js-javascript: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+  js-wasm: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+  native-image: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+  raw output identical to the JVM's: js-javascript, js-wasm, native-image (the [per-platform] scenarios differ by design)
+  result: PASS
+  wireCheck:
+    jvm: 149 cases, identical to jvm.log
+    node-javascript: 149 cases, identical to node.log
+    node-wasm: 149 cases, identical to node.log
+    result: PASS
+  servletWireCheck:
+    jvm: 75 cases, identical to jvm.log
+    node-javascript: 75 cases, identical to node.log
+    node-wasm: 75 cases, identical to node.log
+    node-wasm-direct: 75 cases, identical to node-wasm-direct.log
+    node-wasm-direct: 65 of 75 cases answered as on the JVM
+    result: PASS
+  undertowCheck:
+    Undertow and the JVM's engine differ in 63 of 149 cases; 63 differences listed
+    result: PASS
+  tlsCheck:
+    JVM and Node differ in 0 of 15 cases; 0 expected differences listed
+    result: PASS
+  fuzzCheck:
+    S6 hardening: 20000 mutated requests (seed 1, 113004 KiB) against the JVM's engine, at most 128 at a time and 110 a second, half of them half-closing, 181846 ms
+    statuses: 100=35 200=3206 400=15932 408=1072 417=29 431=677 501=14 505=24
+    cases without any response (closed at once): 899
+    exceptions reported to the error listener (other than the refusals, HttpStatusException): none
+    a plain request afterwards: 200, closed
+    open connections afterwards: 0
+    connects that waited for a free ephemeral port of the client: 0
+    findings: 0
+    result: PASS
+  forbiddenApiCheck, sourceScan, servletCdiCheck, servletCdiValidateCheck: PASS
+  pilotCheck: 41 specs, PASS
+
+  servletWireCheck failed once, on the run that wrote the container's new golden files: Node.js linked to
+  WebAssembly gave "no answer" for stream-over-the-entity-limit, a 600 KB upload the server refuses with 413 while
+  the client still writes (a reset can discard the answer). The line was restored to the golden 413; the next four
+  runs passed. The case is older than this change.
+
+apiCheck against the 1.0.0-SNAPSHOT published locally from a7d354b (SCALA_EE_API_BASELINE=1.0.0-SNAPSHOT):
+  The API against the baseline (none allowed):
+  mima http-release: 0 problem(s), 2 excluded
+    (not API) DirectMissingMethodProblem: com.anjunar.scalaee.http.internal.RequestTarget.parse$default$3: synthetic method parse$default$3()Boolean in object com.anjunar.scalaee.http.internal.RequestTarget does not have a correspondent in new version
+    (not API) DirectMissingMethodProblem: com.anjunar.scalaee.http.internal.RequestTarget.parse: method parse(java.lang.String,java.lang.String,Boolean)com.anjunar.scalaee.http.internal.RequestTarget in object com.anjunar.scalaee.http.internal.RequestTarget does not have a correspondent in new version
+  tasty-mima http-release: 0 problem(s), 2 excluded
+    (not API) MissingTermMember: com.anjunar.scalaee.http.internal.RequestTarget.parse$default$3: The member com.anjunar.scalaee.http.internal.RequestTarget.parse$default$3 with signature ():scala.Boolean does not have a correspondant in current version
+    (not API) MissingTermMember: com.anjunar.scalaee.http.internal.RequestTarget.parse: The member com.anjunar.scalaee.http.internal.RequestTarget.parse with signature (java.lang.String,java.lang.String,scala.Boolean):com.anjunar.scalaee.http.internal.RequestTarget does not have a correspondant in current version
+  mima servlet-api-release: 0 problem(s), 0 excluded
+  tasty-mima servlet-api-release: 0 problem(s), 0 excluded
+  mima servlet-release: 0 problem(s), 0 excluded
+  tasty-mima servlet-release: 0 problem(s), 0 excluded
+  mima servlet-testkit-release: 0 problem(s), 0 excluded
+  tasty-mima servlet-testkit-release: 0 problem(s), 0 excluded
+  mima servlet-json-release: 0 problem(s), 0 excluded
+  tasty-mima servlet-json-release: 0 problem(s), 0 excluded
+  mima servlet-cdi-release: 0 problem(s), 0 excluded
+  tasty-mima servlet-cdi-release: 0 problem(s), 0 excluded
+  
+  result: PASS

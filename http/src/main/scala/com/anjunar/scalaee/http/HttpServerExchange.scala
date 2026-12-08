@@ -89,9 +89,12 @@ final class HttpServerExchange private[http] (
   private val cookies                    = mutable.LinkedHashMap.empty[String, Cookie]
 
   def statusCode: Int = status
+  /** A final status, 200 to 599 (the parser review's F-10): a 1xx written as the final status would make the next
+    * response this one's. 101 comes from [[upgrade]], 100 Continue from the engine.
+    */
   def statusCode_=(code: Int): Unit =
     if started.get then throw new IllegalStateException("the status cannot change after the response started")
-    if code < 100 || code > 999 then throw new IllegalArgumentException(s"illegal status code $code")
+    if code < 200 || code > 599 then throw new IllegalArgumentException(s"illegal status code $code")
     status = code
 
   /** The response's cookies in the order they were set. */
@@ -192,9 +195,26 @@ final class HttpServerExchange private[http] (
     def execute(runnable: Runnable): Unit   = HttpServerExchange.this.execute(runnable.run())
     def reportFailure(cause: Throwable): Unit = errorListener(HttpServerExchange.this, cause)
 
-  /** Answers 101 and hands the connection to `listener` (10.5). */
+  /** Answers 101 and hands the connection to `listener` (10.5). Only a request that asked for `protocol` is switched
+    * (RFC 9110 7.8; the parser review's F-9): an HTTP/1.1 request whose `Upgrade` lists the protocol and whose
+    * `Connection` has the `upgrade` option, without content, which would otherwise reach the new protocol as its data,
+    * and without `Expect: 100-continue`, which would need a 100 before the 101. Anything else throws an
+    * `HttpStatusException` with 400 and is not switched.
+    */
   def upgrade(protocol: String)(listener: UpgradedConnection => Unit): Unit =
-    statusCode = StatusCodes.SwitchingProtocols
+    def refuse(why: String): Nothing = throw new HttpStatusException(StatusCodes.BadRequest, s"no upgrade: $why")
+    if this.protocol != "HTTP/1.1" then refuse("an HTTP/1.0 request")
+    val asked = Ascii.list(requestHeaders.valuesOf(Headers.Upgrade) match { case null => Nil; case v => v })
+    if !asked.exists(p => Ascii.equalsIgnoreCase(p, protocol)) then refuse(s"the client did not ask for '$protocol'")
+    val options = Ascii.list(requestHeaders.valuesOf(Headers.Connection) match { case null => Nil; case v => v })
+    if !options.exists(o => Ascii.equalsIgnoreCase(o, "upgrade")) then refuse("Connection has no upgrade option")
+    if requestHeaders.contains(Headers.TransferEncoding) || requestContentLength.exists(_ != 0L) then
+      refuse("the request has content")
+    // RFC 9110 7.8 asks for a 100 before the 101; this server does not switch such a request.
+    val expects = Ascii.list(requestHeaders.valuesOf(Headers.Expect) match { case null => Nil; case v => v })
+    if expects.exists(e => Ascii.equalsIgnoreCase(e, "100-continue")) then refuse("the request expects 100 Continue")
+    if started.get then throw new IllegalStateException("the status cannot change after the response started")
+    status = StatusCodes.SwitchingProtocols
     responseHeaders.put(Headers.Upgrade, protocol)
     responseHeaders.put(Headers.Connection, "Upgrade")
     commit(scala.None, upgrade = true)
@@ -271,12 +291,22 @@ final class HttpServerExchange private[http] (
     if !transforming then connection.writeResource(resource, offset, length, done, error)
     else resource.read(offset, length, bytes => writeBody(bytes, done, error), error)
 
-  private[http] def declaredLength: Option[Long] = responseHeaders.get(Headers.ContentLength).flatMap(_.toLongOption)
+  /** The response's `Content-Length` as the application set it: 1 to 18 digits, or the commit fails (F-10), so that a
+    * length such as `-1` never frames a response.
+    */
+  private[http] def declaredLength: Option[Long] = responseHeaders.get(Headers.ContentLength).map { v =>
+    if v.isEmpty || v.length > 18 || !v.forall(Ascii.isDigit) then
+      throw new IllegalStateException(s"malformed Content-Length '$v' in the response")
+    v.toLong
+  }
 
   /** Commits the head once: commit listeners in reverse order (rule 3), then `Date` if absent, then the head. A commit
     * listener that throws is reported and the commit goes on: the response is already being decided.
     */
   private[http] def commit(contentLength: Option[Long], upgrade: Boolean = false): Unit =
+    // A malformed length fails here, before the commit begins, so that the exchange can still answer 500 (F-10); one a
+    // commit listener sets fails inside it, and the connection closes.
+    if contentLength.isEmpty && !upgrade && !committing.get then declaredLength
     if committing.compareAndSet(false, true) then
       var i = commitListeners.length - 1
       while i >= 0 do

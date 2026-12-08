@@ -182,6 +182,43 @@ object ServletWireClient:
       tries += 1
     println(clean(s"$name: $got; heard $heard"))
 
+  /** The parser review's F-1: a chunked body whose framing breaks while the servlet reads it, followed by a request the
+    * broken framing must not reveal. Prints every status line that came back, the first answer's body and Connection,
+    * and whether the server closed: one answer, then closed.
+    */
+  private def broken(name: String, port: Int, target: String, body: String): Unit =
+    val socket = new Socket()
+    val got =
+      try
+        socket.connect(new InetSocketAddress("127.0.0.1", port), 5000)
+        socket.setSoTimeout(1500)
+        val out = socket.getOutputStream
+        out.write((s"POST $target HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n" + body).getBytes(ISO_8859_1))
+        out.flush()
+        val in  = socket.getInputStream
+        val all = new ByteArrayOutputStream()
+        val b   = new Array[Byte](4096)
+        var end = "open"
+        var go  = true
+        while go do
+          try
+            val n = in.read(b)
+            if n < 0 then { end = "closed"; go = false } else all.write(b, 0, n)
+          catch
+            case _: java.net.SocketTimeoutException => go = false
+            case _: IOException                     => { end = "reset"; go = false }
+        val text     = new String(all.toByteArray, ISO_8859_1)
+        // Not anchored to a line: a body without a final line break runs into the next status line.
+        val statuses = """HTTP/1\.1 (\d{3}) """.r.findAllMatchIn(text).map(_.group(1)).mkString(", ")
+        val first = parse(all.toByteArray).map { a =>
+          val length = a.header("Content-Length").flatMap(_.toIntOption).getOrElse(a.body.length)
+          s"; first: '${new String(a.body.take(length), UTF_8).trim}', Connection ${a.header("Connection").getOrElse("-")}"
+        }
+        s"answers [$statuses]${first.getOrElse("")}; $end"
+      catch case e: IOException => e.getClass.getSimpleName
+      finally socket.close()
+    println(clean(s"$name: $got"))
+
   def run(port: Int): Unit =
     def get(name: String, target: String, headers: Seq[(String, String)] = Nil, show: Seq[String] = Nil) =
       line(name, port, request("GET", target, headers), show)
@@ -240,6 +277,33 @@ object ServletWireClient:
     get("static-directory-without-slash", "/app/files", show = show)
     get("static-missing", "/app/files/none.bin", show = show)
     line("static-post", port, request("POST", "/app/files/data.bin", body = "x".getBytes(UTF_8)), Seq("Allow"))
+    // The parser review's F-2 and F-4: /WEB-INF stays hidden behind an empty segment; path parameters do not hide a file.
+    get("static-web-inf", "/app/WEB-INF/web.xml", show = show)
+    get("static-web-inf-after-an-empty-segment", "/app//WEB-INF/web.xml", show = show)
+    get("static-web-inf-after-empty-segments", "/app///WEB-INF//web.xml", show = show)
+    get("static-web-inf-lower-case", "/app/web-inf/web.xml", show = show)
+    get("static-dot-dot-with-parameters", "/app/files/..;/WEB-INF/web.xml", show = show)
+    get("static-path-parameters", "/app/files;v=1/data.bin;jsessionid=x", show = Seq("Content-Length"))
+
+    println("=== a filter on a sub-path of a servlet's mapping (the parser review's F-4 and F-2)")
+    // A filter on /api/admin/* answers 403; the servlet on /api/* names the paths it is given. Parameters, empty and dot
+    // segments do not take a request past the filter. An encoded semicolon is part of a name, not a parameter (3.5.2):
+    // `admin;x` is not the admin path, for the container and for any layer that matches on the decoded path.
+    for t <- Seq(
+        "/app/api/users", "/app/api/admin/users", "/app/api/admin;x/users", "/app/api/admin;x=1;y=2/users",
+        "/app/api//admin/users", "/app/api/admin//users", "/app/api/x/../admin/users", "/app/api/x;p/../admin/users",
+        "/app/api/%61dmin/users", "/app/api/admin%3Bx/users", "/app/api/ADMIN/users", "/app/api/admin/..;/users"
+      )
+    do get(s"filter-on-a-sub-path $t", t)
+
+    println("=== a body whose framing breaks while the servlet reads it (the parser review's F-1)")
+    val smuggled = "GET /app/form?smuggled=1 HTTP/1.1\r\nHost: localhost\r\n\r\n"
+    val f1b      = "0000000000000040\r\n0\r\n\r\nGET /app/form?smuggled=1 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 7\r\n\r\n\r\n0\r\n\r\n"
+    broken("F1-a-input-stream-caught", port, "/app/read-catch", "ZZ\r\n0\r\n\r\n" + smuggled)
+    broken("F1-b-input-stream-caught", port, "/app/read-catch", f1b)
+    broken("F1-d-input-stream-escaped", port, "/app/read-escape", f1b)
+    broken("F1-h-input-stream-caught", port, "/app/read-catch", "3\r\nabcX\r\n0\r\n\r\n" + smuggled)
+    broken("F1-whole-body-then-a-request", port, "/app/read-catch", "3\r\nabc\r\n0\r\n\r\n" + smuggled)
 
     println("=== contract A: a body read as it arrives, a large response with flushes (S4)")
     line("stream-a-body-as-it-arrives", port, request("POST", "/app/stream", Nil, content(300000)))

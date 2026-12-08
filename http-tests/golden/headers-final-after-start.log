@@ -8,3 +8,43 @@
   status out of range: throws IllegalArgumentException (illegal status code 42)
   status 200; events head 200 length=0 | end
   headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  status 100: throws IllegalArgumentException (illegal status code 100)
+  status 101: throws IllegalArgumentException (illegal status code 101)
+  status 102: throws IllegalArgumentException (illegal status code 102)
+  status 199: throws IllegalArgumentException (illegal status code 199)
+  status 600: throws IllegalArgumentException (illegal status code 600)
+  status 999: throws IllegalArgumentException (illegal status code 999)
+  status 599; events head 599 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length '-1'
+  error listener: IllegalStateException: malformed Content-Length '-1' in the response
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length '+5'
+  error listener: IllegalStateException: malformed Content-Length '+5' in the response
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length ' 5'
+  error listener: IllegalStateException: malformed Content-Length ' 5' in the response
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length '5, 5'
+  error listener: IllegalStateException: malformed Content-Length '5, 5' in the response
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length '0x10'
+  error listener: IllegalStateException: malformed Content-Length '0x10' in the response
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length '1234567890123456789'
+  error listener: IllegalStateException: malformed Content-Length '1234567890123456789' in the response
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length ''
+  error listener: IllegalStateException: malformed Content-Length '' in the response
+  status 500; events head 500 length=0 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  -- Content-Length '000000000000000005' is 5
+  status 200; events head 200 length=5 | body 5 | end
+  headers Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'hello'

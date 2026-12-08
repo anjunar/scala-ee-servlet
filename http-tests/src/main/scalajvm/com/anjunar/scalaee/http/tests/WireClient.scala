@@ -50,6 +50,8 @@ object WireClient:
     Entry("valid", "expect-100-body-sent-at-once", rb("body", "POST / HTTP/1.1", "Host: a", "Content-Length: 4", "Expect: 100-continue")),
     Entry("valid", "dot-segment-inside-root", r("GET /a/../b HTTP/1.1", "Host: a")),
     Entry("valid", "encoded-letter", r("GET /%41 HTTP/1.1", "Host: a")),
+    Entry("valid", "path-parameters-removed", r("GET /a;p=1/b;q HTTP/1.1", "Host: a")),
+    Entry("valid", "empty-segments-removed", r("GET //a//b HTTP/1.1", "Host: a")),
     Entry("valid", "connection-close", r("GET / HTTP/1.1", "Host: a", "Connection: close")),
 
     // -- malformed: framing (request smuggling) ---------------------------------------------------------------------------
@@ -79,6 +81,8 @@ object WireClient:
     Entry("malformed", "chunk-lines-with-bare-lf", rb("5\nhello\n0\n\n", "POST / HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
     Entry("malformed", "chunk-extension-control", rb("5;a=\u0001\r\nhello\r\n0\r\n\r\n", "POST / HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
     Entry("malformed", "chunk-extension-10k", rb("5;" + "a" * 10000 + "\r\nhello\r\n0\r\n\r\n", "POST / HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    // The parser review's F-8: 20 chunk extensions of 4,000 bytes each, under MaxChunkLine each, 80 kB together.
+    Entry("malformed", "chunk-extensions-80k", rb(Seq.fill(20)("1;" + "e" * 4000 + "\r\nx\r\n").mkString + "0\r\n\r\n", "POST / HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
 
     // -- malformed: request line -------------------------------------------------------------------------------------------
     Entry("malformed", "request-line-bare-lf", b("GET / HTTP/1.1\nHost: a\n\n")),
@@ -104,6 +108,13 @@ object WireClient:
     Entry("malformed", "path-encoded-nul", r("GET /a%00b HTTP/1.1", "Host: a")),
     Entry("malformed", "path-bad-escape", r("GET /a%zz HTTP/1.1", "Host: a")),
     Entry("malformed", "path-backslash", r("GET /a\\b HTTP/1.1", "Host: a")),
+    // The parser review's F-2, F-4 and F-7: what Servlet 6.1 3.5.2 refuses in a path.
+    Entry("malformed", "path-dot-dot-removes-empty-segment", r("GET /a//../b HTTP/1.1", "Host: a")),
+    Entry("malformed", "path-dot-dot-with-parameters", r("GET /a/..;x/b HTTP/1.1", "Host: a")),
+    Entry("malformed", "path-empty-segment-with-parameters", r("GET /a/;x/b HTTP/1.1", "Host: a")),
+    Entry("malformed", "path-encoded-control", r("GET /a%01b HTTP/1.1", "Host: a")),
+    Entry("malformed", "path-overlong-utf-8", r("GET /%C0%AFetc HTTP/1.1", "Host: a")),
+    Entry("malformed", "absolute-form-userinfo", r("GET http://u@a/ HTTP/1.1", "Host: a")),
     Entry("malformed", "request-line-20k", r("GET /" + "a" * 20000 + " HTTP/1.1", "Host: a"), note = "414 above the limit; Undertow's default limit is higher"),
 
     // -- malformed: header section -----------------------------------------------------------------------------------------
@@ -141,6 +152,12 @@ object WireClient:
     Entry("either", "get-with-body", rb("abc", "GET / HTTP/1.1", "Host: a", "Content-Length: 3"))
   )
 
+  /** The request a broken body framing must not reveal (F-1). */
+  private val Smuggled = "GET /hello?smuggled HTTP/1.1\r\nHost: a\r\n\r\n"
+
+  /** F1-b: a front end that reads `0000000000000040` as 64 sees one request; this engine refuses the 16-digit size. */
+  private val F1b = "0000000000000040\r\n0\r\n\r\nGET /hello?smuggled HTTP/1.1\r\nHost: a\r\nContent-Length: 7\r\n\r\n\r\n0\r\n\r\n"
+
   /** The core's behaviour on the wire: the server's handlers of `WireServer`. */
   val functional: Seq[Entry] = Seq(
     Entry("wire", "hello", r("GET /hello HTTP/1.1", "Host: a")),
@@ -162,6 +179,23 @@ object WireClient:
     Entry("wire", "body-limit-declared", rb("x" * 10, "POST /count HTTP/1.1", "Host: a", "Content-Length: 200000")),
     Entry("wire", "body-limit-chunked", rb(Seq.fill(30)("1000\r\n" + "y" * 4096 + "\r\n").mkString + "0\r\n\r\n", "POST /count HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
     Entry("wire", "body-unread-is-drained", rb("abc", "POST /hello HTTP/1.1", "Host: a", "Content-Length: 3") ++ r("GET /hello HTTP/1.1", "Host: a")),
+    // The parser review's F-1 (docs/parser-review/report.md): a body whose framing breaks while a blocking handler reads
+    // it. One answer, and the connection closed: what follows the broken framing is never read as a request.
+    Entry("wire", "F1-a-catch", rb("ZZ\r\n0\r\n\r\n" + Smuggled, "POST /read-catch HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    Entry("wire", "F1-b-catch", rb(F1b, "POST /read-catch HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    Entry("wire", "F1-c-escape", rb(F1b, "POST /read-escape HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    Entry("wire", "F1-e-receiver", rb(F1b, "POST /count HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    Entry("wire", "F1-g-catch", rb("3\r\nabcXY\r\n0\r\n\r\n" + Smuggled, "POST /read-catch HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    Entry("wire", "F1-h-catch", rb("3\r\nabcX\r\n0\r\n\r\n" + Smuggled, "POST /read-catch HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    Entry("wire", "F1-h-escape", rb("3\r\nabcX\r\n0\r\n\r\n" + Smuggled, "POST /read-escape HTTP/1.1", "Host: a", "Transfer-Encoding: chunked")),
+    Entry("wire", "F1-cut-off-catch", rb("abc", "POST /read-catch HTTP/1.1", "Host: a", "Content-Length: 10"), halfClose = true),
+    // F-9 (RFC 9110 7.8): an upgrade the client did not ask for properly is not switched, and content never reaches the
+    // new protocol.
+    Entry("wire", "upgrade-http-1.0", r("GET /upgrade HTTP/1.0", "Upgrade: echo", "Connection: Upgrade")),
+    Entry("wire", "upgrade-without-connection-option", r("GET /upgrade HTTP/1.1", "Host: a", "Upgrade: echo")),
+    Entry("wire", "upgrade-with-content", rb("hello", "POST /upgrade HTTP/1.1", "Host: a", "Upgrade: echo", "Connection: Upgrade", "Content-Length: 5")),
+    Entry("wire", "F1-read-whole",rb("3\r\nabc\r\n0\r\n\r\n", "POST /read-catch HTTP/1.1", "Host: a", "Transfer-Encoding: chunked") ++
+      r("GET /hello HTTP/1.1", "Host: a")),
     Entry("wire", "expect-refused-without-continue", rb("", "POST /expect HTTP/1.1", "Host: a", "Content-Length: 4", "Expect: 100-continue")),
     Entry("wire", "static-file", r("GET /static/index.html HTTP/1.1", "Host: a")),
     Entry("wire", "static-range", r("GET /static/data.bin HTTP/1.1", "Host: a", "Range: bytes=10-14")),
@@ -321,6 +355,62 @@ object WireClient:
       s"wire/expect-continue: before the body '${esc(new String(first.bytes, ISO_8859_1))}' || after ${parseAll(rest.bytes, false)._1.map(show).mkString(" || ")}"
     finally s.close()
 
+  /** F1-f of the parser review: a body that stalls past the request timeout (the wire server's is 1.5 s) while a
+    * blocking handler reads it, then goes on with a last chunk and a request, as the report's probe did: the part of
+    * the size line sent before the stall must not be lost and the rest read as a new line. One answer, the connection
+    * closed. What arrived during the stall is read first: on Windows a write to a closed connection resets it, and the
+    * reset discards what was received.
+    */
+  private def stalledBody(port: Int): String =
+    val s = connect(port)
+    try
+      s.getOutputStream.write(rb("1", "POST /read-catch HTTP/1.1", "Host: a", "Transfer-Encoding: chunked"))
+      s.getOutputStream.flush()
+      Thread.sleep(2000)
+      val first = readAll(s, 300)
+      val rest =
+        if first.closed then first
+        else
+          try
+            s.getOutputStream.write(b("0\r\n\r\nGET /hello?smuggled HTTP/1.1\r\nHost: a\r\n\r\n"))
+            s.getOutputStream.flush()
+            val more = readAll(s, 600)
+            Raw(first.bytes ++ more.bytes, more.closed, more.reset)
+          catch case _: java.io.IOException => Raw(first.bytes, true, true)
+      val (rs, problem) = parseAll(rest.bytes, false)
+      val end           = if rest.reset then "reset" else if rest.closed then "closed" else "open"
+      s"wire/F1-f-stalled-body: ${if rs.isEmpty then "no response" else rs.map(show).mkString(" || ")} | $end${problem.fold("")(p => s" | unparsed: $p")}"
+    catch case NonFatal(t) => s"wire/F1-f-stalled-body: failed ${t.getClass.getSimpleName}"
+    finally s.close()
+
+  /** F-11 of the parser review: `ServerOptions.MaxConnections` 1 on the wire server's second server. While one
+    * connection is open a second is closed at once, without an answer; the first is served before and after.
+    */
+  private def maxConnections(port: Int): String =
+    val name = "wire/max-connections"
+    def answers(raw: Raw): String =
+      val (rs, _) = parseAll(raw.bytes, false)
+      val end     = if raw.reset then "reset" else if raw.closed then "closed" else "open"
+      s"${if rs.isEmpty then "no response" else rs.map(show).mkString(" || ")} | $end"
+    try
+      val named = parseAll(talk(port, r("GET /limited-port HTTP/1.1", "Host: a", "Connection: close"), 400, false).bytes, false)._1
+      named.headOption.flatMap(a => new String(a.body, ISO_8859_1).toIntOption).filter(_ > 0) match
+        case None => s"$name: no limited server"
+        case Some(limited) =>
+          val first = connect(limited)
+          try
+            first.getOutputStream.write(r("GET / HTTP/1.1", "Host: a"))
+            first.getOutputStream.flush()
+            val before = readAll(first, 400)
+            val second = connect(limited)
+            val refused = try readAll(second, 400) finally second.close()
+            first.getOutputStream.write(r("GET / HTTP/1.1", "Host: a"))
+            first.getOutputStream.flush()
+            val after = readAll(first, 400)
+            s"$name: first ${answers(before)} || second ${answers(refused)} || first again ${answers(after)}"
+          finally first.close()
+    catch case NonFatal(t) => s"$name: failed ${t.getClass.getSimpleName}"
+
   private def upgrade(port: Int): String =
     val s = connect(port)
     try
@@ -340,6 +430,8 @@ object WireClient:
     functional.foreach(e => println(line(port, e)))
     println(expectContinue(port))
     println(upgrade(port))
+    println(stalledBody(port))
+    println(maxConnections(port))
     println("=== corpus")
     entries.foreach(e => println(line(port, e)))
     // Last: the server stops. How its connection ends as the process exits (FIN or reset) is not the engine's answer.

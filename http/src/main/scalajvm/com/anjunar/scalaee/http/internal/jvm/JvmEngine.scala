@@ -71,12 +71,19 @@ final class JvmEngine extends Engine:
     catch case NonFatal(t) => Future.failed(t)
 
   private def acceptLoop(listening: ServerSocket): Unit =
+    // ServerOptions.MaxConnections, per listener as Node's `server.maxConnections` (F-11): one more is closed at once.
+    val max  = config.options(ServerOptions.MaxConnections)
+    val open = new AtomicInteger
     while running do
       try
-        val s    = listening.accept()
-        val loop = new ConnectionLoop(s, this)
-        connections.add(loop)
-        Thread.ofVirtual().name("scala-ee-http-connection").start(loop)
+        val s = listening.accept()
+        if max > 0 && open.get >= max then
+          try s.close() catch case NonFatal(_) => ()
+        else
+          open.incrementAndGet()
+          val loop = new ConnectionLoop(s, this)
+          connections.add(loop)
+          Thread.ofVirtual().name("scala-ee-http-connection").start(() => try loop.run() finally open.decrementAndGet())
       catch case NonFatal(_) => ()
 
   /** Stops accepting, closes idle connections at once and waits up to the shutdown timeout for running exchanges. */
@@ -257,7 +264,7 @@ private object Parser:
       if target.isEmpty then bad("empty request target")
       val headers = fields(input, o(ServerOptions.MaxHeaderSize), o(ServerOptions.MaxHeaders), 431)
       val framing = HeadChecks.check(method, version, headers, o(ServerOptions.MaxHeaders))
-      Head(method, RequestTarget.parse(method, target, o(ServerOptions.AllowEncodedSlash)), headers, framing)
+      Head(method, RequestTarget.parse(method, target, headers.get(Headers.Host), o(ServerOptions.AllowEncodedSlash)), headers, framing)
 
   /** Header or trailer fields: name, colon, optional white space, value; no folding, no control characters. */
   def fields(input: Input, maxBytes: Int, maxCount: Int, tooLarge: Int): HeaderMap =
@@ -306,14 +313,22 @@ private final class FixedInput(in: Input, length: Long) extends InputStream:
       left -= n
       n
 
-/** A chunked body (RFC 9112 7.1): sizes in hex, extensions bounded, CRLF strict, trailers read and dropped. */
+/** A chunked body (RFC 9112 7.1): sizes in hex, extensions bounded per line and per body, CRLF strict, trailers read
+  * and dropped. Once it refused something it refuses every later read (the parser review's F-1): where the next chunk
+  * starts is no longer known.
+  */
 private final class ChunkedInput(in: Input, o: ServerOptions) extends InputStream:
-  private var left     = 0L
-  private var needCrlf = false
-  private var done     = false
-  private def bad(message: String): Nothing = throw new HttpStatusException(400, message)
+  private var left       = 0L
+  private var needCrlf   = false
+  private var done       = false
+  private var broken     = false
+  private var extensions = 0L
+  private def bad(message: String): Nothing =
+    broken = true
+    throw new HttpStatusException(400, message)
 
   private def advance(): Unit =
+    if broken then throw new HttpStatusException(400, "the chunked body is broken")
     if needCrlf then
       if in.read() != '\r' || in.read() != '\n' then bad("chunk data not followed by CRLF")
       needCrlf = false
@@ -325,6 +340,10 @@ private final class ChunkedInput(in: Input, o: ServerOptions) extends InputStrea
     if semi >= 0 then size = size.reverse.dropWhile(c => c == ' ' || c == '\t').reverse
     if size.isEmpty || size.length > 15 || !size.forall(Ascii.isHex) then bad("malformed chunk size")
     if semi >= 0 && line.substring(semi).exists(c => c != '\t' && (c < ' ' || c == 0x7f)) then bad("control character in a chunk extension")
+    // RFC 9112 7.1.1: a server ought to limit the total length of the chunk extensions it receives (F-8).
+    if semi >= 0 then
+      extensions += line.length - semi
+      if extensions > ChunkedInput.MaxExtensions then bad(s"the chunk extensions exceed ${ChunkedInput.MaxExtensions} bytes")
     left = java.lang.Long.parseLong(size, 16)
     if left == 0 then
       val max = o(ServerOptions.MaxTrailerSize)
@@ -349,6 +368,47 @@ private final class ChunkedInput(in: Input, o: ServerOptions) extends InputStrea
         left -= n
         n
 
+private object ChunkedInput:
+  /** The chunk extensions one body may carry in all, 64 KiB: a body of many tiny chunks with long extensions would cost
+    * bandwidth and parsing out of proportion to its data (the parser review's F-8; Go limits the same since
+    * CVE-2023-39326).
+    */
+  val MaxExtensions = 64L * 1024
+
+/** The body as the exchange reads it, through the receiver or the blocking stream (the parser review's F-1). A read that
+  * fails, for a malformed or cut-off body, a late one or an I/O error, fails the body for good: the connection is marked
+  * not to be kept, so that the answer carries `Connection: close` and nothing after the broken framing is read as the
+  * next request (RFC 9112 6.3, 11.2), and every later read throws the same failure again without reading the
+  * connection. A body still arriving when `deadline` (the request timeout, counted from the head) has passed fails with
+  * 408 (F-11): `BodyTimeout` bounds each read, this the whole body; a read waits at most until the deadline.
+  */
+private final class GuardedInput(in: InputStream, c: JvmExchangeConnection, deadline: Long, bodyTimeout: Int,
+                                 readTimeout: Int => Unit) extends InputStream:
+  private var failure: Throwable = null
+  private var ended              = false
+
+  def read(): Int =
+    val one = new Array[Byte](1)
+    if read(one, 0, 1) < 0 then -1 else one(0) & 0xff
+
+  override def read(b: Array[Byte], off: Int, len: Int): Int =
+    if failure != null then throw failure
+    if ended then -1
+    else
+      try
+        if deadline != 0L then
+          val left = (deadline - System.nanoTime()) / 1000000L
+          if left <= 0 then throw new HttpStatusException(408, "the body did not arrive within the request timeout")
+          if bodyTimeout == 0 || left < bodyTimeout then readTimeout(left.toInt.max(1))
+        val n = in.read(b, off, len)
+        if n < 0 then ended = true
+        n
+      catch
+        case t: Throwable =>
+          failure = t
+          c.bodyFailed()
+          throw t
+
 private object Wire:
   /** A read of the body that waits longer than `BodyTimeout` is the client's failure: 408, not a failure of the server
     * (found by the fuzzing of S6, which saw 500).
@@ -371,7 +431,17 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
   @volatile var upgradeListener: UpgradedConnection => Unit = null
   @volatile var continueSent    = false
   @volatile var bodyRead        = false
+  /** The body failed (F-1): its framing is lost, the connection is not kept and not drained. */
+  @volatile var bodyBroken      = false
   private var body: InputStream = null
+  private val bodyDeadline: Long =
+    val timeout = conn.options(ServerOptions.RequestTimeout)
+    if timeout > 0 then System.nanoTime() + timeout * 1000000L else 0L
+
+  /** Called by the body's stream when a read fails: before any answer is written, so that it says `Connection: close`. */
+  def bodyFailed(): Unit =
+    bodyBroken = true
+    keep = false
   private var paused            = false
   private var bodyEnded         = false
   private var onData: Array[Byte] => Unit = _ => ()
@@ -393,7 +463,8 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
           conn.out.flush()
         }
         continueSent = true
-      body = if head.framing.chunked then new ChunkedInput(conn.input, conn.options) else new FixedInput(conn.input, head.framing.contentLength)
+      val framed = if head.framing.chunked then new ChunkedInput(conn.input, conn.options) else new FixedInput(conn.input, head.framing.contentLength)
+      body = new GuardedInput(framed, this, bodyDeadline, conn.options(ServerOptions.BodyTimeout), conn.readTimeout)
     body
 
   def startBody(data: Array[Byte] => Unit, end: () => Unit, error: Throwable => Unit): Unit =
@@ -600,6 +671,9 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
   var out: Output               = null
   @volatile var busy            = false
 
+  /** The socket's read timeout, for the body's stream (F-11). */
+  def readTimeout(millis: Int): Unit = socket.setSoTimeout(millis)
+
   private def address(a: java.net.SocketAddress): SocketAddress = a match
     case i: InetSocketAddress => SocketAddress(if i.getAddress != null then i.getAddress.getHostAddress else i.getHostString, i.getPort)
     case other                => SocketAddress(String.valueOf(other), 0)
@@ -676,7 +750,8 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
 
   /** Reads and drops what nobody read of the body, so that the next request can be found; false if it is too long. */
   private def drain(c: JvmExchangeConnection): Boolean =
-    if !c.head.hasBody || c.bodyRead then true
+    if c.bodyBroken then false
+    else if !c.head.hasBody || c.bodyRead then true
     else if c.head.framing.expectContinue && !c.continueSent then false
     else
       try

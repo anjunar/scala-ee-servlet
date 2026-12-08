@@ -40,7 +40,11 @@ object Fuzz:
     "CONNECT a:443 HTTP/1.1\r\nHost: a:443\r\n\r\n",
     "GET /u HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\nping",
     "DELETE /d HTTP/1.1\r\nHost: a\r\nCookie: a=1; b=2\r\nX-Multi: 1\r\nX-Multi: 2\r\n\r\n",
-    "POST /p HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+    "POST /p HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n",
+    // The parser review's F-1: bodies read through the blocking stream (the handler below), chunked and of fixed length,
+    // each followed by a request.
+    "POST /blocking HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6;ext=1\r\n world\r\n0\r\n\r\nGET /after HTTP/1.1\r\nHost: a\r\n\r\n",
+    "PUT /blocking HTTP/1.1\r\nHost: a\r\nContent-Length: 11\r\n\r\nhello worldGET /after HTTP/1.1\r\nHost: a\r\n\r\n"
   ).map(b)
 
   private val tokens = Vector("\r\n", "\n", "\r", "\u0000", " ", "\t", ":", ";", ",", "\"", "0", "-1", "99999999999999999999",
@@ -135,7 +139,14 @@ object Fuzz:
       // Above the second after which an idle connection gives up its buffers, so that cases pass that path too.
       .setOption(ServerOptions.IdleTimeout, 2000)
       .setOption(ServerOptions.RequestTimeout, 3000)
-      .setHandler(x => x.requestReceiver.receiveFullBytes((a: Array[Byte]) => x.responseSender.send(a.length.toString), (_: Throwable) => ()))
+      // Bodies of paths under /blocking are read through the blocking stream, failures caught (F-1); the rest by the
+      // receiver.
+      .setHandler { x =>
+        if x.requestPath.startsWith("/blocking") then
+          val text = try x.startBlocking().inputStream.readAllBytes().length.toString catch case NonFatal(t) => "failed"
+          x.responseSender.send(text)
+        else x.requestReceiver.receiveFullBytes((a: Array[Byte]) => x.responseSender.send(a.length.toString), (_: Throwable) => ())
+      }
       .onError((_, t) => if !t.isInstanceOf[HttpStatusException] then errors.computeIfAbsent(t.getClass.getName, _ => new AtomicInteger).incrementAndGet())
       .build()
     val port   = Await.result(server.start(), 10.seconds).head.address.port
