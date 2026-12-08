@@ -55,6 +55,8 @@ object UndertowWireServer:
       })
       .addExactPath("/later", x => x.dispatch(SameThreadExecutor.INSTANCE, (() =>
         x.getIoThread.executeAfter(() => send(x, "answered later"), 20, TimeUnit.MILLISECONDS)): Runnable))
+      .addExactPath("/slow", x => x.dispatch(SameThreadExecutor.INSTANCE, (() =>
+        x.getIoThread.executeAfter(() => send(x, "answered after 500 ms"), 500, TimeUnit.MILLISECONDS)): Runnable))
       .addExactPath("/never", x => x.dispatch(SameThreadExecutor.INSTANCE, (() => ()): Runnable))
       // The wire server's probe of XR-RS1 point 4: a worker thread waits for a completion that comes later.
       .addExactPath("/block-later", new HttpHandler:

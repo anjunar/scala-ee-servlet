@@ -503,8 +503,21 @@ object WireClient:
         send(hooked, "hook")
         reply(hooked)
       catch case NonFatal(t) => s"failed ${t.getClass.getSimpleName}"
+    // 1.0.1: an exchange still running when the server stops is answered before its connection closes. Until then the
+    // JVM's engine could let the process exit at once when a handler called `stop`.
+    val slow = connect(port)
+    slow.getOutputStream.write(r("GET /slow HTTP/1.1", "Host: a"))
+    slow.getOutputStream.flush()
+    Thread.sleep(100)
     // Last: the server stops. How its connection ends as the process exits (FIN or reset) is not the engine's answer.
     println(line(port, Entry("wire", "shutdown", r("GET /shutdown HTTP/1.1", "Host: a"))).replaceAll(""" \| (closed|reset|open)$""", " | ends"))
     try println(s"wire/seam-shutdown-hook: $hookedHead then ${reply(hooked, 3000)}")
     catch case NonFatal(t) => println(s"wire/seam-shutdown-hook: failed ${t.getClass.getSimpleName}")
     finally hooked.close()
+    val slowAnswer =
+      try
+        val (rs, _) = parseAll(readAll(slow, 3000).bytes, false)
+        if rs.isEmpty then "no response" else rs.map(show).mkString(" || ")
+      catch case NonFatal(t) => s"failed ${t.getClass.getSimpleName}"
+      finally slow.close()
+    println(s"wire/shutdown-waits-for-a-running-exchange: $slowAnswer")

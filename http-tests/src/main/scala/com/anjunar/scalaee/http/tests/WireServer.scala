@@ -49,6 +49,11 @@ object WireServer:
         x.dispatch()
         x.scheduler.schedule(20)(() => x.execute(x.responseSender.send("answered later")))
       })
+      // 1.0.1: an exchange that runs while the server stops (wire/shutdown-waits-for-a-running-exchange).
+      .addExactPath("/slow", { x =>
+        x.dispatch()
+        x.scheduler.schedule(500)(() => x.execute(x.responseSender.send("answered after 500 ms")))
+      })
       .addExactPath("/never", x => x.dispatch())
       // XR-RS1 point 4 (docs/s7/report.md): where the exchange can block, `block` waits for an operation whose completion
       // comes later, from the engine's timer here; Node.js without direct style cannot block.

@@ -18,7 +18,8 @@
   sends for a second before the socket closes. Before, the JVM's engine closed it at once, and a reset could discard
   what the client had not read yet.
 * Fixed: on the JVM, `HttpServer.stop()` called from a handler could let the process end at once, without waiting for
-  the running exchanges, because its thread inherited the daemon status of the handler's virtual thread.
+  the running exchanges, because its thread inherited the daemon status of the handler's virtual thread. The wire
+  case `wire/shutdown-waits-for-a-running-exchange` checks it. This fix and the next two are in 1.0.1 too.
 * Fixed: on Node.js, `stop()` could close a connection before the response that had just ended was sent (seen over
   TLS); it now also waits until each response is handed to the system.
 * Fixed: on Node.js, an upgrade request over TLS reported `isSecure` false and the scheme `http` (A-S6 of the plan).

@@ -157,3 +157,4 @@ either/absolute-form-other-host: 400 [Content-Length: 0; Connection: close] | cl
 either/get-with-body: 200 [Content-Length: 26] 'GET / path=/ query= body=3' | open
 wire/shutdown: 200 [Content-Length: 3] 'bye' | ends
 wire/seam-shutdown-hook: 'hooked;' then 'bye;' | closed
+wire/shutdown-waits-for-a-running-exchange: 200 [Content-Length: 21] 'answered after 500 ms'
