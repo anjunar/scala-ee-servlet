@@ -2,6 +2,7 @@ package com.anjunar.scalaee.servlet.tests
 
 import java.nio.charset.StandardCharsets.UTF_8
 
+import com.anjunar.scalaee.http.ServerOptions
 import com.anjunar.scalaee.http.testing.TestRequest
 import com.anjunar.scalaee.servlet.*
 import com.anjunar.scalaee.servlet.container.*
@@ -179,4 +180,57 @@ object NonBlocking:
       say("-- misuse")
       d.show("/unmakeable")
       d.show("/async")
+    }
+
+    scenario("protocol-upgrade") {
+      // A-S5 (1.1, F-AS10): the seam for a protocol on top of the container, scala-ee-websocket's. A filter answers the
+      // handshake with what the deployment knows, a header and the session, and switches with ProtocolUpgrade; its
+      // listener gets the core's connection once the request has ended.
+      val d = deploy(Servlets.deployment
+        .addListener(Servlets.listener(new Asynchronous.RequestEnds))
+        .addFilter(Servlets.filter("proto", filterOf { (rq, rs, chain) =>
+          if rq.getHeader("Upgrade").isEmpty then chain.doFilter(rq, rs)
+          else
+            val user = rq.getSession(false).flatMap(_.getAttribute("user")).getOrElse("nobody")
+            say(s"handshake: user $user, Origin ${rq.getHeader("Origin").getOrElse("none")}, exchange found: ${ProtocolUpgrade.exchange(rq).isDefined}")
+            rs.setHeader("X-Proto", "yes")
+            // Through a wrapper, as a filter in front may have wrapped the request.
+            ProtocolUpgrade.upgrade(new HttpServletRequestWrapper(rq), "proto") { c =>
+              say("listener: after the request ended")
+              c.onData(b => c.write(("proto:" + new String(b, UTF_8)).getBytes(UTF_8)), () => { say("end"); c.close() },
+                t => say(s"error ${t.getMessage}"))
+            }
+            throws("upgrade twice")(ProtocolUpgrade.upgrade(rq, "proto")(_ => ()))
+            throws("then the servlet's upgrade")(rq.upgrade(com.anjunar.scalaee.reflection.Reflection.of[upgraded.Echo]))
+        })).addFilterUrlMapping("proto", "/*")
+        .addServlet(Servlets.servlet("login", fn { (rq, rs) => rq.getSession().setAttribute("user", "ada"); rs.writer.write("in") }).addMapping("/login"))
+        .addServlet(Servlets.servlet("async", fn { (rq, _) =>
+          rq.startAsync().complete()
+          throws("a raw upgrade of an asynchronous request")(ProtocolUpgrade.upgrade(rq, "proto")(_ => ()))
+        }).addMapping("/async").setAsyncSupported(true)))
+      val asking = Seq("Host" -> "localhost", "Connection" -> "Upgrade", "Upgrade" -> "proto", "Origin" -> "https://example.org")
+      say("-- signed in: the handshake sees the session; the 101 has the filter's header")
+      val login  = d.get("/login")
+      val cookie = login.header("Set-Cookie").map(_.takeWhile(_ != ';')).getOrElse("")
+      show(d.send(TestRequest("GET", "/ws", asking :+ ("Cookie" -> cookie), "hi".getBytes(UTF_8))))
+      say("-- no session")
+      show(d.send(TestRequest("GET", "/ws", asking, "ho".getBytes(UTF_8))))
+      say("-- the client asked for another protocol: the core refuses to switch, 400")
+      show(d.send(TestRequest("GET", "/ws", Seq("Host" -> "localhost", "Connection" -> "Upgrade", "Upgrade" -> "other"))))
+      say("-- misuse")
+      d.show("/async")
+
+      say("-- the servlet's upgrade in 1.1: a failed read reaches the ReadListener's onError, then destroy")
+      val echo = deploy(Servlets.deployment
+        .addServlet(Servlets.servlet("switch", fn { (rq, _) => rq.upgrade(com.anjunar.scalaee.reflection.Reflection.of[upgraded.Echo]) }).addMapping("/switch")),
+        configure = _.setOption(ServerOptions.UpgradeIdleTimeout, 1000))
+      echo.engine.keepUpgradedOpen = true
+      val switching = Seq("Host" -> "localhost", "Connection" -> "Upgrade", "Upgrade" -> "echo")
+      val r = echo.send(TestRequest("GET", "/switch", switching, "hello".getBytes(UTF_8)))
+      echo.engine.clientFails(r, new java.io.IOException("connection reset"))
+      show(r)
+      say("-- and so does ServerOptions.UpgradeIdleTimeout")
+      val idle = echo.send(TestRequest("GET", "/switch", switching))
+      echo.engine.scheduler.advance(1000)
+      show(idle)
     }

@@ -90,11 +90,18 @@ final class JvmEngine extends Engine:
   def stop(): Future[Unit] =
     val p = Promise[Unit]()
     running = false
-    sockets.foreach(s => try s.close() catch case NonFatal(_) => ())
-    Thread.ofPlatform().name("scala-ee-http-stop").start { () =>
+    // A thread that keeps the JVM alive until the server stopped, started before the listening sockets close: their
+    // accepting threads may be the last that do, and once they end the JVM exits. Not a daemon, explicitly: a thread
+    // inherits that from its creator, and `stop` called by a handler runs on a virtual thread, which always is one.
+    // Before, the JVM could exit at once, without waiting for the running exchanges (found with F-AS10's shutdown hook).
+    Thread.ofPlatform().daemon(false).name("scala-ee-http-stop").start { () =>
+      sockets.foreach(s => try s.close() catch case NonFatal(_) => ())
       connections.forEach(c => if !c.busy then c.closeQuietly())
+      // Upgraded connections with a shutdown hook say goodbye and are waited for with the running exchanges (F-AS10).
+      connections.forEach(c => { c.shutdown(); () })
       val until = System.nanoTime() + config.options(ServerOptions.ShutdownTimeout) * 1000000L
-      while activeExchanges.get > 0 && System.nanoTime() < until do Thread.sleep(5)
+      def waiting = activeExchanges.get > 0 || connections.stream().anyMatch(_.awaited)
+      while waiting && System.nanoTime() < until do Thread.sleep(5)
       connections.forEach(_.closeQuietly())
       acceptors.foreach(_.join(5000))
       p.success(())
@@ -110,6 +117,10 @@ private object Connections:
     * connection may wait after an open exchange ended before it reads the next request, if none came.
     */
   val WatchPoll = 100
+  /** Milliseconds an upgraded connection that this side closed keeps reading and dropping what the client still sends
+    * (F-AS10), so that closing does not reset what the client has not read yet.
+    */
+  val RawLinger = 1000
 
 /** The connection's output, buffered as `BufferedOutputStream` is, with a buffer that an idle connection gives up
   * (B-S6). Written under the connection's write lock.
@@ -774,30 +785,161 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
       }
     catch case NonFatal(_) => ()
 
+  /** The upgraded connection while this thread reads for it, for `stop` (F-AS10). */
+  @volatile private var upgraded: Raw = null
+
+  /** Runs the shutdown hook of an upgraded connection; true if it has one and the server should wait for it. */
+  def shutdown(): Boolean =
+    val r = upgraded
+    r != null && r.shutdown()
+
+  /** An upgraded connection with a shutdown hook that is still open: `stop` waits for it. */
+  def awaited: Boolean =
+    val r = upgraded
+    r != null && r.hooked
+
   /** After a 101 the connection belongs to the upgrade listener (10.5); this thread reads for it. */
   private def raw(listener: UpgradedConnection => Unit): Unit =
-    socket.setSoTimeout(0)
-    var data: Array[Byte] => Unit = null
-    var end: () => Unit           = () => ()
-    val connection = new UpgradedConnection:
-      def onData(callback: Array[Byte] => Unit, onEnd: () => Unit): Unit =
-        data = callback
-        end = onEnd
-      def write(bytes: Array[Byte]): Unit = writeLock.synchronized {
+    val r = new Raw
+    upgraded = r
+    try
+      listener(r)
+      r.read()
+    finally upgraded = null
+
+  /** The connection after a 101 (10.5; F-AS10 in 1.1). Reading happens on this connection's thread, in `read`; writes
+    * block on the caller's thread under the write lock. The idle time-out is the socket's read time-out, measured from
+    * the last byte read or written; a time-out set while the thread waits without one wakes it by a timer.
+    */
+  private final class Raw extends UpgradedConnection:
+    private var data: Array[Byte] => Unit   = null
+    private var ended: () => Unit           = () => ()
+    private var failed: Throwable => Unit   = null
+    private val pauseLock                   = new Object
+    @volatile private var idle: Long        = options(ServerOptions.UpgradeIdleTimeout).toLong
+    @volatile private var last: Long        = System.nanoTime()
+    @volatile private var paused            = false
+    @volatile private var closed            = false
+    /** The thread reads without a time-out; a timer that sees the idle time-out pass wakes it (`expired`). */
+    @volatile private var unbounded         = false
+    @volatile private var expired           = false
+    @volatile private var hook: () => Unit  = null
+    @volatile private var hookRan           = false
+    /** Reading has ended: the client is gone or the linger is over. */
+    @volatile private var done              = false
+
+    def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit = onData(callback, end, _ => end())
+    override def onData(callback: Array[Byte] => Unit, end: () => Unit, error: Throwable => Unit): Unit =
+      data = callback
+      ended = end
+      failed = error
+
+    def write(bytes: Array[Byte]): Unit =
+      writeLock.synchronized {
         out.write(bytes)
         out.flush()
       }
-      def close(): Unit = closeQuietly()
-    listener(connection)
-    if data != null then
-      val buf = new Array[Byte](8192)
+      last = System.nanoTime()
+
+    override def pause(): Unit = paused = true
+    override def resume(): Unit =
+      paused = false
+      pauseLock.synchronized(pauseLock.notifyAll())
+
+    override def setIdleTimeout(millis: Long): Unit =
+      idle = math.max(0L, millis)
+      if idle > 0 && unbounded then nudgeAfter(remaining())
+
+    override def onShutdown(h: () => Unit): Unit = hook = h
+
+    /** Output shut after what was written (TLS: close_notify), so that the client reads everything; the thread then
+      * drops what still comes until the client ends, for `Connections.RawLinger` at most (a timer closes after).
+      */
+    def close(): Unit =
+      if !closed then
+        closed = true
+        pauseLock.synchronized(pauseLock.notifyAll())
+        try
+          if secure then closeQuietly()
+          else
+            writeLock.synchronized(out.flush())
+            socket.shutdownOutput()
+        catch case NonFatal(_) => closeQuietly()
+        engine.scheduler.schedule(Connections.RawLinger)(() => closeQuietly())
+
+    /** A connection with a shutdown hook that is still read: `stop` waits for it, its goodbye included. */
+    def hooked: Boolean = hook != null && !done
+
+    def shutdown(): Boolean =
+      val h = hook
+      if h == null || closed || hookRan then false
+      else
+        hookRan = true
+        try h() catch case NonFatal(_) => ()
+        true
+
+    /** Milliseconds until the idle time-out; `Long.MaxValue` without one. */
+    private def remaining(): Long =
+      val i = idle
+      if i <= 0 then Long.MaxValue else i - (System.nanoTime() - last) / 1000000L
+
+    /** A timer for a thread that reads without a time-out: once the idle time-out has passed, reading is ended. Plain
+      * TCP shuts the input, so that the listener can still say goodbye; TLS has no half close and closes.
+      */
+    private def nudgeAfter(millis: Long): Unit =
+      engine.scheduler.schedule(math.max(1L, millis)) { () =>
+        if unbounded && !closed then
+          val left = remaining()
+          if left == Long.MaxValue then ()
+          else if left > 0 then nudgeAfter(left)
+          else
+            expired = true
+            try if secure then closeQuietly() else socket.shutdownInput()
+            catch case NonFatal(_) => closeQuietly()
+      }
+
+    /** Reads until the client ends, a read fails, the idle time-out passes or this side closed; then `end` or `error`,
+      * once. After an error the connection is closed when the callback returns, so that it can write a goodbye first.
+      */
+    def read(): Unit =
+      if data == null then
+        done = true
+        return
+      val buf                = new Array[Byte](8192)
+      var failure: Throwable = null
+      var going              = true
+      while going do
+        try
+          pauseLock.synchronized {
+            while paused && !closed && remaining() > 0 do
+              val left = remaining()
+              pauseLock.wait(if left == Long.MaxValue then 0L else math.max(1L, left))
+          }
+          val left = remaining()
+          if closed then socket.setSoTimeout(Connections.RawLinger)
+          else if left <= 0 then throw new UpgradeIdleTimeoutException(idle)
+          else socket.setSoTimeout(if left == Long.MaxValue then 0 else math.min(left, Int.MaxValue.toLong).toInt)
+          unbounded = !closed && left == Long.MaxValue
+          val n =
+            try input.read(buf, 0, buf.length)
+            finally unbounded = false
+          if n < 0 then
+            going = false
+            if expired && !closed then failure = new UpgradeIdleTimeoutException(idle)
+          else
+            last = System.nanoTime()
+            if !closed then data(java.util.Arrays.copyOf(buf, n))
+        catch
+          case _: SocketTimeoutException if !closed => () // the loop looks at the idle time-out again
+          case NonFatal(t) =>
+            going = false
+            if !closed then failure = if expired then new UpgradeIdleTimeoutException(idle) else t
       try
-        var n = input.read(buf, 0, buf.length)
-        while n >= 0 do
-          data(java.util.Arrays.copyOf(buf, n))
-          n = input.read(buf, 0, buf.length)
-      catch case NonFatal(_) => ()
-      end()
+        if failure == null then ended()
+        else
+          try failed(failure)
+          finally close()
+      finally done = true
 
   /** The client watcher of `c` (XR-RS1 point 10), on its own virtual thread while the connection thread is parked: reads
     * ahead until data comes, the stream ends or fails, or the exchange ended. The connection thread joins it before it

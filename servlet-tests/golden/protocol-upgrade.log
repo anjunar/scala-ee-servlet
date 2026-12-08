@@ -1,0 +1,57 @@
+  -- signed in: the handshake sees the session; the 101 has the filter's header
+  requestInitialized /login
+  requestDestroyed /login
+  requestInitialized /ws
+  handshake: user ada, Origin https://example.org, exchange found: true
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  then the servlet's upgrade: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /ws
+  listener: after the request ended
+  end
+  status 101; events head 101 chunked | upgrade | raw 8 | closed
+  headers X-Proto: yes; Upgrade: proto; Connection: Upgrade
+  body 'proto:hi'
+  open
+  -- no session
+  requestInitialized /ws
+  handshake: user nobody, Origin https://example.org, exchange found: true
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  then the servlet's upgrade: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /ws
+  listener: after the request ended
+  end
+  status 101; events head 101 chunked | upgrade | raw 8 | closed
+  headers X-Proto: yes; Upgrade: proto; Connection: Upgrade
+  body 'proto:ho'
+  open
+  -- the client asked for another protocol: the core refuses to switch, 400
+  requestInitialized /ws
+  handshake: user nobody, Origin none, exchange found: true
+  upgrade twice: throws IllegalStateException (upgrade was called twice)
+  then the servlet's upgrade: throws IllegalStateException (upgrade was called twice)
+  requestDestroyed /ws
+  error listener: HttpStatusException: no upgrade: the client did not ask for 'proto'
+  status 400; events head 400 length=0 | end
+  -- misuse
+  requestInitialized /async
+  error listener: IllegalStateException: startAsync: a filter or the servlet async does not support asynchronous processing
+  requestDestroyed /async
+  status 500; events head 500 length=26 | body 26 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '500 Internal Server Error<a>'
+  -- the servlet's upgrade in 1.1: a failed read reaches the ReadListener's onError, then destroy
+  echo: init
+  echo: read 'hello'
+  echo: onError connection reset
+  echo: destroy
+  status 101; events head 101 chunked | upgrade | raw 5 | closed
+  headers Upgrade: echo; Connection: Upgrade
+  body 'HELLO'
+  open
+  -- and so does ServerOptions.UpgradeIdleTimeout
+  echo: init
+  echo: onError the upgraded connection was idle for 1000 ms
+  echo: destroy
+  status 101; events head 101 chunked | upgrade | idle timeout | closed
+  headers Upgrade: echo; Connection: Upgrade
+  open

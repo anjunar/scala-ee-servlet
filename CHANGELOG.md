@@ -6,6 +6,22 @@
   also when it is above the deployment's; before, the deployment cut it back to its own limit (A-S1 of the Anjunar
   stack plan, which raises it for audio and e-book uploads). Without such a handler nothing changes: the smaller of the
   deployment's and the server's limit applies.
+* The upgrade seam for a protocol on top, for `scala-ee-websocket` (A-S5 and F-AS10 of the Anjunar stack plan;
+  `docs/ARCHITECTURE.md` 10.8). `UpgradedConnection` gains `onData(data, end, error)` with read errors, `write(bytes,
+  done, error)` with its completion, `pause` and `resume`, `setIdleTimeout` with the new `UpgradeIdleTimeoutException`,
+  and `onShutdown`, all with defaults, so that an engine written against 1.0 still links. `ServerOptions
+  .UpgradeIdleTimeout` (0, none, by default). `ProtocolUpgrade.upgrade` and `ProtocolUpgrade.exchange` in
+  `servlet.container`: a filter or servlet answers the handshake and takes the core's connection. A `WebConnection`'s
+  `ReadListener` hears a failed read in `onError`. The in-memory engine's `keepUpgradedOpen`, `clientSends`,
+  `clientEnds` and `clientFails` play the client of an upgraded connection in tests.
+* An upgraded connection that this side closes shuts its output after what was written and drops what the client still
+  sends for a second before the socket closes. Before, the JVM's engine closed it at once, and a reset could discard
+  what the client had not read yet.
+* Fixed: on the JVM, `HttpServer.stop()` called from a handler could let the process end at once, without waiting for
+  the running exchanges, because its thread inherited the daemon status of the handler's virtual thread.
+* Fixed: on Node.js, `stop()` could close a connection before the response that had just ended was sent (seen over
+  TLS); it now also waits until each response is handed to the system.
+* Fixed: on Node.js, an upgrade request over TLS reported `isSecure` false and the scheme `http` (A-S6 of the plan).
 
 ## 1.0.0 (2026-12-08)
 

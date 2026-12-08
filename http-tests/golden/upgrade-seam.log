@@ -1,0 +1,59 @@
+  -- write reports its completion; the client sends twice, then ends; end once, then closed
+  data 'one'
+  write done
+  data 'two'
+  end
+  status 101; events head 101 chunked | upgrade | raw 5 | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'hello'
+  open
+  late write: IOException
+  -- pause holds what the client sends until resume
+  data 'first'
+  paused: 'second' waits
+  data 'second'
+  end
+  status 101; events head 101 chunked | upgrade | paused | resumed | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  open
+  -- the idle time-out: reading and writing count; error, a goodbye, closed
+  data 'ping'
+  open at 499 ms after the last write: true
+  error UpgradeIdleTimeoutException: the upgraded connection was idle for 500 ms
+  status 101; events head 101 chunked | upgrade | idle 500 | raw 4 | idle timeout | raw 3 | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'pongbye'
+  open
+  -- ServerOptions.UpgradeIdleTimeout is where it starts
+  error UpgradeIdleTimeoutException: the upgraded connection was idle for 1000 ms
+  status 101; events head 101 chunked | upgrade | idle timeout | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  open
+  -- a failed read: error, not end; closed
+  data 'x'
+  error IOException: connection reset
+  status 101; events head 101 chunked | upgrade | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  open
+  -- a callback that throws ends the reading with error
+  error broken listener
+  status 101; events head 101 chunked | upgrade | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  open
+  -- the shutdown hook: the server stops, the connection says goodbye and closes
+  shutdown hook
+  end
+  status 101; events head 101 chunked | upgrade | shutdown | raw 10 | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'going away'
+  open
+  -- nobody reads: closed when the listener returns
+  status 101; events head 101 chunked | upgrade | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  open
+  -- the two-argument onData of 1.0: a failed read is the end
+  data 'x'
+  end
+  status 101; events head 101 chunked | upgrade | closed
+  headers Upgrade: seam; Connection: Upgrade; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  open

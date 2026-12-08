@@ -95,6 +95,8 @@ final class TestResponse:
   var aborted: Option[String]        = None
   var upgraded                       = false
   val events                         = mutable.ArrayBuffer.empty[String]
+  /** The connection after a 101, for `clientSends` and `clientEnds` (F-AS10). */
+  private[testing] var raw: InMemoryRaw = null
   /** What the engine tells when the client goes away (`InMemoryEngine.disconnect`), once the core watches. */
   private[testing] var gone: () => Unit = null
 
@@ -124,7 +126,40 @@ final class InMemoryEngine(
     )
     Future.successful(Seq(ListenerInfo("in-memory", SocketAddress("in-memory", 0))))
 
-  def stop(): Future[Unit] = Future.unit
+  /** Runs the shutdown hooks of the upgraded connections still open (F-AS10). */
+  def stop(): Future[Unit] =
+    raws.toList.foreach(_.shutdown())
+    if autoRun then scheduler.runAll()
+    Future.unit
+
+  private val raws = mutable.ArrayBuffer.empty[InMemoryRaw]
+  private[testing] def track(r: InMemoryRaw): Unit   = raws += r
+  private[testing] def untrack(r: InMemoryRaw): Unit = raws -= r
+  private[testing] def options: ServerOptions        = config.options
+
+  /** After the body of an upgraded request the client stays: the test sends more with `clientSends` and ends with
+    * `clientEnds` (F-AS10). Off by default: the client ends after the body, as in 1.0.
+    */
+  var keepUpgradedOpen: Boolean = false
+
+  /** The client of the upgraded connection of `response` sends `bytes` (F-AS10). */
+  def clientSends(response: TestResponse, bytes: Array[Byte]): Unit =
+    upgradedOf(response).receive(bytes)
+    if autoRun then scheduler.runAll()
+
+  /** The client of the upgraded connection of `response` ends its side (F-AS10). */
+  def clientEnds(response: TestResponse): Unit =
+    upgradedOf(response).clientEnd()
+    if autoRun then scheduler.runAll()
+
+  /** A read of the upgraded connection of `response` fails with `cause`, a reset say (F-AS10). */
+  def clientFails(response: TestResponse, cause: Throwable): Unit =
+    upgradedOf(response).clientFail(cause)
+    if autoRun then scheduler.runAll()
+
+  private def upgradedOf(response: TestResponse): InMemoryRaw =
+    if response.raw == null then throw new IllegalStateException("the response was not upgraded")
+    response.raw
 
   /** With `holdWrites` a written part has not "left" until the test calls `releaseWrites`: a slow client, so that
     * `isReady` of a write listener turns false (docs/ARCHITECTURE.md 10.3).
@@ -247,17 +282,132 @@ private final class InMemoryConnection(request: TestRequest, response: TestRespo
   override def upgrade(listener: UpgradedConnection => Unit): Unit =
     response.upgraded = true
     response.events += "upgrade"
-    listener(new UpgradedConnection:
-      def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit =
-        if request.body.nonEmpty then callback(request.body)
-        end()
-      def write(bytes: Array[Byte]): Unit =
-        response.body.write(bytes, 0, bytes.length)
-        response.events += s"raw ${bytes.length}"
-      def close(): Unit = response.events += "closed"
-    )
+    val raw = new InMemoryRaw(request, response, sched, engine)
+    response.raw = raw
+    listener(raw)
+    raw.started()
 
   def sourceAddress: SocketAddress      = SocketAddress("192.0.2.1", 40000)
   def destinationAddress: SocketAddress = SocketAddress("192.0.2.2", 80)
   def secure: Boolean                   = request.secure
   def scheduler: Scheduler              = sched
+
+/** The connection after a 101 on the in-memory engine (10.5; F-AS10 in 1.1). What the client sends after the 101 is
+  * the request's body, in chunks of `chunkSize`, delivered while the listener calls `onData`; then the client ends,
+  * unless the engine's `keepUpgradedOpen` keeps it: the test sends more with `clientSends` and ends with `clientEnds`.
+  * Its events: `raw n` for a write, `paused`, `resumed`, `idle n` for a time-out set, `idle timeout`, `shutdown`,
+  * `closed`. The idle time-out runs on the manual clock.
+  */
+private[testing] final class InMemoryRaw(request: TestRequest, response: TestResponse, sched: ManualScheduler, engine: InMemoryEngine)
+    extends UpgradedConnection:
+  private var data: Array[Byte] => Unit = null
+  private var ended: () => Unit         = () => ()
+  private var failed: Throwable => Unit = null
+  private val pending                   = mutable.Queue.empty[Array[Byte]]
+  private var clientEnded               = !engine.keepUpgradedOpen
+  private var paused                    = false
+  private var reported                  = false
+  private var closed                    = false
+  private var idle                      = engine.options(ServerOptions.UpgradeIdleTimeout).toLong
+  private var last                      = sched.now()
+  private var timer: Cancellable        = null
+  private var hook: () => Unit          = null
+  private var hookRan                   = false
+
+  locally {
+    var at = 0
+    while at < request.body.length do
+      val n = math.min(request.chunkSize, request.body.length - at)
+      pending.enqueue(java.util.Arrays.copyOfRange(request.body, at, at + n))
+      at += n
+  }
+  engine.track(this)
+  arm()
+
+  def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit = onData(callback, end, _ => end())
+  override def onData(callback: Array[Byte] => Unit, end: () => Unit, error: Throwable => Unit): Unit =
+    data = callback
+    ended = end
+    failed = error
+    pump()
+
+  /** After the listener: a connection nobody reads is closed, as on the other engines. */
+  def started(): Unit = if data == null then close()
+
+  def receive(bytes: Array[Byte]): Unit =
+    if !clientEnded then
+      pending.enqueue(bytes)
+      pump()
+  def clientEnd(): Unit =
+    clientEnded = true
+    pump()
+  def clientFail(cause: Throwable): Unit = finish(cause)
+
+  private def pump(): Unit =
+    while data != null && !paused && !reported && pending.nonEmpty do
+      val chunk = pending.dequeue()
+      last = sched.now()
+      if !closed then
+        try data(chunk)
+        catch case scala.util.control.NonFatal(t) => finish(t)
+    if data != null && !paused && pending.isEmpty && clientEnded then finish(null)
+
+  /** `end` or `error`, once; the connection is closed after either. */
+  private def finish(failure: Throwable): Unit =
+    if !reported then
+      reported = true
+      if timer != null then timer.cancel()
+      try
+        if failure == null || closed then ended()
+        else if failed != null then failed(failure)
+      catch case scala.util.control.NonFatal(t) => engine.errors += s"upgraded: ${t.getClass.getSimpleName}: ${t.getMessage}"
+      close()
+
+  def write(bytes: Array[Byte]): Unit =
+    if closed then throw new java.io.IOException("the upgraded connection is closed")
+    response.body.write(bytes, 0, bytes.length)
+    response.events += s"raw ${bytes.length}"
+    last = sched.now()
+
+  override def pause(): Unit =
+    paused = true
+    response.events += "paused"
+  override def resume(): Unit =
+    paused = false
+    response.events += "resumed"
+    sched.post(response, () => pump())
+
+  override def setIdleTimeout(millis: Long): Unit =
+    idle = math.max(0L, millis)
+    response.events += s"idle $idle"
+    arm()
+
+  private def arm(): Unit =
+    if timer != null then timer.cancel()
+    timer = null
+    if idle > 0 && !reported then
+      timer = sched.schedule(math.max(1L, idle - (sched.now() - last))) { () =>
+        timer = null
+        if !reported then
+          if sched.now() - last < idle then arm()
+          else
+            response.events += "idle timeout"
+            finish(new UpgradeIdleTimeoutException(idle))
+      }
+
+  override def onShutdown(h: () => Unit): Unit = hook = h
+
+  def shutdown(): Unit =
+    if hook != null && !closed && !hookRan then
+      hookRan = true
+      response.events += "shutdown"
+      hook()
+
+  /** Closed once; the end follows on the scheduler, as the other engines report it once the client is done. */
+  def close(): Unit =
+    if !closed then
+      closed = true
+      response.events += "closed"
+      engine.untrack(this)
+      if !reported then sched.post(response, () => finish(null))
+

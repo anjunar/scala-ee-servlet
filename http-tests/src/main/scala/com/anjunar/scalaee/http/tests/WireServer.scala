@@ -17,6 +17,8 @@ import com.anjunar.scalaee.http.session.*
 object WireServer:
   /** The port of the second server, with `MaxConnections` 1 (the parser review's F-11); -1 where there is none. */
   @volatile var limitedPort: Int = -1
+  /** How the last connection of /seam ended: open, end or error (F-AS10). */
+  @volatile var seamLast: String = "none"
 
   def handler(stop: () => Unit, maxEntity: Long): HttpHandler =
     val resources = ResourceManager.inMemory(
@@ -92,6 +94,33 @@ object WireServer:
         x.responseSender.send(s"${s.id} n=$n")
       }))
       .addExactPath("/upgrade", x => x.upgrade("echo")(c => c.onData(b => c.write(("echo:" + new String(b, UTF_8)).getBytes(UTF_8)), () => c.close())))
+      // F-AS10 (1.1): the upgrade seam on the platform's engine. The client sends a command per write; what the
+      // connection reports comes back as text, and how the last one ended is asked for with /seam-last.
+      .addExactPath("/seam", x => x.upgrade("seam") { c =>
+        def tell(s: String): Unit = c.write(s.getBytes(UTF_8), () => (), (_: Throwable) => ())
+        seamLast = "open"
+        c.onData(
+          { b =>
+            new String(b, UTF_8) match
+              case "pause" =>
+                c.pause()
+                tell("paused;")
+                val _ = x.scheduler.schedule(300)(() => { tell("resumed;"); c.resume() })
+              case "done?" => c.write("x;".getBytes(UTF_8), () => tell("done;"), (_: Throwable) => ())
+              case "idle"  => c.setIdleTimeout(300)
+              case "scheme" => tell(s"scheme=${x.requestScheme} secure=${x.isSecure};")
+              case "boom"  => throw new IllegalStateException("broken")
+              case "hook"  => c.onShutdown(() => { tell("bye;"); c.close() }); tell("hooked;")
+              case "flood" =>
+                c.write(Array.fill[Byte](65536)('y'.toByte))
+                c.close()
+              case other   => tell(s"echo:$other;")
+          },
+          () => { seamLast = "end"; tell("end;") },
+          t => { seamLast = "error"; tell(s"error:${t.getClass.getSimpleName};") }
+        )
+      })
+      .addExactPath("/seam-last", x => x.responseSender.send(seamLast))
       .addExactPath("/expect", x => { x.statusCode = 417; x.endExchange() })
       .addPrefixPath("/static", new ResourceHandler(resources))
 

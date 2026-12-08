@@ -16,12 +16,62 @@ object HttpHandler:
 trait HandlerWrapper:
   def wrap(next: HttpHandler): HttpHandler
 
-/** A connection after a 101, owned by the upgrade listener (5.1, 10.5). */
+/** A connection after a 101, owned by the upgrade listener (5.1, 10.5). The listener calls `onData` before it returns;
+  * a connection nobody reads is closed then.
+  *
+  * 1.1 adds what a protocol on top of it needs (10.5; the Anjunar stack audit's F-AS10, for the WebSocket module):
+  * writes that report their completion and failure, reading that can pause and that reports read errors, an idle
+  * time-out, and a hook for the server's shutdown. They have defaults here, so that an engine written against 1.0
+  * still compiles and links; the engines of this repository override them all.
+  */
 trait UpgradedConnection:
-  /** Delivers what the client sends, from the first byte after the request, and the end of the stream. */
+  /** Delivers what the client sends, from the first byte after the request, and the end of the stream. A failed read
+    * counts as the end here; the three-argument form reports it.
+    */
   def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit
   def write(bytes: Array[Byte]): Unit
+  /** Closes the connection after what was written: the output is shut, what the client still sends is dropped for a
+    * moment, then the socket closes. Reading ends with `end`.
+    */
   def close(): Unit
+
+  /** As the two-argument `onData`, with a failed read reported to `error`: a reset, a TLS failure, the idle time-out
+    * ([[UpgradeIdleTimeoutException]]). Exactly one of `end` and `error` is called, once: `end` when the client ended
+    * its side or this side closed the connection. The callbacks run one at a time on the connection's execution: its
+    * thread on the JVM, the event loop on Node.js. A callback that throws ends the reading with `error` (1.1).
+    */
+  def onData(callback: Array[Byte] => Unit, end: () => Unit, error: Throwable => Unit): Unit = onData(callback, end)
+
+  /** Writes `bytes`, then calls `done`, or `error` if they could not be written. Where the engine can block (the JVM's)
+    * the write blocks and the callback runs before this returns; on Node.js it runs later on the event loop, once the
+    * bytes are handed to the system. Writes from several threads are not interleaved: each goes out whole (1.1).
+    */
+  def write(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
+    val failure =
+      try
+        write(bytes)
+        null
+      catch case scala.util.control.NonFatal(t) => t
+    if failure == null then done() else error(failure)
+
+  /** Stops delivering what the client sends until `resume`; the transport's flow control holds the client back. A
+    * chunk being delivered when it is called is still delivered. The idle time-out keeps counting (1.1).
+    */
+  def pause(): Unit = ()
+  def resume(): Unit = ()
+
+  /** After `millis` without a byte read or written, `error` of the three-argument `onData` is told an
+    * [[UpgradeIdleTimeoutException]] and the connection is closed when it returns: a protocol can say goodbye there. 0
+    * switches it off. It starts as `ServerOptions.UpgradeIdleTimeout`; a change counts from the last byte (1.1).
+    */
+  def setIdleTimeout(millis: Long): Unit = ()
+
+  /** `hook` runs once when the server stops while this connection is open: a protocol says goodbye there (a
+    * WebSocket's close frame). The server then waits up to `ServerOptions.ShutdownTimeout` for the connection to close
+    * and closes it after. A connection without a hook is closed once the running exchanges are done, as in 1.0. The
+    * hook runs on the thread that stops the server on the JVM, on the event loop on Node.js (1.1).
+    */
+  def onShutdown(hook: () => Unit): Unit = ()
 
 /** A bound listener: which address it accepts on, for tests with port 0 (5.5). */
 final case class ListenerInfo(protocol: String, address: SocketAddress)
@@ -89,6 +139,10 @@ object ServerOptions:
     * F-11). A proxy in front usually has its own.
     */
   val MaxConnections = new ServerOption[Int]("max-connections", 0)
+  /** An upgraded connection without a byte read or written for this long is closed (`UpgradedConnection
+    * .setIdleTimeout`, F-AS10). 0, the default, sets none, as in 1.0: a WebSocket may stay quiet for long (1.1).
+    */
+  val UpgradeIdleTimeout = new ServerOption[Int]("upgrade-idle-timeout-millis", 0)
 
 /** The server (5.5), after Undertow's `Undertow.builder()` (K19): listeners, a root handler, options. `start` and
   * `stop` return futures because binding is asynchronous on Node.js; on the JVM `start` returns a completed one.

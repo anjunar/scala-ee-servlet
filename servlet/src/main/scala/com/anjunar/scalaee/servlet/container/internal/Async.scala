@@ -5,6 +5,7 @@ import scala.concurrent.{ExecutionContext, Future}
 import scala.util.{Failure, Success}
 import scala.util.control.NonFatal
 
+import com.anjunar.scalaee.http.UpgradedConnection
 import com.anjunar.scalaee.http.spi.Cancellable
 import com.anjunar.scalaee.servlet.*
 import com.anjunar.scalaee.servlet.container.*
@@ -76,7 +77,11 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
   private def syncEnd(failure: Option[Throwable]): Unit =
     state = Completed
     val upgrade = origin.upgradeHandler
-    if upgrade != null then
+    val raw     = origin.rawUpgrade
+    if raw != null then
+      if failure.isEmpty && origin.response.pendingError.isEmpty && !exchange.isResponseStarted then rawNow(raw)
+      else endSync(failure)
+    else if upgrade != null then
       if failure.isEmpty && origin.response.pendingError.isEmpty && !exchange.isResponseStarted then upgradeNow(upgrade)
       else
         upgrade._2.release()
@@ -102,6 +107,14 @@ private[container] final class RequestLife(origin: ContainerRequest, manager: De
       case None =>
         upgrade._2.release()
         exchange.fail(new IllegalStateException("upgrade: the client did not ask for one (no Upgrade header)"))
+
+  /** The 101 of a raw upgrade (`ProtocolUpgrade`, A-S5): the request ends first, as for `upgradeNow`; the core checks
+    * RFC 9110 7.8.
+    */
+  private def rawNow(raw: (String, UpgradedConnection => Unit)): Unit =
+    destroyed()
+    try exchange.upgrade(raw._1)(raw._2)
+    catch case NonFatal(t) => exchange.fail(t)
 
   private def endSync(failure: Option[Throwable]): Unit =
     try ErrorPages.complete(manager, origin, failure)

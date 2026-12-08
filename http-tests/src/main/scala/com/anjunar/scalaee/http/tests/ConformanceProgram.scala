@@ -333,6 +333,103 @@ object Core:
       show(e.send(TestRequest(Methods.Get, "/ws", Seq("Host" -> "a", "Upgrade" -> "h2c, ECHO", "Connection" -> "keep-alive, upgrade", "Content-Length" -> "0"))))
     }
 
+    // F-AS10 (1.1): what a protocol on top needs from the upgraded connection (scala-ee-websocket).
+    scenario("upgrade-seam") {
+      val upgrade = Seq("Host" -> "a", "Upgrade" -> "seam", "Connection" -> "Upgrade")
+      def ask(body: String = ""): TestRequest = TestRequest(Methods.Get, "/seam", upgrade, body.getBytes(UTF_8))
+      var current: UpgradedConnection = null
+      def text(b: Array[Byte]): String = new String(b, UTF_8)
+      def listen(c: UpgradedConnection): Unit =
+        current = c
+        c.onData(b => say(s"data '${text(b)}'"), () => say("end"), t => say(s"error ${t.getClass.getSimpleName}: ${t.getMessage}"))
+
+      say("-- write reports its completion; the client sends twice, then ends; end once, then closed")
+      val e = server(x => x.upgrade("seam") { c =>
+        listen(c)
+        c.write("hello".getBytes(UTF_8), () => say("write done"), t => say(s"write failed: $t"))
+      })
+      e.keepUpgradedOpen = true
+      val r = e.send(ask("one"))
+      e.clientSends(r, "two".getBytes(UTF_8))
+      e.clientEnds(r)
+      show(r)
+      current.write("late".getBytes(UTF_8), () => say("late write: FAIL (done)"), t => say(s"late write: ${t.getClass.getSimpleName}"))
+
+      say("-- pause holds what the client sends until resume")
+      val p = server(x => x.upgrade("seam") { c =>
+        current = c
+        c.onData(b => { say(s"data '${text(b)}'"); if text(b) == "first" then c.pause() }, () => say("end"), t => say(s"error $t"))
+      })
+      p.keepUpgradedOpen = true
+      val rp = p.send(ask("first"))
+      p.clientSends(rp, "second".getBytes(UTF_8))
+      say("paused: 'second' waits")
+      current.resume()
+      p.scheduler.runAll()
+      p.clientEnds(rp)
+      show(rp)
+
+      say("-- the idle time-out: reading and writing count; error, a goodbye, closed")
+      val i = server(x => x.upgrade("seam") { c =>
+        current = c
+        c.onData(b => say(s"data '${text(b)}'"), () => say("end: FAIL"), t =>
+          say(s"error ${t.getClass.getSimpleName}: ${t.getMessage}")
+          c.write("bye".getBytes(UTF_8)))
+        c.setIdleTimeout(500)
+      })
+      i.keepUpgradedOpen = true
+      val ri = i.send(ask())
+      i.scheduler.advance(400)
+      i.clientSends(ri, "ping".getBytes(UTF_8))
+      i.scheduler.advance(400)
+      current.write("pong".getBytes(UTF_8))
+      i.scheduler.advance(499)
+      say(s"open at 499 ms after the last write: ${!ri.events.contains("closed")}")
+      i.scheduler.advance(1)
+      show(ri)
+
+      say("-- ServerOptions.UpgradeIdleTimeout is where it starts")
+      val o = server(x => x.upgrade("seam")(listen), configure = _.setOption(ServerOptions.UpgradeIdleTimeout, 1000))
+      o.keepUpgradedOpen = true
+      val ro = o.send(ask())
+      o.scheduler.advance(1000)
+      show(ro)
+
+      say("-- a failed read: error, not end; closed")
+      val f = server(x => x.upgrade("seam")(listen))
+      f.keepUpgradedOpen = true
+      val rf = f.send(ask("x"))
+      f.clientFails(rf, new java.io.IOException("connection reset"))
+      f.clientEnds(rf)
+      show(rf)
+
+      say("-- a callback that throws ends the reading with error")
+      val t = server(x => x.upgrade("seam") { c =>
+        c.onData(_ => throw new IllegalStateException("broken listener"), () => say("end: FAIL"), err => say(s"error ${err.getMessage}"))
+      })
+      show(t.send(ask("x")))
+
+      say("-- the shutdown hook: the server stops, the connection says goodbye and closes")
+      val s = server(x => x.upgrade("seam") { c =>
+        listen(c)
+        c.onShutdown(() => { say("shutdown hook"); c.write("going away".getBytes(UTF_8)); c.close() })
+      })
+      s.keepUpgradedOpen = true
+      val rs = s.send(ask())
+      s.stop()
+      show(rs)
+
+      say("-- nobody reads: closed when the listener returns")
+      show(server(x => x.upgrade("seam")(_ => ())).send(ask("x")))
+
+      say("-- the two-argument onData of 1.0: a failed read is the end")
+      val two = server(x => x.upgrade("seam") { c => c.onData(b => say(s"data '${text(b)}'"), () => say("end")) })
+      two.keepUpgradedOpen = true
+      val rt = two.send(ask("x"))
+      two.clientFails(rt, new java.io.IOException("connection reset"))
+      show(rt)
+    }
+
     scenario("head-checks") {
       val e = server(x => x.responseSender.send("ok"))
       def h(name: String, r: TestRequest): Unit = { say(name); show(e.send(r)) }

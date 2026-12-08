@@ -5,7 +5,7 @@ import java.nio.charset.Charset
 
 import scala.collection.mutable
 
-import com.anjunar.scalaee.http.{Cookie, HttpDate, HttpServerExchange}
+import com.anjunar.scalaee.http.{Cookie, HttpDate, HttpServerExchange, UpgradedConnection}
 import com.anjunar.scalaee.reflection.ClassDescriptor
 import com.anjunar.scalaee.servlet.*
 import com.anjunar.scalaee.servlet.container.*
@@ -525,13 +525,25 @@ private[container] final class ContainerRequest(
   def upgrade[T <: HttpUpgradeHandler](handlerClass: ClassDescriptor[T]): T =
     if life.begun then throw new IllegalStateException("upgrade of an asynchronous request")
     if response.isCommitted then throw new IllegalStateException("upgrade after the response was committed")
-    if upgradeHandler != null then throw new IllegalStateException("upgrade was called twice")
+    if upgradeHandler != null || rawUpgrade != null then throw new IllegalStateException("upgrade was called twice")
     val handle =
       try manager.info.classInstanceFactory(handlerClass).createInstance()
       catch case scala.util.control.NonFatal(t) => throw new ServletException(s"${handlerClass.fullName} cannot be created: ${t.getMessage}", t)
     val handler = handle.instance.asInstanceOf[T]
     upgradeHandler = (handler, handle)
     handler
+
+  /** A raw upgrade by a protocol on top of the container (`ProtocolUpgrade`, A-S5): the protocol and
+    * the listener that gets the core's connection. The container answers 101 when the request's turn ends, as for
+    * `upgrade`.
+    */
+  private[container] var rawUpgrade: (String, UpgradedConnection => Unit) = null
+
+  private[container] def upgradeRaw(protocol: String, listener: UpgradedConnection => Unit): Unit =
+    if life.begun then throw new IllegalStateException("upgrade of an asynchronous request")
+    if response.isCommitted then throw new IllegalStateException("upgrade after the response was committed")
+    if upgradeHandler != null || rawUpgrade != null then throw new IllegalStateException("upgrade was called twice")
+    rawUpgrade = (protocol, listener)
   /** The core reads no trailers in 1.0: the map is empty once the body is read. */
   def trailerFields: Map[String, String] = Map.empty
   def isTrailerFieldsReady: Boolean      = true

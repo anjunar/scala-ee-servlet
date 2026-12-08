@@ -14,7 +14,8 @@ import com.anjunar.scalaee.servlet.http.*
   * The request has ended by then, so the handler's calls are no turns of it: an integration's request context is not
   * active in them. The input is read through a `ReadListener`, on every platform: what the client sends arrives on the
   * engine's own execution (the JVM's connection thread reads for it, 6.2), so a blocking read in `init` could never be
-  * answered. The output writes straight to the connection; `isReady` is always true.
+  * answered. A failed read reaches the listener's `onError` (1.1). The output writes straight to the connection;
+  * `isReady` is always true.
   */
 private[container] final class ContainerWebConnection(
     connection: UpgradedConnection,
@@ -36,7 +37,8 @@ private[container] final class ContainerWebConnection(
       case NonFatal(t) =>
         report(t)
         close()
-    if !closed then connection.onData(bytes => input.arrived(bytes), () => input.ended())
+    // A failed read, the idle time-out among them, reaches the read listener's onError (1.1, F-AS10).
+    if !closed then connection.onData(bytes => input.arrived(bytes), () => input.ended(), t => input.failed(t))
 
   def close(): Unit =
     if !closed then
@@ -71,6 +73,12 @@ private final class UpgradedInput(connection: ContainerWebConnection) extends Se
   def ended(): Unit =
     end = true
     tell()
+    connection.close()
+
+  /** A read failed (a reset, the idle time-out): the listener hears it, then the connection closes. */
+  def failed(t: Throwable): Unit =
+    end = true
+    if listener != null then onError(t)
     connection.close()
 
   private def tell(): Unit =

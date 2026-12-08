@@ -1,0 +1,59 @@
+E-S20: the upgrade seam for a protocol on top (draft 0.16, 2026-12-08)
+
+Source: A-S5 of IdeaProjects/ANJUNAR-STACK-PLAN.md and its finding F-AS10, the seam `scala-ee-websocket` needs (A-W1
+to A-W3 there). The owner approved the plan's Servlet items, passed on by the project's coordinator; at 14:42 he made
+WebSocket a member of its own, which narrowed A-S5 to the seam. What was built: docs/ARCHITECTURE.md 10.8.
+
+Checks run on the change (Windows 11, Java 25.0.4.1, Node v26.4.0, native-image 25.0.4.1)
+
+  conformanceCheck          PASS  35 scenarios, 861 lines, identical on jvm, js-javascript, js-wasm, native-image
+                                  (new scenario upgrade-seam, golden http-tests/golden/upgrade-seam.log)
+  wireCheck                 PASS  157 cases on jvm, node-javascript, node-wasm; 17 expected differences, as before
+                                  (8 new cases seam-*, the same on both engines)
+  servletConformanceCheck   PASS  83 scenarios, 2198 lines on jvm, js-wasm, native-image, 2196 on js-javascript
+                                  (its per-platform scenario, as before); new scenario protocol-upgrade
+  servletWireCheck          PASS  75 cases on four rows, on the second run; the first run of the full set failed on
+                                  stream-over-the-entity-limit and upload-over-the-entity-limit ("no answer"), the
+                                  flake of A-S4, which these changes do not touch (a run in between failed on
+                                  upload-over-the-entity-limit alone)
+  tlsCheck                  PASS  16 cases on the JVM and Node (new case upgrade-scheme)
+  undertowCheck             PASS  71 of 157 cases differ, all listed: 60 accepted, 11 differences of the routes (the
+                                  8 seam-* cases new, verdict "route": Undertow's core has no /seam route)
+  apiCheck (baseline 1.0.0) PASS  MiMa 0, TASTy-MiMa 0 for all six published modules: the change is additive
+  forbiddenApiCheck         PASS  0 violations in all six
+  sourceScan                PASS
+  pilotCheck                PASS  41 specs, and 8 tests
+
+New golden lines
+
+  http-tests/wire/jvm.log and node.log, the same eight lines on both:
+    wire/seam-write-done: 'x;done;'
+    wire/seam-pause: 'paused;' then 'resumed;echo:after;'
+    wire/seam-echo-then-end: 'echo:hi;' then 'end;' | closed
+    wire/seam-idle-timeout: 'error:UpgradeIdleTimeoutException;' | closed
+    wire/seam-callback-throws: 'error:IllegalStateException;' | closed
+    wire/seam-close-while-the-client-sends: 65536 bytes | closed
+    wire/seam-reset-by-the-client: 'echo:hi;' then the server's read ended with error
+    wire/seam-shutdown-hook: 'hooked;' then 'bye;' | closed
+  http-tests/tls/jvm.log and node.log:
+    tls/upgrade-scheme: 101 then 'scheme=https secure=true;'
+  http-tests/golden/upgrade-seam.log, servlet-tests/golden/protocol-upgrade.log: new scenarios.
+  No existing golden line changed.
+
+The two defects of 1.0's stop, and how they showed
+
+1. JVM: wire/seam-shutdown-hook ended with a reset instead of 'bye;' in some runs. The wire server stops itself from a
+   handler, that is from a virtual thread. `JvmEngine.stop` closed the listening sockets and then started its stop
+   thread with Thread.ofPlatform(), which inherits the daemon status of its creator: a virtual thread is always a
+   daemon. When the acceptor threads ended, no thread kept the JVM alive and it exited at once, without running the
+   shutdown hooks or waiting for running exchanges. A probe (a handler calling stop, then a hooked connection) showed
+   it; after the fix (daemon(false), the sockets closed inside the stop thread) the repro passed 5 of 5 runs.
+
+2. Node.js: with tls/upgrade-scheme in place, tls/shutdown answered nothing (" | closed") on node-javascript and
+   node-wasm in 3 of 3 runs; without the new case it answered 'bye'. Debug output showed the shutdown route's exchange
+   ending inside `send` (active 0) before `stop` ran, so `stop` closed all connections at once, while Node had not yet
+   sent the response: it corks a response until its next tick, and TLS may hold it longer. `stop` now also waits for
+   every response until its `finish` or `close` event. After the fix: 4 of 4 runs answered 'bye'.
+
+And Node's upgraded exchange over TLS: `secure` was a constant false in 1.0 (A-S6 of the plan); tls/upgrade-scheme
+shows https and secure=true on both engines now.

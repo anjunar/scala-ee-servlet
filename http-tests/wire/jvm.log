@@ -38,6 +38,13 @@ wire/static-missing: 404 [Content-Length: 0] | open
 wire/session: 200 [Set-Cookie: JSESSIONID=wire-1; Path=/; HttpOnly; SameSite=Lax; Content-Length: 10] 'wire-1 n=1' || 200 [Content-Length: 10] 'wire-1 n=2' | open
 wire/expect-continue: before the body 'HTTP/1.1 100 Continue<d><a><d><a>' || after 200 [Content-Length: 1] '4'
 wire/upgrade: HTTP/1.1 101 Switching Protocols [Upgrade: echo; Connection: Upgrade] then 'echo:ping'
+wire/seam-write-done: 'x;done;'
+wire/seam-pause: 'paused;' then 'resumed;echo:after;'
+wire/seam-echo-then-end: 'echo:hi;' then 'end;' | closed
+wire/seam-idle-timeout: 'error:UpgradeIdleTimeoutException;' | closed
+wire/seam-callback-throws: 'error:IllegalStateException;' | closed
+wire/seam-close-while-the-client-sends: 65536 bytes | closed
+wire/seam-reset-by-the-client: 'echo:hi;' then the server's read ended with error
 wire/F1-f-stalled-body: 200 [Content-Length: 44; Connection: close] 'read failed: the body did not arrive in time' | closed
 wire/max-connections: first 200 [Content-Length: 7] 'limited' | open || second no response | closed || first again 200 [Content-Length: 7] 'limited' | open
 === corpus
@@ -149,3 +156,4 @@ either/content-length-in-trailer: 200 [Content-Length: 27] 'POST / path=/ query=
 either/absolute-form-other-host: 400 [Content-Length: 0; Connection: close] | closed
 either/get-with-body: 200 [Content-Length: 26] 'GET / path=/ query= body=3' | open
 wire/shutdown: 200 [Content-Length: 3] 'bye' | ends
+wire/seam-shutdown-hook: 'hooked;' then 'bye;' | closed

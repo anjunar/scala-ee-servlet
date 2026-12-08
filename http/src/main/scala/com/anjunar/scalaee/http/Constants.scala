@@ -158,3 +158,9 @@ final class RequestTooBigException(val limit: Long) extends HttpStatusException(
   * whose `isClientGone` is set ended with, and what the servlet container gives an `AsyncListener.onError`.
   */
 final class ClientAbortException(message: String) extends java.io.IOException(message)
+
+/** An upgraded connection was idle for `millis` (`UpgradedConnection.setIdleTimeout`, F-AS10): no byte was read or
+  * written. Its listener hears it in `onData`'s `error`, then the connection closes (1.1).
+  */
+final class UpgradeIdleTimeoutException(val millis: Long)
+    extends java.io.IOException(s"the upgraded connection was idle for $millis ms")

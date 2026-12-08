@@ -84,8 +84,12 @@ private[internal] trait ServerResponse extends NodeEmitter:
 @js.native
 trait NodeSocket extends NodeEmitter:
   def write(chunk: Uint8Array): Boolean  = js.native
+  def write(chunk: Uint8Array, callback: js.Function1[js.UndefOr[js.Any], Unit]): Boolean = js.native
   def end(): Unit                        = js.native
   def destroy(): Unit                    = js.native
+  def pause(): Unit                      = js.native
+  def resume(): Unit                     = js.native
+  def setTimeout(millis: Double): Unit   = js.native
   def setNoDelay(noDelay: Boolean): Unit = js.native
   val remoteAddress: js.UndefOr[String]  = js.native
   val remotePort: js.UndefOr[Int]        = js.native
@@ -123,8 +127,20 @@ final class NodeEngine extends Engine:
   private var servers                  = Seq.empty[NodeHttpServer]
   private var config: EngineConfig     = null
   private[node] var active             = 0
+  /** Responses not yet handed to the system (their `finish`) or closed: `stop` waits for them as for running exchanges. An
+    * exchange ends when `res.end` is called, and Node corks a response until its next tick (TLS may hold it longer), so
+    * closing the connections then lost what it had just written (the TLS check's `shutdown` after an upgrade, 1.1).
+    */
+  private var responding               = 0
   /** Sockets handed over after a 101 leave Node's connection list; `stop` closes them itself. */
   private val upgraded                 = js.Array[NodeSocket]()
+  /** The upgraded connections still open, for their shutdown hooks (F-AS10). */
+  private val raws                     = js.Array[NodeRaw]()
+  private[node] def track(r: NodeRaw): Unit   = raws.push(r)
+  private[node] def untrack(r: NodeRaw): Unit =
+    val i = raws.indexOf(r)
+    if i >= 0 then raws.splice(i, 1)
+  private[node] def options: ServerOptions = config.options
 
   /** `ServerOptions.DirectStyle`: every turn in a block that may suspend (7.1). */
   private[node] var directStyle        = false
@@ -194,9 +210,11 @@ final class NodeEngine extends Engine:
       s.close(_ => { open -= 1; if open == 0 then closed.trySuccess(()) })
       s.closeIdleConnections()
     }
+    // Upgraded connections with a shutdown hook say goodbye and are waited for with the running exchanges (F-AS10).
+    raws.toSeq.foreach(_.shutdown())
     val until = js.Date.now() + config.options(ServerOptions.ShutdownTimeout)
     def check(): Unit =
-      if active > 0 && js.Date.now() < until then js.Dynamic.global.setTimeout((() => check()): js.Function0[Unit], 5)
+      if (active > 0 || responding > 0 || raws.exists(_.awaited)) && js.Date.now() < until then js.Dynamic.global.setTimeout((() => check()): js.Function0[Unit], 5)
       else
         servers.foreach(_.closeAllConnections())
         upgraded.foreach(_.destroy())
@@ -254,6 +272,11 @@ final class NodeEngine extends Engine:
     (version, h, RequestTarget.parse(req.method, req.url, h.get(Headers.Host), config.options(ServerOptions.AllowEncodedSlash)))
 
   private def serve(req: IncomingMessage, res: ServerResponse, expectContinue: Boolean): Unit =
+    responding += 1
+    var counted = true
+    val handedOff: js.Function0[Unit] = () => if counted then { counted = false; responding -= 1 }
+    res.once("finish", handedOff)
+    res.once("close", handedOff)
     try
       val (version, h, target) = checked(req)
       val c = new NodeExchangeConnection(this, req, res, expectContinue)
@@ -461,16 +484,97 @@ private final class NodeUpgradeConnection(engine: NodeEngine, req: IncomingMessa
 
   override def upgrade(listener: UpgradedConnection => Unit): Unit =
     upgraded = true
-    listener(new UpgradedConnection:
-      def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit =
-        if head.length > 0 then callback(Bytes.toScala(head))
-        socket.on("data", (chunk: Uint8Array) => callback(Bytes.toScala(chunk)))
-        socket.on("end", () => end())
-      def write(bytes: Array[Byte]): Unit = socket.write(Bytes.toJS(bytes))
-      def close(): Unit                   = socket.end()
-    )
+    val raw = new NodeRaw(engine, socket, head)
+    engine.track(raw)
+    listener(raw)
+    raw.start()
 
   def sourceAddress: SocketAddress      = socketAddress(socket.remoteAddress, socket.remotePort)
   def destinationAddress: SocketAddress = socketAddress(socket.localAddress, socket.localPort)
-  def secure: Boolean                   = false
+  // The Anjunar stack audit's A-S6: 1.0 reported false for an upgrade over TLS.
+  def secure: Boolean                   = socket.encrypted.getOrElse(false)
   def scheduler: Scheduler              = engine.scheduler
+
+/** The socket after a 101 (10.5; F-AS10 in 1.1): Node's events in the listener's terms. Node counts reads and writes
+  * for `setTimeout`, as the JVM's engine does for the idle time-out.
+  */
+private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8Array) extends UpgradedConnection:
+  private var data: Array[Byte] => Unit = null
+  private var ended: () => Unit         = () => ()
+  private var failed: Throwable => Unit = null
+  private var idle                      = engine.options(ServerOptions.UpgradeIdleTimeout).toLong
+  private var reported                  = false
+  private var closed                    = false
+  private var gone                      = false
+  private var hook: () => Unit          = null
+  private var hookRan                   = false
+
+  socket.on("timeout", () => if !closed && !reported then finish(new UpgradeIdleTimeoutException(idle)))
+  socket.on("close", () => { gone = true; engine.untrack(this); finish(null) })
+  if idle > 0 then socket.setTimeout(idle.toDouble)
+
+  def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit = onData(callback, end, _ => end())
+  override def onData(callback: Array[Byte] => Unit, end: () => Unit, error: Throwable => Unit): Unit =
+    data = callback
+    ended = end
+    failed = error
+
+  /** After the listener: what came with the request first, then the socket's data. A connection nobody reads is closed,
+    * as on the JVM.
+    */
+  def start(): Unit =
+    if data == null then close()
+    else
+      if head.length > 0 then deliver(head)
+      socket.on("data", (chunk: Uint8Array) => deliver(chunk))
+      socket.on("end", () => finish(null))
+      socket.on("error", (e: js.Any) => finish(js.JavaScriptException(e)))
+
+  private def deliver(chunk: Uint8Array): Unit =
+    if !closed && !reported then
+      try data(Bytes.toScala(chunk))
+      catch case NonFatal(t) => finish(t)
+
+  /** `end` or `error`, once; after `error` the connection closes, after `end` too: the client is done. */
+  private def finish(failure: Throwable): Unit =
+    if !reported then
+      reported = true
+      if failure == null || closed then
+        try ended() catch case NonFatal(_) => ()
+      else
+        try failed(failure) catch case NonFatal(_) => ()
+      close()
+
+  def write(bytes: Array[Byte]): Unit = socket.write(Bytes.toJS(bytes))
+  override def write(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
+    socket.write(Bytes.toJS(bytes), (e: js.UndefOr[js.Any]) =>
+      if js.isUndefined(e) || e == null then done() else error(js.JavaScriptException(e)))
+
+  override def pause(): Unit  = socket.pause()
+  override def resume(): Unit = socket.resume()
+
+  override def setIdleTimeout(millis: Long): Unit =
+    idle = math.max(0L, millis)
+    socket.setTimeout(idle.toDouble)
+
+  override def onShutdown(h: () => Unit): Unit = hook = h
+
+  /** Ends the output after what was written; Node keeps reading (the server's sockets are half-open) and drops what
+    * still comes until the client ends, for a second at most.
+    */
+  def close(): Unit =
+    if !closed then
+      closed = true
+      socket.end()
+      engine.scheduler.schedule(1000)(() => socket.destroy())
+
+  def shutdown(): Unit =
+    if hook != null && !closed && !hookRan then
+      hookRan = true
+      try hook() catch case NonFatal(_) => ()
+
+  /** Open with a shutdown hook: `stop` waits for it. */
+  def awaited: Boolean = hook != null && !gone
+
+  def destroy(): Unit = socket.destroy()
+

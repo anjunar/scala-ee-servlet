@@ -425,14 +425,86 @@ object WireClient:
       s"wire/upgrade: $status [${hs.mkString("; ")}] then '${esc(echoed)}'"
     finally s.close()
 
+  /** F-AS10 (1.1): a conversation on /seam, the upgrade seam on the server's engine; `steps` is the case's result. */
+  private def seam(port: Int, name: String)(steps: Socket => String): String =
+    val s = connect(port)
+    try
+      val head = seamOpen(s)
+      if !head.startsWith("HTTP/1.1 101") then s"wire/$name: no 101 (${esc(head.linesIterator.nextOption().getOrElse(""))})"
+      else s"wire/$name: ${steps(s)}"
+    catch case NonFatal(t) => s"wire/$name: failed ${t.getClass.getSimpleName}"
+    finally s.close()
+
+  private def seamOpen(s: Socket): String =
+    s.getOutputStream.write(r("GET /seam HTTP/1.1", "Host: a", "Upgrade: seam", "Connection: Upgrade"))
+    s.getOutputStream.flush()
+    new String(readAll(s, 400).bytes, ISO_8859_1)
+
+  private def send(s: Socket, text: String): Unit =
+    s.getOutputStream.write(b(text))
+    s.getOutputStream.flush()
+
+  private def reply(s: Socket, idleMillis: Int = 400): String =
+    val raw = readAll(s, idleMillis)
+    s"'${esc(new String(raw.bytes, ISO_8859_1))}'${if raw.reset then " | reset" else if raw.closed then " | closed" else ""}"
+
+  private def seamCases(port: Int): Seq[String] = Seq(
+    seam(port, "seam-write-done") { s => send(s, "done?"); reply(s) },
+    // Paused, the server reads nothing until its timer resumes it 300 ms later: 'after' waits in the transport.
+    seam(port, "seam-pause") { s =>
+      send(s, "pause")
+      val first = reply(s, 100)
+      send(s, "after")
+      s"$first then ${reply(s, 600)}"
+    },
+    seam(port, "seam-echo-then-end") { s =>
+      send(s, "hi")
+      val first = reply(s)
+      s.shutdownOutput()
+      s"$first then ${reply(s)}"
+    },
+    seam(port, "seam-idle-timeout") { s => send(s, "idle"); reply(s, 1500) },
+    seam(port, "seam-callback-throws") { s => send(s, "boom"); reply(s) },
+    // Closing after a write while the client still sends: the output is shut first, what comes is dropped, so the
+    // client reads all 64 KiB and the end, not a reset.
+    seam(port, "seam-close-while-the-client-sends") { s =>
+      send(s, "flood")
+      Thread.sleep(100)
+      send(s, "z" * 4096)
+      val raw = readAll(s, 1500)
+      s"${raw.bytes.length} bytes${if raw.reset then " | reset" else if raw.closed then " | closed" else ""}"
+    },
+    seam(port, "seam-reset-by-the-client") { s =>
+      send(s, "hi")
+      val first = reply(s)
+      s.setSoLinger(true, 0)
+      s.close()
+      Thread.sleep(300)
+      val last = parseAll(talk(port, r("GET /seam-last HTTP/1.1", "Host: a", "Connection: close"), 400, false).bytes, false)._1
+      s"$first then the server's read ended with ${last.headOption.fold("no answer")(a => new String(a.body, ISO_8859_1))}"
+    }
+  )
+
   def run(port: Int): Unit =
     println("=== wire")
     functional.foreach(e => println(line(port, e)))
     println(expectContinue(port))
     println(upgrade(port))
+    seamCases(port).foreach(println)
     println(stalledBody(port))
     println(maxConnections(port))
     println("=== corpus")
     entries.foreach(e => println(line(port, e)))
+    // F-AS10: a connection with a shutdown hook, open while the server stops, hears its goodbye and the end.
+    val hooked = connect(port)
+    val hookedHead =
+      try
+        seamOpen(hooked)
+        send(hooked, "hook")
+        reply(hooked)
+      catch case NonFatal(t) => s"failed ${t.getClass.getSimpleName}"
     // Last: the server stops. How its connection ends as the process exits (FIN or reset) is not the engine's answer.
     println(line(port, Entry("wire", "shutdown", r("GET /shutdown HTTP/1.1", "Host: a"))).replaceAll(""" \| (closed|reset|open)$""", " | ends"))
+    try println(s"wire/seam-shutdown-hook: $hookedHead then ${reply(hooked, 3000)}")
+    catch case NonFatal(t) => println(s"wire/seam-shutdown-hook: failed ${t.getClass.getSimpleName}")
+    finally hooked.close()

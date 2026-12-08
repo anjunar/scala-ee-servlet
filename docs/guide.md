@@ -110,6 +110,14 @@ while a request waits is an `onError` with a `ClientAbortException`. Read and wr
 (10.3); upgrade hands over a `WebConnection` (10.5), for an HTTP/1.1 request that asked for the protocol with
 `Upgrade` and `Connection: upgrade`, without content (RFC 9110 7.8).
 
+A protocol of its own on top of HTTP/1.1, such as `scala-ee-websocket`, takes the connection itself (1.1, 10.8). A filter
+or servlet answers the handshake with what it sees, the headers, the session and the `Authentication`, sets the
+response headers of the 101, and calls `ProtocolUpgrade.upgrade(request, protocol)(connection => ...)`. The request
+ends as usual; then the listener gets the core's `UpgradedConnection`: `onData` with `end` and `error`, `write` with a
+completion, `pause` and `resume`, `setIdleTimeout` (`ServerOptions.UpgradeIdleTimeout` by default, none unless set),
+and `onShutdown` for a goodbye when the server stops. On the in-memory engine a test keeps such a connection open
+with `keepUpgradedOpen` and plays the client with `clientSends`, `clientEnds` and `clientFails`.
+
 ## 5. Sessions and security
 
 `request.getSession(true)` creates a session in the deployment's session manager, the core's in-memory one unless the
@@ -193,5 +201,6 @@ S7's pilot moved the application's nine handlers and three MCP servlets (a copy 
 
 ## 10. Not in 1.0
 
-HTTP/2 (Q-S5), WebSocket beyond upgrade (Q-S6, after 1.0), declarative security, `login` and `authenticate` (Q-S7),
-session replication (N-S7), rate limits and a minimum body rate (a proxy in front does these, 14).
+HTTP/2 (Q-S5), WebSocket (a member of its own on the seam of section 4, `scala-ee-websocket`, Q-S6), declarative
+security, `login` and `authenticate` (Q-S7), session replication (N-S7), rate limits and a minimum body rate (a proxy
+in front does these, 14).

@@ -59,6 +59,14 @@ wire/expect-continue: accepted. The engine sends 100 when the handler starts rea
 wire/handler-fails-after-start: route. Undertow's sender writes "partial" and ends the exchange before the handler throws; the engine's sends a part, so the failure aborts the response. Both report the exception
 wire/max-connections: route. The wire server starts a second server with MaxConnections 1 (F-11) and names it at /limited-port; the Undertow server of the comparison starts none, so its answer to /limited-port says nothing about the engines
 wire/request-timeout: accepted. RequestTimeout answers an exchange nobody ends with 503 (5.1, rule 2); Undertow has no request timeout and leaves it open
+wire/seam-callback-throws: route. The seam of 1.1 (F-AS10): UpgradedConnection's completion, pause, error, idle time-out and shutdown hook; the wire server's /seam route uses them and Undertow's core has no such route, so it answers 200
+wire/seam-close-while-the-client-sends: route. As seam-callback-throws
+wire/seam-echo-then-end: route. As seam-callback-throws
+wire/seam-idle-timeout: route. As seam-callback-throws
+wire/seam-pause: route. As seam-callback-throws
+wire/seam-reset-by-the-client: route. As seam-callback-throws
+wire/seam-shutdown-hook: route. As seam-callback-throws; the hooked connection is opened before the wire server's shutdown, which Undertow's ends without a word
+wire/seam-write-done: route. As seam-callback-throws
 wire/session: accepted. The session cookie is HttpOnly and SameSite=Lax by default (9.2); Undertow's has neither
 wire/static-file: accepted. ResourceHandler writes an ETag and a charset for text; Undertow's PathResourceManager writes no ETag by default
 wire/static-not-modified: accepted. Follows from the ETag: the client's If-None-Match matches the engine's ETag; Undertow has none and answers 200

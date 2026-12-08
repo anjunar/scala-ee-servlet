@@ -66,6 +66,22 @@ object TlsClient:
     println(s"tls/gzip: ${gzip(connect)}")
     exchange("close", r("GET /close HTTP/1.1", "Host: localhost"))
     exchange("upgrade-echo", r("GET /upgrade HTTP/1.1", "Host: localhost", "Connection: Upgrade", "Upgrade: echo") ++ b("ping"))
+    // An upgraded exchange knows it came over TLS (the Anjunar stack audit's A-S6: Node's said http in 1.0).
+    val upgradeScheme =
+      try
+        val s = connect()
+        try
+          s.getOutputStream.write(r("GET /seam HTTP/1.1", "Host: localhost", "Connection: Upgrade", "Upgrade: seam"))
+          s.getOutputStream.flush()
+          val head = new String(WireClient.readAll(s, 400).bytes, ISO_8859_1)
+          if !head.startsWith("HTTP/1.1 101") then s"no 101 (${head.linesIterator.nextOption().getOrElse("")})"
+          else
+            s.getOutputStream.write(b("scheme"))
+            s.getOutputStream.flush()
+            s"101 then '${new String(WireClient.readAll(s, 400).bytes, ISO_8859_1)}'"
+        finally s.close()
+      catch case NonFatal(t) => s"failed: ${t.getClass.getSimpleName}"
+    println(s"tls/upgrade-scheme: $upgradeScheme")
     exchange("bad-request", r("GET /hello HTTP/1.1"))
     println(s"tls/plain-http-to-tls-port: ${plain(port)}")
     println(s"tls/untrusted-client: ${untrusted(port)}")
