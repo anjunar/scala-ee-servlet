@@ -5,7 +5,7 @@ import com.anjunar.scalaee.cdi.event.{Observes, Shutdown, Startup}
 import com.anjunar.scalaee.cdi.inject.{Produces, Singleton}
 import com.anjunar.scalaee.cdi.se.SeContainerInitializer
 import com.anjunar.scalaee.cdi.spi.BeanManager
-import com.anjunar.scalaee.http.HttpServer
+import com.anjunar.scalaee.http.{HandlerWrapper, HttpHandler, HttpServer}
 import com.anjunar.scalaee.http.testing.{InMemoryEngine, TestRequest, TestResponse}
 import com.anjunar.scalaee.servlet.annotation.WebServlet
 import com.anjunar.scalaee.servlet.cdi.{DeploymentCustomizer, HttpServerCustomizer, ServerStartup, ServletCdiExtension}
@@ -33,6 +33,15 @@ object StartupSwitch:
         response.writer.write("added by a DeploymentCustomizer")
     ).addMapping("/added"))
 
+/** Runs before every other customizer, although its name sorts last (1.1, A-S2: customizers run by `priority`). */
+@Singleton class ZRunsFirst extends DeploymentCustomizer:
+  override def priority: Int = -10
+  def customize(deployment: DeploymentInfo): Unit = Log.add("DeploymentCustomizer priority -10: runs first")
+
+/** The same priority as `AddsAServlet`: after it, by the names of their classes. */
+@Singleton class AnotherAtZero extends DeploymentCustomizer:
+  def customize(deployment: DeploymentInfo): Unit = Log.add("DeploymentCustomizer priority 0, after AddsAServlet by name")
+
 /** Gives the server builder the in-memory engine. */
 @Singleton class InMemoryServer extends HttpServerCustomizer:
   def customize(builder: HttpServer.Builder): HttpServer.Builder =
@@ -40,6 +49,26 @@ object StartupSwitch:
     else
       Log.add("HttpServerCustomizer: the in-memory engine")
       builder.engine(StartupSwitch.engine)
+
+/** Two handlers in front of the deployment (1.1, A-S2: `wrapHandler`): each notes in `X-Seen` that it saw the request.
+  * The one applied later, with the larger priority, is outermost and sees it first.
+  */
+private def seen(name: String): HandlerWrapper = next => HttpHandler { x =>
+  x.responseHeaders.put("X-Seen", x.responseHeaders.get("X-Seen").fold(name)(s => s"$s,$name"))
+  next.handleRequest(x)
+}
+
+@Singleton class OuterWrapper extends HttpServerCustomizer:
+  override def priority: Int = 20
+  def customize(builder: HttpServer.Builder): HttpServer.Builder =
+    Log.add("HttpServerCustomizer priority 20: wraps the root")
+    builder.wrapHandler(seen("outer"))
+
+@Singleton class InnerWrapper extends HttpServerCustomizer:
+  override def priority: Int = 10
+  def customize(builder: HttpServer.Builder): HttpServer.Builder =
+    Log.add("HttpServerCustomizer priority 10: wraps the root")
+    builder.wrapHandler(seen("inner"))
 
 /** An observer of the application: it runs before the automatic start, and its `Shutdown` after the server stopped. */
 @Singleton class LifecycleWatcher:
@@ -79,7 +108,9 @@ object AutoStart:
       say(s"running: ${running.isDefined}; listeners ${running.map(_.listeners.map(_.protocol).mkString(",")).getOrElse("")}")
       say(s"deployment: ${running.map(_.deployment.servletContext.contextPath).map(p => s"context path '$p'").getOrElse("")}")
       show("GET /discovered", engine.send(TestRequest.get("/discovered")))
-      show("GET /added", engine.send(TestRequest.get("/added")))
+      val added = engine.send(TestRequest.get("/added"))
+      show("GET /added", added)
+      say(s"  X-Seen: ${added.header("X-Seen").getOrElse("none")}")
       show("GET /hello (another package: not discovered)", engine.send(TestRequest.get("/hello")))
       log()
       container.close()

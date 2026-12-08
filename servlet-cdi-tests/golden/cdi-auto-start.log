@@ -1,11 +1,16 @@
 initialize() returned
   log: application's Startup observer: server running false
+  log: DeploymentCustomizer priority -10: runs first
   log: DeploymentCustomizer: 1 discovered servlet(s); adds /added
+  log: DeploymentCustomizer priority 0, after AddsAServlet by name
   log: HttpServerCustomizer: the in-memory engine
+  log: HttpServerCustomizer priority 10: wraps the root
+  log: HttpServerCustomizer priority 20: wraps the root
 running: true; listeners in-memory
 deployment: context path ''
 GET /discovered -> 200 'Hello, the automatic start'
 GET /added -> 200 'added by a DeploymentCustomizer'
+  X-Seen: outer,inner
 GET /hello (another package: not discovered) -> 404 '404 Not Found'
 close() returned
   log: application's Shutdown observer: server running false

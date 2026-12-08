@@ -82,6 +82,16 @@ object TlsClient:
         finally s.close()
       catch case NonFatal(t) => s"failed: ${t.getClass.getSimpleName}"
     println(s"tls/upgrade-scheme: $upgradeScheme")
+    // A-S2: a client that reads none of a response; on the JVM the stuck write holds the SSL socket's write lock.
+    val ask: Array[Byte] => String = q =>
+      val s = connect()
+      try
+        s.getOutputStream.write(q)
+        s.getOutputStream.flush()
+        WireClient.parseAll(WireClient.readAll(s, 400).bytes, headRequest = false)._1.headOption
+          .fold("no answer")(a => new String(a.body, ISO_8859_1))
+      finally s.close()
+    println(s"tls/write-timeout: ${WireClient.writeTimeout(() => connect(), ask)}")
     exchange("bad-request", r("GET /hello HTTP/1.1"))
     println(s"tls/plain-http-to-tls-port: ${plain(port)}")
     println(s"tls/untrusted-client: ${untrusted(port)}")

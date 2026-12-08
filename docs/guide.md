@@ -61,6 +61,7 @@ The options (`ServerOptions`, 5.5), with their defaults:
 | `MaxEntitySize` | 10 MiB | a request body beyond it is answered with 413 |
 | `MaxRequestLine`, `MaxHeaderSize`, `MaxHeaders`, `MaxChunkLine`, `MaxTrailerSize` | 8 KiB, 16 KiB, 100, 4 KiB, 8 KiB | the parser's limits (14) |
 | `IdleTimeout`, `HeadTimeout`, `BodyTimeout`, `RequestTimeout`, `ShutdownTimeout` | 60 s, 20 s, 30 s, 300 s, 30 s | `BodyTimeout` bounds each read of a body; on the JVM `RequestTimeout` bounds the whole body too, so a slow upload of a large file needs a larger one |
+| `WriteTimeout` | 30 s | a write of a response the client does not take for this long fails with `WriteTimeoutException` and the connection closes; on the JVM each 64 KiB of a write may take this long (1.1, 5.5) |
 | `MaxConnections` | 0, no limit | the connections each listener keeps open; one more is closed at once |
 | `MaxDrain` | 64 KiB | how much of an unread body is drained to keep a connection |
 | `DirectStyle` | false | blocking style on Node.js linked to WebAssembly (7.1) |
@@ -145,13 +146,15 @@ until it ends, asynchronous requests included: a session invalidated meanwhile l
 request is over, not under it. A session created inside a request is that request's session at once, so a login can
 store the user in a session-scoped bean in the request that creates the session (9.5). At `Startup` it builds and
 starts the server on port 8080 unless a `ServerStartup` bean says otherwise; `DeploymentCustomizer` and
-`HttpServerCustomizer` beans adjust both, and `ServerStartup.Disabled` turns the start off (tests, a server of the
-application's own).
+`HttpServerCustomizer` beans adjust both, by their `priority`, smaller first (1.1), and `ServerStartup.Disabled` turns
+the start off (tests, a server of the application's own). A server customizer puts the application's handlers in
+front of the deployment with `builder.wrapHandler`; of two, the one with the larger priority is outermost (1.1).
 
 ```scala
 @Singleton object Server:
   @Produces def startup: ServerStartup = ServerStartup(port = 9000)
   @Produces def proxy: HttpServerCustomizer = _.setOption(ServerOptions.RequestTimeout, 30000)
+  @Produces def guard: HttpServerCustomizer = _.wrapHandler(next => new ApiRequestGuard(next))
 ```
 
 ## 7. JSON

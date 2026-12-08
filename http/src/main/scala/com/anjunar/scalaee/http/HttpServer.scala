@@ -143,6 +143,15 @@ object ServerOptions:
     * .setIdleTimeout`, F-AS10). 0, the default, sets none, as in 1.0: a WebSocket may stay quiet for long (1.1).
     */
   val UpgradeIdleTimeout = new ServerOption[Int]("upgrade-idle-timeout-millis", 0)
+  /** A write of a response that the client does not take for this long closes the connection (the Anjunar stack
+    * audit's A-S2): the write fails with a [[WriteTimeoutException]], which the handler hears in the sender's `error`.
+    * Without it a client that stops reading holds a writing thread on the JVM for ever. On the JVM a write goes out in
+    * pieces of 64 KiB and each piece may wait this long, so that a slow client that keeps reading is not cut off; on
+    * Node.js a write waiting for the client (`drain`) may go this long without progress. On the JVM it bounds the writes
+    * of an upgraded connection as well, which block the writing thread too; on Node.js those block nothing, and
+    * `UpgradeIdleTimeout` bounds them. 0 sets none, as in 1.0 (1.1).
+    */
+  val WriteTimeout = new ServerOption[Int]("write-timeout-millis", 30000)
 
 /** The server (5.5), after Undertow's `Undertow.builder()` (K19): listeners, a root handler, options. `start` and
   * `stop` return futures because binding is asynchronous on Node.js; on the JVM `start` returns a completed one.
@@ -184,6 +193,14 @@ object HttpServer:
     def addHttpsListener(port: Int, host: String, tls: TlsConfiguration): Builder =
       copy(listeners = listeners :+ ListenerConfig(port, host, Some(tls)))
     def setHandler(h: HttpHandler): Builder               = copy(handler = h)
+    /** Puts a handler in front of the root handler set so far: `wrapper` gets it and returns the new root (1.1; the
+      * Anjunar stack audit's A-S2). For code that adjusts a builder it did not fill, such as Servlet CDI's
+      * `HttpServerCustomizer`. Of two wrappers the later is outermost: it sees a request first.
+      * Throws `IllegalStateException` if no handler was set yet.
+      */
+    def wrapHandler(wrapper: HandlerWrapper): Builder =
+      if handler == null then throw new IllegalStateException("no handler to wrap: call setHandler first")
+      copy(handler = wrapper.wrap(handler))
     def setOption[T](option: ServerOption[T], value: T): Builder = copy(options = options.set(option, value))
     /** Told of every failure of an exchange (5.1, rule 5): exceptions are reported, never swallowed. */
     def onError(listener: (HttpServerExchange, Throwable) => Unit): Builder = copy(errorListener = listener)

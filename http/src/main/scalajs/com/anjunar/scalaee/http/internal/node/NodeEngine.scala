@@ -81,6 +81,9 @@ private[internal] trait ServerResponse extends NodeEmitter:
   def end(chunk: Uint8Array): Unit                 = js.native
   def writeContinue(): Unit                        = js.native
   def flushHeaders(): Unit                         = js.native
+  /** The socket's time-out; Node emits `timeout` on the response, and leaves the socket to its listener then. */
+  def setTimeout(millis: Double): Unit             = js.native
+  def destroy(): Unit                              = js.native
   val destroyed: Boolean                           = js.native
   val writableEnded: Boolean                       = js.native
 
@@ -419,14 +422,31 @@ private final class NodeExchangeConnection(engine: NodeEngine, req: IncomingMess
 
   private val waiting   = scala.collection.mutable.ArrayBuffer.empty[(() => Unit, Throwable => Unit)]
   private var listening = false
+  /** `ServerOptions.WriteTimeout` (A-S2): the socket's time-out while a write waits for `drain`. Node counts a write
+    * that makes progress as activity, so only a client that takes nothing for that long is cut off. Not after
+    * `finish`, where Node's keep-alive time-out takes the socket's time-out over.
+    */
+  private val writeTimeout = engine.options(ServerOptions.WriteTimeout)
+  private var timedOut     = false
 
   private def waitForDrain(done: () => Unit, error: Throwable => Unit): Unit =
+    if waiting.isEmpty && writeTimeout > 0 then res.setTimeout(writeTimeout.toDouble)
     waiting += ((done, error))
     if !listening then
       listening = true
-      res.on("drain", () => release(None))
+      res.on("drain", () => {
+        if writeTimeout > 0 then res.setTimeout(0)
+        release(None)
+      })
       res.on("finish", () => release(None))
-      res.on("close", () => release(Some(new java.io.IOException("the connection closed"))))
+      res.on("close", () => release(Some(
+        if timedOut then new WriteTimeoutException(writeTimeout) else new java.io.IOException("the connection closed"))))
+      if writeTimeout > 0 then
+        res.on("timeout", () =>
+          if waiting.nonEmpty && !res.destroyed then
+            timedOut = true
+            res.destroy()
+        )
 
   private def release(failure: Option[Throwable]): Unit =
     val all = waiting.toList

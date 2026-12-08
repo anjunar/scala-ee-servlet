@@ -1,0 +1,90 @@
+E-S22: a write time-out, wrapping the root handler, and an order for the customizers (draft 0.18, 2026-12-08)
+
+Source: A-S2 of IdeaProjects/ANJUNAR-STACK-PLAN.md, from the audit's 6.6: "No write time-out. A blocking write to a
+client that does not read is unbounded; it matters on the direct TLS listener." and "`HttpServerCustomizer` cannot
+wrap the root handler; several `DeploymentCustomizer`s run in no defined order." Built under the owner's delegation
+("Kläre so viel wie möglich selbst ... nur wenn es wirklich harte entscheidungen sind bitte fragen"); the design
+choices taken here are listed at the end.
+
+The write time-out
+
+* `ServerOptions.WriteTimeout` (`write-timeout-millis`, 30,000; 0 sets none, as in 1.0) and
+  `WriteTimeoutException(millis)`, an `IOException`, in `com.anjunar.scalaee.http`.
+* JVM (JvmEngine): `TimedOutput` wraps the socket's output stream: it notes `System.nanoTime()` when a write begins and
+  writes a long write in pieces of 64 KiB (`Connections.WritePiece`), each noted. One watchdog on the engine's timer
+  (`watchWrites`) runs every quarter of the time-out, at most every second, over the open connections and closes one
+  whose write has waited longer (`ConnectionLoop.expireWrite`): `SO_LINGER` 0, so that the close resets and an
+  `SSLSocket` does not wait for the record lock that the stuck write holds, on a virtual thread of its own. The stuck
+  write and every later one throw `WriteTimeoutException`; an upgraded connection's reader reports it to `error`.
+* Node (NodeExchangeConnection.waitForDrain): while a write waits for `drain`, `response.setTimeout(WriteTimeout)`.
+  Node's socket counts a write that makes progress as activity (`_onTimeout` compares the handle's write queue), so
+  only a client that takes nothing is cut off. The response's `timeout` destroys it, and the waiting writes fail with
+  `WriteTimeoutException`. `drain` sets the time-out back to 0; after `finish` Node's keep-alive time-out owns it.
+  Upgraded connections on Node.js are not covered: their writes block nothing, and `UpgradeIdleTimeout` bounds them.
+
+The new cases (http-tests): the wire server sets WriteTimeout 1000 ms (shorter than its request time-out of 1500 ms,
+which would end the exchange first on Node.js) and has /flood, which writes 64 KiB pieces until a write fails and keeps
+what the failure said for /flood-result. The client sends GET /flood, reads nothing for 3 s, asks /flood-result on a
+second connection, then reads the first until it ends or is quiet for 2 s.
+
+  after (all three rows of each check: jvm, node-javascript, node-wasm):
+  wire/write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms'; the connection ended
+  tls/write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms'; the connection ended
+
+  before (WriteTimeout 0, the behaviour of 1.0; tlsCheck, JVM and node-javascript alike):
+  tls/write-timeout: the server's write heard 'running'; the connection ended
+
+  Before, the write was still waiting after 3 s; the connection ended only after the client began to read (on Node.js
+  the request time-out of the wire server ended it then). Over TLS on the JVM the stuck write holds the SSL socket's
+  write lock; the after line shows that the abortive close ends it.
+
+Undertow (undertowCheck): Undertow 2.4.3 with XNIO's Options.WRITE_TIMEOUT 1000 as a socket option closes the
+connection as well, but its sender's IoCallback had heard nothing when the client asked:
+
+  undertow  the server's write heard 'running'; the connection ended
+
+Listed in http-tests/undertow/differences.txt as accepted.
+
+wrapHandler and the customizers' order
+
+* `HttpServer.Builder.wrapHandler(wrapper: HandlerWrapper)`: the root handler set so far, wrapped; `IllegalStateException`
+  without one. Of two wrappers the later is outermost.
+* `DeploymentCustomizer.priority` and `HttpServerCustomizer.priority`, `Int`, 0 by default. The automatic start
+  (servlet-cdi AutoStart.start) takes the beans through `Instance.handles`, sorts them by priority, then by the full
+  name of the bean class (`Bean.beanClass.fullName`), and applies them in that order.
+* The scenario cdi-auto-start (servletCdiConformanceCheck, on HotSpot, a native image and Node.js linked to JavaScript
+  and to WebAssembly) adds ZRunsFirst (priority -10), AnotherAtZero (0, sorts after AddsAServlet), InnerWrapper (10)
+  and OuterWrapper (20), the two wrappers noting themselves in X-Seen:
+
+  log: DeploymentCustomizer priority -10: runs first
+  log: DeploymentCustomizer: 1 discovered servlet(s); adds /added
+  log: DeploymentCustomizer priority 0, after AddsAServlet by name
+  log: HttpServerCustomizer: the in-memory engine
+  log: HttpServerCustomizer priority 10: wraps the root
+  log: HttpServerCustomizer priority 20: wraps the root
+  ...
+  GET /added -> 200 'added by a DeploymentCustomizer'
+    X-Seen: outer,inner
+
+Design choices taken under the delegation
+
+* A default of 30 s, not 0: the audit asks for the protection, and BodyTimeout, its reading counterpart, is 30 s. A
+  client must take 64 KiB per 30 s on the JVM, about 2 KiB/s.
+* Progress, not the whole write: a write is timed per 64 KiB piece on the JVM and by Node's own notion of progress,
+  so that a large response to a slow client that keeps reading is not cut off.
+* One watchdog on the JVM rather than a timer per write: a write costs two volatile stores; the watchdog walks the
+  open connections once per second at most. Not measured against the benchmarks (B-S1, B-S6): they run as load runs
+  under the lock, and none was run here.
+* `priority` as a method of the customizer, smaller first, as CDI's `@Priority` orders observers and interceptors;
+  not the annotation, which Scala EE CDI's public `Bean` does not expose. Ties by class name, so that the order is
+  the same on every platform and in every run.
+
+Checks run on the change (2026-12-08, the last ending 17:46 local, on all cores, no load-run lock), all PASS:
+
+  conformanceCheck (HotSpot, native image, Node.js JavaScript and WebAssembly)
+  wireCheck (159 cases; JVM and Node differ in 17, all expected)
+  tlsCheck (17 cases)
+  undertowCheck (73 of 159 differ, all listed: 62 accepted, 11 routes)
+  servletConformanceCheck, servletCdiConformanceCheck (four hosts each), servletCdiValidateCheck, servletCdiCheck
+  apiCheck against 1.0.0 (MiMa and TASTy-MiMa: the new members are additions)
+  forbiddenApiCheck, sourceScan, pilotCheck (41 + 8 tests), servletWireCheck, fuzzCheck (20,000 requests, 0 findings)

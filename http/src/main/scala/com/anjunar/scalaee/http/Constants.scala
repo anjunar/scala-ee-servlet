@@ -164,3 +164,9 @@ final class ClientAbortException(message: String) extends java.io.IOException(me
   */
 final class UpgradeIdleTimeoutException(val millis: Long)
     extends java.io.IOException(s"the upgraded connection was idle for $millis ms")
+
+/** The client did not take a write of the response for `millis` (`ServerOptions.WriteTimeout`, A-S2): the write fails
+  * with it and the connection is closed (1.1).
+  */
+final class WriteTimeoutException(val millis: Long)
+    extends java.io.IOException(s"the client did not take the response for $millis ms")

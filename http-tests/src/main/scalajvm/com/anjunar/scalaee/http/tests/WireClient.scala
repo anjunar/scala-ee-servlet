@@ -221,6 +221,23 @@ object WireClient:
       readAll(s, idleMillis)
     finally s.close()
 
+  /** A-S2: a client that asks for a response and reads none of it. The server's write time-out ends the response:
+    * `/flood-result` tells what the server's write heard, and the client finds its connection ended. `open` is the
+    * socket, plain or TLS, `ask` sends a request on a connection of its own and returns the answer's body.
+    */
+  def writeTimeout(open: () => Socket, ask: Array[Byte] => String): String =
+    try
+      val s = open()
+      try
+        s.getOutputStream.write(r("GET /flood HTTP/1.1", "Host: a"))
+        s.getOutputStream.flush()
+        Thread.sleep(WireServer.WriteTimeoutMillis * 3L)
+        val heard = ask(r("GET /flood-result HTTP/1.1", "Host: a"))
+        val raw   = readAll(s, 2000)
+        s"the server's write heard '$heard'; the connection ${if raw.closed then "ended" else "stayed open"}"
+      finally s.close()
+    catch case NonFatal(t) => s"failed ${t.getClass.getSimpleName}"
+
   def readAll(s: Socket, idleMillis: Int): Raw =
     s.setSoTimeout(idleMillis)
     val in     = s.getInputStream
@@ -493,6 +510,8 @@ object WireClient:
     seamCases(port).foreach(println)
     println(stalledBody(port))
     println(maxConnections(port))
+    println(s"wire/write-timeout: ${writeTimeout(() => connect(port), q =>
+      parseAll(talk(port, q, 400, false).bytes, false)._1.headOption.fold("no answer")(a => new String(a.body, ISO_8859_1)))}")
     println("=== corpus")
     entries.foreach(e => println(line(port, e)))
     // F-AS10: a connection with a shutdown hook, open while the server stops, hears its goodbye and the end.

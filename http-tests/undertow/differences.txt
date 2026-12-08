@@ -75,3 +75,4 @@ wire/static-range: accepted. The ETag, as in static-file
 wire/upgrade-http-1.0: accepted. RFC 9110 7.8: a server ignores Upgrade in an HTTP/1.0 request, so it is not switched (F-9); Undertow switches it
 wire/upgrade-with-content: accepted. A request with content is not switched, so that its body cannot become the new protocol's data (F-9); Undertow switches it
 wire/upgrade-without-connection-option: accepted. RFC 9110 7.8: Upgrade comes with the upgrade connection option; without it the request is not switched (F-9); Undertow switches it
+wire/write-timeout: accepted. WriteTimeout ends a response the client does not read, and the handler's write hears a WriteTimeoutException (A-S2); Undertow with XNIO's WRITE_TIMEOUT closes the connection too, but its sender's callback had heard nothing when the client asked

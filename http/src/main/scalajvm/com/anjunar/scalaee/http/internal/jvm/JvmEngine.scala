@@ -62,6 +62,8 @@ final class JvmEngine extends Engine:
         s
       }
       running = true
+      val writeTimeout = c.options(ServerOptions.WriteTimeout)
+      if writeTimeout > 0 then watchWrites(writeTimeout)
       // Platform threads, so that a program whose main returns keeps running while the server does (5.5).
       acceptors = sockets.map(s => Thread.ofPlatform().name(s"scala-ee-http-accept-${s.getLocalPort}").start(() => acceptLoop(s)))
       Future.successful(sockets.map { s =>
@@ -110,6 +112,19 @@ final class JvmEngine extends Engine:
 
   def openConnections: Int = connections.size
 
+  /** `ServerOptions.WriteTimeout`'s watchdog (A-S2): one timer for all connections, none per write. Every quarter of
+    * the time-out, at most every second, it closes the connections whose write has waited longer; it ends when the
+    * server stopped and its connections are closed.
+    */
+  private def watchWrites(timeout: Int): Unit =
+    val period = math.max(10, math.min(1000, timeout / 4)).toLong
+    def round(): Unit =
+      if running || !connections.isEmpty then
+        val now = System.nanoTime()
+        connections.forEach(_.expireWrite(now, timeout))
+        val _ = scheduler.schedule(period)(() => round())
+    val _ = scheduler.schedule(period)(() => round())
+
 private object Connections:
   /** Milliseconds a connection waits idle with its buffers before it gives them up. */
   val IdleRelease = 1000
@@ -128,6 +143,35 @@ private object Connections:
     */
   val LingerIdle  = 2000
   val LingerTotal = 10000
+  /** The pieces a write goes out in under `ServerOptions.WriteTimeout` (A-S2): each may wait for the client that long. */
+  val WritePiece = 64 * 1024
+
+/** The socket's output under `ServerOptions.WriteTimeout` (A-S2): when the write under way began, for the engine's
+  * watchdog, and a long write cut into pieces of `Connections.WritePiece`, each timed on its own. A write ended by the
+  * watchdog, and every one after it, fails with a `WriteTimeoutException`.
+  */
+private final class TimedOutput(out: java.io.OutputStream, timeout: Int) extends java.io.OutputStream:
+  /** `System.nanoTime()` when the write under way began, never 0; 0 while none is. */
+  @volatile var since: Long      = 0L
+  @volatile var expired: Boolean = false
+
+  private inline def timed(inline write: Unit): Unit =
+    if expired then throw new WriteTimeoutException(timeout)
+    since = System.nanoTime() | 1L
+    try write
+    catch case _: java.io.IOException if expired => throw new WriteTimeoutException(timeout)
+    finally since = 0L
+
+  def write(b: Int): Unit = timed(out.write(b))
+  override def write(b: Array[Byte], off: Int, len: Int): Unit =
+    var at  = off
+    val end = off + len
+    while at < end do
+      val n = math.min(end - at, Connections.WritePiece)
+      timed(out.write(b, at, n))
+      at += n
+  override def flush(): Unit = timed(out.flush())
+  override def close(): Unit = out.close()
 
 /** The connection's output, buffered as `BufferedOutputStream` is, with a buffer that an idle connection gives up
   * (B-S6). Written under the connection's write lock.
@@ -696,11 +740,38 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
     case i: InetSocketAddress => SocketAddress(if i.getAddress != null then i.getAddress.getHostAddress else i.getHostString, i.getPort)
     case other                => SocketAddress(String.valueOf(other), 0)
 
+  /** The socket's output under `ServerOptions.WriteTimeout`; null without one, and before the connection runs. */
+  @volatile private var timed: TimedOutput = null
+
+  /** Called by the write time-out's watchdog (A-S2): a write that has waited longer than `timeout` ends the connection,
+    * abortively, since the client takes nothing. Closed on a thread of its own, so that the watchdog never waits.
+    */
+  def expireWrite(now: Long, timeout: Int): Unit =
+    val t = timed
+    if t != null && !t.expired then
+      val since = t.since
+      if since != 0L && now - since > timeout * 1000000L then
+        t.expired = true
+        // Linger 0: the close resets, and an SSL socket does not wait for the lock that the stuck write holds.
+        try socket.setSoLinger(true, 0) catch case NonFatal(_) => ()
+        val _ = Thread.ofVirtual().name("scala-ee-http-write-timeout").start(() => closeQuietly())
+
+  /** The write time-out ended this connection. */
+  def writeExpired: Boolean =
+    val t = timed
+    t != null && t.expired
+
   def run(): Unit =
     try
       socket.setTcpNoDelay(true)
       input = new Input(socket.getInputStream, socket)
-      out = new Output(socket.getOutputStream)
+      val writeTimeout = options(ServerOptions.WriteTimeout)
+      out = new Output(
+        if writeTimeout <= 0 then socket.getOutputStream
+        else
+          timed = new TimedOutput(socket.getOutputStream, writeTimeout)
+          timed
+      )
       var again = true
       while again && engine.running do again = serveOne()
     catch case NonFatal(_) => ()
@@ -940,7 +1011,11 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
           case _: SocketTimeoutException if !closed => () // the loop looks at the idle time-out again
           case NonFatal(t) =>
             going = false
-            if !closed then failure = if expired then new UpgradeIdleTimeoutException(idle) else t
+            if !closed then
+              failure =
+                if expired then new UpgradeIdleTimeoutException(idle)
+                else if writeExpired then new WriteTimeoutException(options(ServerOptions.WriteTimeout).toLong)
+                else t
       try
         if failure == null then ended()
         else

@@ -20,6 +20,9 @@ import io.undertow.util.{Headers, SameThreadExecutor}
   * equivalent set as the wire server sets them. Prints `listening <port>` and stops on `GET /shutdown`.
   */
 object UndertowWireServer:
+  /** How the last /flood ended (A-S2). */
+  @volatile var floodResult: String = "none"
+
   def main(args: Array[String]): Unit =
     var server: Undertow = null
     val root = Files.createTempDirectory("undertow-wire")
@@ -58,6 +61,19 @@ object UndertowWireServer:
       .addExactPath("/slow", x => x.dispatch(SameThreadExecutor.INSTANCE, (() =>
         x.getIoThread.executeAfter(() => send(x, "answered after 500 ms"), 500, TimeUnit.MILLISECONDS)): Runnable))
       .addExactPath("/never", x => x.dispatch(SameThreadExecutor.INSTANCE, (() => ()): Runnable))
+      // A-S2: XNIO's write time-out (Options.WRITE_TIMEOUT below) against a client that reads nothing.
+      .addExactPath("/flood", { x =>
+        val piece = Array.fill[Byte](64 * 1024)('f'.toByte)
+        floodResult = "running"
+        def more(s: Sender): Unit = s.send(java.nio.ByteBuffer.wrap(piece), new IoCallback:
+          def onComplete(e: HttpServerExchange, s: Sender): Unit = more(s)
+          def onException(e: HttpServerExchange, s: Sender, t: java.io.IOException): Unit =
+            floodResult = s"${t.getClass.getSimpleName}: ${t.getMessage}"
+            IoCallback.END_EXCHANGE.onException(e, s, t)
+        )
+        more(x.getResponseSender)
+      })
+      .addExactPath("/flood-result", x => send(x, floodResult))
       // The wire server's probe of XR-RS1 point 4: a worker thread waits for a completion that comes later.
       .addExactPath("/block-later", new HttpHandler:
         def handleRequest(x: HttpServerExchange): Unit =
@@ -126,6 +142,7 @@ object UndertowWireServer:
       .setServerOption(UndertowOptions.IDLE_TIMEOUT, Integer.valueOf(5000))
       .setServerOption(UndertowOptions.NO_REQUEST_TIMEOUT, Integer.valueOf(5000))
       .setServerOption(UndertowOptions.REQUEST_PARSE_TIMEOUT, Integer.valueOf(2000))
+      .setSocketOption(org.xnio.Options.WRITE_TIMEOUT, Integer.valueOf(1000))
       .setHandler(handler)
       .build()
     server.start()

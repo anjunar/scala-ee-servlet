@@ -17,8 +17,15 @@ import com.anjunar.scalaee.http.session.*
 object WireServer:
   /** The port of the second server, with `MaxConnections` 1 (the parser review's F-11); -1 where there is none. */
   @volatile var limitedPort: Int = -1
+  /** How the last /flood ended (A-S2): the failure its write heard. */
+  @volatile var floodResult: String = "none"
   /** How the last connection of /seam ended: open, end or error (F-AS10). */
   @volatile var seamLast: String = "none"
+
+  /** The wire server's write time-out (A-S2): short, so that the check waits little for it, and shorter than its
+    * request time-out (1500 ms), which would otherwise end /flood first on Node.js.
+    */
+  val WriteTimeoutMillis = 1000
 
   def handler(stop: () => Unit, maxEntity: Long): HttpHandler =
     val resources = ResourceManager.inMemory(
@@ -55,6 +62,14 @@ object WireServer:
         x.scheduler.schedule(500)(() => x.execute(x.responseSender.send("answered after 500 ms")))
       })
       .addExactPath("/never", x => x.dispatch())
+      // A-S2: a response the client does not read, written until a write fails; /flood-result tells how it failed.
+      .addExactPath("/flood", { x =>
+        val piece = Array.fill[Byte](64 * 1024)('f'.toByte)
+        floodResult = "running"
+        def more(): Unit = x.responseSender.send(piece, () => more(), (t: Throwable) => floodResult = s"${t.getClass.getSimpleName}: ${t.getMessage}")
+        more()
+      })
+      .addExactPath("/flood-result", x => x.responseSender.send(floodResult))
       // XR-RS1 point 4 (docs/s7/report.md): where the exchange can block, `block` waits for an operation whose completion
       // comes later, from the engine's timer here; Node.js without direct style cannot block.
       .addExactPath("/block-later", { x =>
@@ -140,6 +155,7 @@ object WireServer:
       .setOption(ServerOptions.IdleTimeout, 5000)
       .setOption(ServerOptions.HeadTimeout, 2000)
       .setOption(ServerOptions.ShutdownTimeout, 2000)
+      .setOption(ServerOptions.WriteTimeout, if bench then 0 else WriteTimeoutMillis)
       .onError((_, _) => ())
     // F-11: a second server that serves one connection at a time; `GET /limited-port` names it.
     val limited =

@@ -17,6 +17,16 @@
 * An upgraded connection that this side closes shuts its output after what was written and drops what the client still
   sends for a second before the socket closes. Before, the JVM's engine closed it at once, and a reset could discard
   what the client had not read yet.
+* `ServerOptions.WriteTimeout` (30 s by default; 0 sets none, as in 1.0): a write of a response that the client does not
+  take for that long fails with the new `WriteTimeoutException`, which the handler hears in the sender's `error`, and
+  the connection closes (A-S2 of the Anjunar stack plan). Before, a client that stopped reading held a writing thread on
+  the JVM for ever. On the JVM a write goes out in pieces of 64 KiB, each allowed the whole time-out, and the writes of
+  an upgraded connection are bounded too; on Node.js a write waiting for `drain` may go that long without progress.
+* `HttpServer.Builder.wrapHandler(wrapper)` puts a handler in front of the root handler set so far; of two wrappers the
+  later is outermost (A-S2).
+* Servlet CDI: `DeploymentCustomizer` and `HttpServerCustomizer` gain `priority` (0 by default); the automatic start
+  applies them by priority, smaller first, then by the full name of the bean class, where 1.0 named no order. An
+  `HttpServerCustomizer` puts handlers in front of the deployment with `builder.wrapHandler` (A-S2).
 * Fixed: on the JVM, `HttpServer.stop()` called from a handler could let the process end at once, without waiting for
   the running exchanges, because its thread inherited the daemon status of the handler's virtual thread. The wire
   case `wire/shutdown-waits-for-a-running-exchange` checks it. This fix and the next two are in 1.0.1 too.
