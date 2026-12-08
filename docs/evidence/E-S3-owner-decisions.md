@@ -181,3 +181,22 @@ His answer at 05:45 UTC, which the coordinator relayed as applying to the whole 
 
 **Recorded as.** All sixteen decided as recommended, `ARCHITECTURE.md` draft 0.13 (17.3.4, 17.4, 18.2) and
 `docs/s7/report.md` 3. The review of the parser is to be started by the coordinator, which alone starts threads.
+
+## 2026-12-08: the parser review's fixes and the proxy rule
+
+The independent review of the parser (`docs/parser-review/report.md`, `bc1c8b6`) recommended a fix for each of its
+eleven findings and asked that "behind a proxy only" stay in the documentation until F-1 to F-4 are fixed. The
+coordinator relayed his answer at 08:27 UTC:
+
+> Alles wie empfohlen, aber die Budgets dürfen ruhig höher sein, es ist schon klein genug
+
+**Recorded as.** Every fix as recommended, built in draft 0.15 (`docs/parser-review/fixes.md`, E-S19). No budget of this repository
+was changed for the remark on budgets, which is not about the review.
+
+After the fixes the documentation said "a proxy recommended" instead of "behind a proxy only", and the coordinator
+asked him whether to keep the stricter rule. His answer at 09:42 UTC:
+
+> Nein wir brauchen die strengere regel nicht
+
+**Recorded as.** The JVM's engine may face the internet without a proxy; a proxy stays recommended for rate limits and
+slow clients (`ARCHITECTURE.md` 14, README, guide, release notes), as written in draft 0.15.
