@@ -1,0 +1,520 @@
+java 25.0.4.1 (Java HotSpot(TM) 64-Bit Server VM), Windows 11
+resources in a temporary directory; server on 127.0.0.1:64368
+
+== F1-a blocking reader that catches the error: chunk size 'ZZ', then a last chunk and a second request
+  > POST /core/blocking-catch HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nZZ\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 33 | body 'read failed: malformed chunk size'
+  < HTTP/1.1 200 OK | Content-Length: 50 | body 'seen GET /core/smuggled path=/core/smuggled host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F1-b blocking reader that catches the error: chunk size of 16 digits (0000000000000040 = 64 bytes for a front end that accepts leading zeros), the chunk holding a request
+  > POST /core/blocking-catch HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0000000000000040\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\nContent-Length: 7\r\n\r\n\r\n0\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 33 | body 'read failed: malformed chunk size'
+  < HTTP/1.1 200 OK | Content-Length: 50 | body 'seen GET /core/smuggled path=/core/smuggled host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F1-c blocking reader that lets the error escape (the core answers 400): the same bytes
+  > POST /core/blocking-throw HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0000000000000040\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\nContent-Length: 7\r\n\r\n\r\n0\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0 | body ''
+  < HTTP/1.1 200 OK | Content-Length: 50 | body 'seen GET /core/smuggled path=/core/smuggled host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F1-d servlet reading request.inputStream (the container answers): the same bytes
+  > POST /app/read HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0000000000000040\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\nContent-Length: 7\r\n\r\n\r\n0\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 16 | body '400 Bad Request\n'
+  < HTTP/1.1 200 OK | Content-Length: 50 | body 'seen GET /core/smuggled path=/core/smuggled host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F1-e control: the receiver (asynchronous read) with the same bytes
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0000000000000040\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\nContent-Length: 7\r\n\r\n\r\n0\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F1-f blocking reader, body timeout (1000 ms here) inside a chunk-size line: '1' sent, then after the timeout '0' + a second request
+  > POST /core/blocking-catch HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1
+  . pause 1300 ms
+  > 0\r\n\r\nGET /core/smuggled-after-timeout HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 44 | body 'read failed: the body did not arrive in time'
+  < HTTP/1.1 200 OK | Content-Length: 78 | body 'seen GET /core/smuggled-after-timeout path=/core/smuggled-after-timeout host=a'
+  responses 2; connection still open after 1500 ms of silence
+
+== F1-g blocking reader that catches the error: chunk data not followed by CRLF
+  > POST /core/blocking-catch HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabcXY\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 44 | body 'read failed: chunk data not followed by CRLF'
+  responses 1; connection closed by the server
+
+== F1-h blocking reader that catches the error: one stray byte after the chunk data, then CRLF
+  > POST /core/blocking-catch HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabcX\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 44 | body 'read failed: chunk data not followed by CRLF'
+  < HTTP/1.1 200 OK | Content-Length: 50 | body 'seen GET /core/smuggled path=/core/smuggled host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F2 /core/echo/admin//../x 
+  > GET /core/echo/admin//../x HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 62 | body 'seen GET /core/echo/admin//../x path=/core/echo/admin/x host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo//x//y// 
+  > GET /core/echo//x//y// HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 58 | body 'seen GET /core/echo//x//y// path=/core/echo//x//y// host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a/..;/b 
+  > GET /core/echo/a/..;/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 58 | body 'seen GET /core/echo/a/..;/b path=/core/echo/a/..;/b host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a/.;/b 
+  > GET /core/echo/a/.;/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 56 | body 'seen GET /core/echo/a/.;/b path=/core/echo/a/.;/b host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a/%2e%2e;/b 
+  > GET /core/echo/a/%2e%2e;/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 62 | body 'seen GET /core/echo/a/%2e%2e;/b path=/core/echo/a/..;/b host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a;jsessionid=1/b 
+  > GET /core/echo/a;jsessionid=1/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 76 | body 'seen GET /core/echo/a;jsessionid=1/b path=/core/echo/a;jsessionid=1/b host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a/;p/b 
+  > GET /core/echo/a/;p/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 56 | body 'seen GET /core/echo/a/;p/b path=/core/echo/a/;p/b host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a%01b 
+  > GET /core/echo/a%01b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 52 | body 'seen GET /core/echo/a%01b path=/core/echo/a\x01b host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a%0D%0Ab 
+  > GET /core/echo/a%0D%0Ab HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 56 | body 'seen GET /core/echo/a%0D%0Ab path=/core/echo/a\r\nb host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a%7Fb 
+  > GET /core/echo/a%7Fb HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 52 | body 'seen GET /core/echo/a%7Fb path=/core/echo/a\x7Fb host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a%E2%82b 
+  > GET /core/echo/a%E2%82b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 57 | body 'seen GET /core/echo/a%E2%82b path=/core/echo/a\xEF\xBF\xBDb host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a%C0%AEb 
+  > GET /core/echo/a%C0%AEb HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 60 | body 'seen GET /core/echo/a%C0%AEb path=/core/echo/a\xEF\xBF\xBD\xEF\xBF\xBDb host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a%FFb 
+  > GET /core/echo/a%FFb HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 54 | body 'seen GET /core/echo/a%FFb path=/core/echo/a\xEF\xBF\xBDb host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a%252e%252e/b 
+  > GET /core/echo/a%252e%252e/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 66 | body 'seen GET /core/echo/a%252e%252e/b path=/core/echo/a%2e%2e/b host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F2 /core/echo/a/%2e%2e/b 
+  > GET /core/echo/a/%2e%2e/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a/.%2e/b 
+  > GET /core/echo/a/.%2e/b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /../x 
+  > GET /../x HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/../../x 
+  > GET /core/../../x HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a%2Fb 
+  > GET /core/echo/a%2Fb HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a%5Cb 
+  > GET /core/echo/a%5Cb HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a\b 
+  > GET /core/echo/a\\b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a%00b 
+  > GET /core/echo/a%00b HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a#f 
+  > GET /core/echo/a#f HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a%zzb 
+  > GET /core/echo/a%zzb HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F2 /core/echo/a%4 
+  > GET /core/echo/a%4 HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F3 /app/public/index.txt 
+  > GET /app/public/index.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 6 | body 'public'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/WEB-INF/secret.txt 
+  > GET /app/WEB-INF/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 404 Not Found | Content-Length: 14 | body '404 Not Found\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/web-inf/secret.txt 
+  > GET /app/web-inf/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 404 Not Found | Content-Length: 14 | body '404 Not Found\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app//WEB-INF/secret.txt 
+  > GET /app//WEB-INF/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 14 | body 'WEB-INF SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/public/..//WEB-INF/secret.txt 
+  > GET /app/public/..//WEB-INF/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 14 | body 'WEB-INF SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/private/secret.txt 
+  > GET /app/private/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 403 Forbidden | Content-Length: 14 | body '403 Forbidden\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app//private/secret.txt 
+  > GET /app//private/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 14 | body 'PRIVATE SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/PRIVATE/secret.txt 
+  > GET /app/PRIVATE/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 14 | body 'PRIVATE SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/private./secret.txt 
+  > GET /app/private./secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 14 | body 'PRIVATE SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/WEB-INF./secret.txt 
+  > GET /app/WEB-INF./secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 14 | body 'WEB-INF SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/PRIVAT~1/secret.txt 
+  > GET /app/PRIVAT~1/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 404 Not Found | Content-Length: 14 | body '404 Not Found\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/WEB-IN~1/secret.txt 
+  > GET /app/WEB-IN~1/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 404 Not Found | Content-Length: 14 | body '404 Not Found\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/private%20/secret.txt 
+  > GET /app/private%20/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 404 Not Found | Content-Length: 14 | body '404 Not Found\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/private/secret.txt::$DATA 
+  > GET /app/private/secret.txt::$DATA HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 403 Forbidden | Content-Length: 14 | body '403 Forbidden\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/protected-files/secret.txt 
+  > GET /app/protected-files/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 403 Forbidden | Content-Length: 14 | body '403 Forbidden\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/PROTEC~1/secret.txt 
+  > GET /app/PROTEC~1/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 16 | body 'PROTECTED SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/protec~1/secret.txt 
+  > GET /app/protec~1/secret.txt HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 16 | body 'PROTECTED SECRET'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/paths/x 
+  > GET /app/paths/x HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 51 | body 'uri /app/paths/x; servlet path /paths; path info /x'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/paths//x 
+  > GET /app/paths//x HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 53 | body 'uri /app/paths//x; servlet path /paths; path info //x'
+  responses 1; connection still open after 900 ms of silence
+
+== F3 /app/x//../paths/y 
+  > GET /app/x//../paths/y HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 404 Not Found | Content-Length: 14 | body '404 Not Found\n'
+  responses 1; connection still open after 900 ms of silence
+
+== F4-a absolute form whose authority differs from Host
+  > GET http://evil.example/core/echo HTTP/1.1\r\nHost: good.example\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 53 | body 'seen GET /core/echo path=/core/echo host=good.example'
+  responses 1; connection still open after 900 ms of silence
+
+== F4-b absolute form with user info and a port
+  > GET http://user:pw@evil.example:8443/core/echo HTTP/1.1\r\nHost: good.example\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 53 | body 'seen GET /core/echo path=/core/echo host=good.example'
+  responses 1; connection still open after 900 ms of silence
+
+== F4-c absolute form https on a plain listener
+  > GET https://evil.example/core/echo HTTP/1.1\r\nHost: good.example\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 53 | body 'seen GET /core/echo path=/core/echo host=good.example'
+  responses 1; connection still open after 900 ms of silence
+
+== F4-d absolute form without an authority
+  > GET http:///core/echo HTTP/1.1\r\nHost: good.example\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 53 | body 'seen GET /core/echo path=/core/echo host=good.example'
+  responses 1; connection still open after 900 ms of silence
+
+== F9-a Upgrade in an HTTP/1.0 request
+  > GET /core/upgrade HTTP/1.0\r\nUpgrade: echo\r\n\r\n
+  . pause 300 ms
+  > ping
+  < HTTP/1.1 101 Switching Protocols | Connection: Upgrade | body ''
+  < (bytes that are no response: 'echo:ping')
+  responses 1; connection still open after 900 ms of silence
+
+== F9-b Upgrade without the 'upgrade' connection option
+  > GET /core/upgrade HTTP/1.1\r\nHost: a\r\nUpgrade: echo\r\n\r\n
+  . pause 300 ms
+  > ping
+  < HTTP/1.1 101 Switching Protocols | Connection: Upgrade | body ''
+  < (bytes that are no response: 'echo:ping')
+  responses 1; connection still open after 900 ms of silence
+
+== F9-c Upgrade on a request with content: what becomes of the content
+  > POST /core/upgrade HTTP/1.1\r\nHost: a\r\nUpgrade: echo\r\nConnection: upgrade\r\nContent-Length: 5\r\n\r\nhello
+  < HTTP/1.1 101 Switching Protocols | Connection: Upgrade | body ''
+  < (bytes that are no response: 'echo:hello')
+  responses 1; connection still open after 900 ms of silence
+
+== F5-a Content-Length: -1 set by the application, then a pipelined request
+  > GET /core/negative-length HTTP/1.1\r\nHost: a\r\n\r\nGET /core/echo/next HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: -1 | body 'abcHTTP/1.1 200 OK\r\nDate: Tue, 08 Dec 2026 07:01:18 GMT\r\nContent-Length: 52\r\n\r\nseen GET /core/echo/next path=/core/echo/next host=a'
+  responses 1; connection still open after 900 ms of silence
+
+== F5-b status 102 set by the application as its final status, then a pipelined request
+  > GET /core/interim HTTP/1.1\r\nHost: a\r\n\r\nGET /core/echo/next HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 102 Unknown |  | body ''
+  < HTTP/1.1 200 OK | Content-Length: 52 | body 'seen GET /core/echo/next path=/core/echo/next host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F6 20 connections each declaring Content-Length: 10000000 to the receiver, no body sent
+  before: HTTP/1.1 200 OK | Content-Length: 15; Connection: close | body 'heap used 3 MiB'
+  with the 20 heads sent (bytes of body sent: 0): HTTP/1.1 200 OK | Content-Length: 17; Connection: close | body 'heap used 204 MiB'
+  after they closed: HTTP/1.1 200 OK | Content-Length: 15; Connection: close | body 'heap used 3 MiB'
+
+== F7-01 Content-Length and Transfer-Encoding
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-02 Transfer-Encoding in HTTP/1.0
+  > POST /core/async HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-03 chunked twice
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, chunked\r\n\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-04 chunked not last
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, identity\r\n\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-05 gzip, chunked
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip, chunked\r\n\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 501 Not Implemented | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-06 chunked with a parameter
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked;q=1\r\n\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-07 space before the colon
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding : chunked\r\n\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-08 vertical tab before the value
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding:\x0Bchunked\r\n\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-09 Content-Length +5
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nContent-Length: +5\r\n\r\nhelloGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-10 Content-Length list 5, 5
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nContent-Length: 5, 5\r\n\r\nhelloGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-11 two Content-Length fields
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nContent-Length: 5\r\n\r\nhelloGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-12 Content-Length of 19 digits
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nContent-Length: 1000000000000000000\r\n\r\nhelloGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-13 bare LF ending a chunk-size line
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\nhello\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-14 bare LF inside a chunk extension
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5;a\nb\r\nhello\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-15 LF only after the chunk data
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-16 chunk size with 0x prefix
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n0x5\r\nhello\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-17 chunk size followed by a space and no extension
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5 \r\nhello\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-18 chunk size of 16 hex digits (overflow guard)
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\nffffffffffffffff\r\nhello\r\n0\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-19 obs-fold
+  > GET /core/echo HTTP/1.1\r\nHost: a\r\nX: a\r\n b\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-20 white space line before the first header
+  > GET /core/echo HTTP/1.1\r\n X: a\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-21 bare LF line ends
+  > GET /core/echo HTTP/1.1\nHost: a\n\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-22 NUL in a header value
+  > GET /core/echo HTTP/1.1\r\nHost: a\r\nX: a\x00b\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-23 two Host fields
+  > GET /core/echo HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-24 no Host in HTTP/1.1
+  > GET /core/echo HTTP/1.1\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-25 Host with user info
+  > GET /core/echo HTTP/1.1\r\nHost: a@b\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-26 tab between method and target
+  > GET\t/core/echo HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-27 two spaces between method and target
+  > GET  /core/echo HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-28 lower-case version
+  > GET /core/echo http/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-29 HTTP/2.0
+  > GET /core/echo HTTP/2.0\r\nHost: a\r\n\r\n
+  < HTTP/1.1 505 HTTP Version Not Supported | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-30 CONNECT authority form
+  > CONNECT a:443 HTTP/1.1\r\nHost: a:443\r\n\r\n
+  < HTTP/1.1 400 Bad Request | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-31 Expect other than 100-continue
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nExpect: 100-continuex\r\n\r\nhelloGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 417 Expectation Failed | Content-Length: 0; Connection: close | body ''
+  responses 1; connection closed by the server
+
+== F7-32 Expect: 100-continue, body sent after the 100
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n
+  . pause 300 ms
+  > hello
+  < HTTP/1.1 100 Continue |  | body ''
+  < HTTP/1.1 200 OK | Content-Length: 12 | body 'read 5 bytes'
+  responses 2; connection still open after 900 ms of silence
+
+== F7-33 Expect: 100-continue answered before the body is read (echo), body never sent
+  > POST /core/echo HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 43; Connection: close | body 'seen POST /core/echo path=/core/echo host=a'
+  responses 1; connection closed by the server
+
+== F7-34 control: valid chunked body with extension and trailer, then a pipelined request
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n5;a=b\r\nhello\r\n0\r\nX-T: 1\r\n\r\nGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 12 | body 'read 5 bytes'
+  < HTTP/1.1 200 OK | Content-Length: 50 | body 'seen GET /core/smuggled path=/core/smuggled host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F7-35 unread Content-Length body is drained, then a pipelined request
+  > POST /core/echo HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\n\r\nhelloGET /core/smuggled HTTP/1.1\r\nHost: a\r\n\r\n
+  < HTTP/1.1 200 OK | Content-Length: 43 | body 'seen POST /core/echo path=/core/echo host=a'
+  < HTTP/1.1 200 OK | Content-Length: 50 | body 'seen GET /core/smuggled path=/core/smuggled host=a'
+  responses 2; connection still open after 900 ms of silence
+
+== F8 2000 chunks of one byte, each with a 4000-byte extension (8014005 bytes on the wire for 2000 bytes of data)
+  > POST /core/async HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n1;xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...(8022083 chars)
+  < HTTP/1.1 200 OK | Content-Length: 15 | body 'read 2000 bytes'
+  responses 1; connection still open after 900 ms of silence
+
+done
