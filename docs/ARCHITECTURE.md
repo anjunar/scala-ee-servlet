@@ -535,7 +535,7 @@ The Servlet API's `service(request, response)` is synchronous: when it returns, 
 What follows from contract B:
 
 * **A synchronous servlet written for the JVM runs on Node.js unchanged** as long as its request fits the entity limit and it does not rely on talking to the client while it reads, which a request-response servlet does not. All three of the application's servlets read their body as a whole with a limit **(src)** (2.2).
-* **Uploads larger than memory allows need contract A or C.** The limit is `maxEntitySize`, per server, per deployment or per servlet (`@MultipartConfig` carries one already).
+* **Uploads larger than memory allows need contract A or C.** The limit is `maxEntitySize`, per server, per deployment, per path (a handler in front sets it on the exchange) or per servlet (`@MultipartConfig` carries one already).
 * **A long response is not held back**: output goes to the socket as it is written. What is lost is backpressure: a servlet that writes faster than the client reads fills Node's buffer instead of waiting. The container counts what is pending and fails the request beyond a limit, rather than letting the process grow (14).
 * **Anything else that would block is not solved by B.** A servlet that calls a database through an API that returns a `Future` on Node.js cannot wait for it in `service`; it uses contract C, or the program is linked for WebAssembly, where the ORM's direct style and contract A are the same mechanism (ORM 10.1). This is why Q-S1 was weighed with the ORM's Q-O5, which stays open in the ORM's document: the three contracts hold under either answer.
 
@@ -725,7 +725,7 @@ The response buffers up to its buffer size, commits when the buffer overflows, o
 | A part, file or field | `maxFileSize` | 413 |
 | The number of parts | `DeploymentInfo.maxParts`, 50 | 413 |
 | A part's head | `DeploymentInfo.maxPartHeaderSize`, 1,024 bytes | 413 |
-| The body | `maxEntitySize` of the deployment and the server (5.3) | 413; under contract B before the servlet runs (8.7) |
+| The body | `maxEntitySize`: the one a handler in front of the deployment set for the request, raised or lowered; else the smaller of the deployment's and the server's (5.3; A-S1, the Anjunar stack's media uploads) | 413; under contract B before the servlet runs (8.7) |
 
 A body that is not well-formed multipart is an `IOException` and answers 400: no boundary, no first delimiter, a body that ends inside a part, a head without `Content-Disposition: form-data` or without a name, bare line feeds, a folded header line. A request that is not `multipart/form-data` is a `ServletException`, as the specification says (500 uncaught); a servlet without a multipart configuration gets an `IllegalStateException` from `parts` and no parameters from the body. The configuration is that of the servlet the request is dispatched to at the time, so a forward to a servlet with `@MultipartConfig` can read the parts; `DeploymentInfo.defaultMultipartConfig` gives every servlet one. A part without a `filename` is a parameter too, decoded in its own charset if it names one. `Part.write` resolves the name against the location; a part in a temporary file is moved, so it is written once and read before. `submittedFileName` is the name as sent, with only `\"` and `\\` unescaped, and `Some("")` for a file field that was left empty.
 

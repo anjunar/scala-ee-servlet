@@ -1,0 +1,39 @@
+  -- an engine that cannot block; the deployment's limit 16, the server's 10 MiB
+  raised in front to 32 for /media: 30 bytes read, 33 refused
+  status 200; events head 200 length=13 | body 13 | end
+  body 'read 30 bytes'
+  error listener: RequestTooBigException: the request body exceeds 32 bytes
+  status 413; events head 413 length=0 | end
+  lowered in front to 4 for /small: 5 bytes refused
+  error listener: RequestTooBigException: the request body exceeds 4 bytes
+  status 413; events head 413 length=0 | end
+  not set in front: the deployment's 16
+  status 200; events head 200 length=13 | body 13 | end
+  body 'read 16 bytes'
+  error listener: RequestTooBigException: the request body exceeds 16 bytes
+  status 413; events head 413 length=0 | end
+  -- an engine that can block; the deployment's limit 16, the server's 10 MiB
+  raised in front to 32 for /media: 30 bytes read, 33 refused
+  status 200; events head 200 length=13 | body 13 | end
+  body 'read 30 bytes'
+  error listener: RequestTooBigException: the request body exceeds 32 bytes
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  lowered in front to 4 for /small: 5 bytes refused
+  error listener: RequestTooBigException: the request body exceeds 4 bytes
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  not set in front: the deployment's 16
+  status 200; events head 200 length=13 | body 13 | end
+  body 'read 16 bytes'
+  error listener: RequestTooBigException: the request body exceeds 16 bytes
+  status 413; events head 413 length=22 | body 22 | end
+  headers Content-Type: text/plain;charset=UTF-8
+  body '413 Content Too Large<a>'
+  -- the server's limit 8, below the deployment's 16
+  error listener: RequestTooBigException: the request body exceeds 8 bytes
+  status 413; events head 413 length=0 | end
+  status 200; events head 200 length=13 | body 13 | end
+  body 'read 30 bytes'

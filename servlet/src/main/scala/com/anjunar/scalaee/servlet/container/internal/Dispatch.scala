@@ -357,7 +357,9 @@ private[container] final class ServletInitialHandler(manager: DeploymentManager,
           s"servlet ${servlet.name} is @Streaming and needs contract A, which this exchange cannot give (docs/ARCHITECTURE.md 7.3; on WebAssembly, ServerOptions.DirectStyle gives it)"))
       else
         val buffered = !servlet.streaming && servlet.bufferRequestBody.orElse(info.bufferRequestBodies).getOrElse(!exchange.canBlock)
-        exchange.maxEntitySize = math.min(exchange.maxEntitySize, info.maxEntitySize)
+        // A limit that a handler in front set for this request stays: the Anjunar stack raises it for media uploads
+        // (A-S1). Otherwise the deployment's and the server's both apply.
+        if !exchange.maxEntitySizeSet then exchange.maxEntitySize = math.min(exchange.maxEntitySize, info.maxEntitySize)
         val hasBody = exchange.requestContentLength.exists(_ > 0) || exchange.requestHeaders.contains("Transfer-Encoding")
         if buffered && hasBody then
           exchange.dispatch()

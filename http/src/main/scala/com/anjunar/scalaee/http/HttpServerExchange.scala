@@ -133,8 +133,16 @@ final class HttpServerExchange private[http] (
   private var transform: BodyTransform   = null
   private var transforming               = false
 
-  /** The largest request body the receiver and the input stream accept (5.3); from `ServerOptions.MaxEntitySize`. */
+  /** The largest request body the receiver and the input stream accept (5.3); from `ServerOptions.MaxEntitySize`. A
+    * handler sets it for the requests it passes on, raised or lowered; the servlet container keeps a limit set so
+    * (8.7).
+    */
   var maxEntitySize: Long = options(ServerOptions.MaxEntitySize)
+
+  /** A handler set `maxEntitySize` to other than the server's `MaxEntitySize`: the servlet container then keeps it, where
+    * it otherwise applies the smaller of its deployment's and the server's (A-S1).
+    */
+  private[scalaee] def maxEntitySizeSet: Boolean = maxEntitySize != options(ServerOptions.MaxEntitySize)
 
   def isResponseStarted: Boolean = started.get
   def isComplete: Boolean        = complete.get

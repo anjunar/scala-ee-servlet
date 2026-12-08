@@ -50,7 +50,8 @@ them. A final status is 200 to 599. Headers
 are names in any case; `get` returns an `Option`. Cookies are values (`Cookie(name, value).withHttpOnly(true)`):
 `setResponseCookie` replaces one. Attachments are typed (`AttachmentKey[T]("name")`, `getAttachment` returns an
 `Option`). A body arrives through `requestReceiver` (`receiveFullBytes` as a `Future` or with callbacks), within
-`maxEntitySize`. A handler that has more to do later calls `dispatch(handler)` or queues work with `execute(body)`:
+`maxEntitySize`, which a handler can set per request: a servlet deployment behind it keeps a limit set so, raised or
+lowered, and otherwise applies the smaller of its own and the server's. A handler that has more to do later calls `dispatch(handler)` or queues work with `execute(body)`:
 every turn of an exchange runs on the exchange's execution, never two at once (7.5).
 
 The options (`ServerOptions`, 5.5), with their defaults:

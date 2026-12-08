@@ -2,6 +2,7 @@ package com.anjunar.scalaee.servlet.tests
 
 import java.nio.charset.StandardCharsets.{ISO_8859_1, UTF_8}
 
+import com.anjunar.scalaee.http.{HttpHandler, ServerOptions}
 import com.anjunar.scalaee.http.testing.TestRequest
 import com.anjunar.scalaee.servlet.*
 import com.anjunar.scalaee.servlet.container.*
@@ -74,6 +75,38 @@ object Contracts:
       say("-- a deployment that buffers every body")
       val e = deploy(Servlets.deployment.setBufferRequestBodies(true).addServlet(Servlets.servlet("read", reading).addMapping("/read")), blocking = true)
       show(e.send(post("/read", "abc".getBytes(UTF_8))))
+    }
+
+    scenario("entity-limit-set-in-front") {
+      // A handler in front of the deployment that sets the limit for its paths decides it for them, raised or lowered:
+      // the Anjunar stack raises it for audio and e-book uploads (A-S1). Elsewhere the deployment's limit and the
+      // server's both apply, the smaller one.
+      val length = fn { (rq, rs) =>
+        val n = Iterator.continually(rq.inputStream.read()).takeWhile(_ >= 0).size
+        rs.writer.write(s"read $n bytes")
+      }
+      def front(next: HttpHandler): HttpHandler = x =>
+        if x.requestPath.startsWith("/media") then x.maxEntitySize = 32
+        else if x.requestPath.startsWith("/small") then x.maxEntitySize = 4
+        next.handleRequest(x)
+      def body(n: Int) = ("x" * n).getBytes(UTF_8)
+      for blocking <- Seq(false, true) do
+        say(s"-- an engine that ${if blocking then "can" else "cannot"} block; the deployment's limit 16, the server's 10 MiB")
+        val d = deploy(Servlets.deployment.setMaxEntitySize(16).addServlet(Servlets.servlet("length", length).addMapping("/*")),
+          blocking = blocking, front = front)
+        say("raised in front to 32 for /media: 30 bytes read, 33 refused")
+        show(d.send(post("/media/a", body(30))))
+        show(d.send(post("/media/a", body(33))))
+        say("lowered in front to 4 for /small: 5 bytes refused")
+        show(d.send(post("/small", body(5))))
+        say("not set in front: the deployment's 16")
+        show(d.send(post("/other", body(16))))
+        show(d.send(post("/other", body(17))))
+      say("-- the server's limit 8, below the deployment's 16")
+      val e = deploy(Servlets.deployment.setMaxEntitySize(16).addServlet(Servlets.servlet("length", length).addMapping("/*")),
+        front = front, configure = _.setOption(ServerOptions.MaxEntitySize, 8L))
+      show(e.send(post("/other", body(9))))
+      show(e.send(post("/media/a", body(30))))
     }
 
     scenario("contract-a-streaming") {

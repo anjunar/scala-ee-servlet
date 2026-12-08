@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (1.1.0-SNAPSHOT)
+
+* A request body limit that a handler in front of a servlet deployment sets on the exchange (`maxEntitySize`) is kept,
+  also when it is above the deployment's; before, the deployment cut it back to its own limit (A-S1 of the Anjunar
+  stack plan, which raises it for audio and e-book uploads). Without such a handler nothing changes: the smaller of the
+  deployment's and the server's limit applies.
+
 ## 1.0.0 (2026-12-08)
 
 * `scala-ee-http` (phase S1, `docs/s1/report.md`): `HttpServer` with its builder and `ServerOptions`, `HttpHandler`
