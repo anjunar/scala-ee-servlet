@@ -151,7 +151,7 @@ lazy val servletTestkit = projectMatrix
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 // scala-ee-json 1.0.0-SNAPSHOT from the local Ivy repository until the family is on Maven Central (4.4).
-lazy val jsonV = "1.0.0-SNAPSHOT"
+lazy val jsonV = "1.0.0"
 
 lazy val servletJson = projectMatrix
   .in(file("servlet-json"))
@@ -164,7 +164,7 @@ lazy val servletJson = projectMatrix
 
 // S5 (12.2): the CDI integration on CDI's API, 1.0.0-SNAPSHOT from the local Ivy repository until the family is on
 // Maven Central (4.4).
-lazy val cdiV = "1.0.0-SNAPSHOT"
+lazy val cdiV = "1.0.0"
 
 lazy val servletCdi = projectMatrix
   .in(file("servlet-cdi"))
@@ -329,9 +329,9 @@ def mapperModule(id: String, dir: String) = Project(id, file("target") / "mapper
 
 // The family's Reflection 1.0.1 since 2026-12-08 (docs/release.md section 3), its snapshot until Reflection's release
 // commit; the same version as the plug-in in project/plugins.sbt.
-lazy val mapperReflectionV = "1.0.1-SNAPSHOT"
-lazy val mapperPropertyV   = "1.0.0-SNAPSHOT"
-lazy val mapperValidationV = "1.0.0-SNAPSHOT"
+lazy val mapperReflectionV = "1.0.1"
+lazy val mapperPropertyV   = "1.0.0"
+lazy val mapperValidationV = "1.0.0"
 
 lazy val mJson = mapperModule("mJson", "json").settings(name := "scala-ee-json")
 lazy val mJsonTests = mapperModule("mJsonTests", "json-tests")

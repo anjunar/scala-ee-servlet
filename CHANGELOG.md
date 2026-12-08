@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.0.0-SNAPSHOT)
+## 1.0.0 (2026-12-08)
 
 * `scala-ee-http` (phase S1, `docs/s1/report.md`): `HttpServer` with its builder and `ServerOptions`, `HttpHandler`
   and `HandlerWrapper`, `HttpServerExchange` (status, headers, cookies, attachments, `dispatch`, `execute`, commit
