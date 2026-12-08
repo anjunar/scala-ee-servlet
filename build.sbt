@@ -327,7 +327,9 @@ def mapperModule(id: String, dir: String) = Project(id, file("target") / "mapper
     Test / unmanagedSourceDirectories    := Nil
   )
 
-lazy val mapperReflectionV = "1.0.0"
+// The family's Reflection 1.0.1 since 2026-12-08 (docs/release.md section 3), its snapshot until Reflection's release
+// commit; the same version as the plug-in in project/plugins.sbt.
+lazy val mapperReflectionV = "1.0.1-SNAPSHOT"
 lazy val mapperPropertyV   = "1.0.0-SNAPSHOT"
 lazy val mapperValidationV = "1.0.0-SNAPSHOT"
 

@@ -46,8 +46,9 @@
   `SessionContextController.enter` and leaves it when the request ends, so that invalidating a session waits for its
   asynchronous requests instead of destroying its session-scoped beans under them; a session created inside a request
   is attached to it with `attach`, so that it is active for the rest of that request (a login). First turns and
-  suspensions run inside `Contexts.unbound`; `ServletCdi.none` is removed. Reflection 1.0.1 before the publication
-  (`docs/release.md`).
+  suspensions run inside `Contexts.unbound`; `ServletCdi.none` is removed.
+* Scala EE Reflection 1.0.1 with the whole family (the owner's decision of 2026-12-08): the build and its plug-in name
+  `1.0.1-SNAPSHOT` until Reflection's release commit (`docs/release.md`).
 * The parser review's findings, fixed (`docs/parser-review/report.md`, `docs/parser-review/fixes.md`; draft 0.15). Behaviour
   that changed:
   * A body whose framing breaks while a handler reads it, through the receiver or the blocking stream, fails every later
