@@ -113,6 +113,9 @@ Checks run on the change (2026-12-08, Windows 11, GraalVM 25.0.4.1, Node 26.4.0)
   the client still writes (a reset can discard the answer). The line was restored to the golden 413; the next four
   runs passed. The case is older than this change.
 
+The review's 99 probes, run again unchanged against the 1.0.0-SNAPSHOT published from f8a3e7d (publishAllLocal
+2026-12-08 10:36): docs/parser-review/evidence/probes-after-fixes.log; what changed is in docs/parser-review/fixes.md 3.1.
+
 apiCheck against the 1.0.0-SNAPSHOT published locally from a7d354b (SCALA_EE_API_BASELINE=1.0.0-SNAPSHOT):
   The API against the baseline (none allowed):
   mima http-release: 0 problem(s), 2 excluded

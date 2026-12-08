@@ -133,6 +133,27 @@ Eight of the core's new cases and five of the container's answer differently on 
 - `chunk-extensions-80k` (F-8): Node cannot count extensions.
 - `upgrade-with-content` (F-9): both refuse with 400. The JVM then drains the declared body and keeps the connection; Node closes it.
 
+### 3.1 The review's probes, run again
+
+The review's probe project (`docs/parser-review/evidence/probe`) ran unchanged against the 1.0.0-SNAPSHOT published from `f8a3e7d`. Its log is `docs/parser-review/evidence/probes-after-fixes.log`, next to the review's `probes.log`. Of the 99 probes, these answer differently now:
+
+| Probes | Before the fixes | After |
+|---|---|---|
+| F1-a, F1-b, F1-c, F1-d, F1-f, F1-h | the read fails, then the smuggled request is answered too; the connection stays open | one answer with `Connection: close`; the connection closes |
+| F2: `admin//../x`, `a/..;/b`, `a/.;/b`, `a/%2e%2e;/b`, `a/;p/b`, `%01`, `%0D%0A`, `%7F`, `%E2%82`, `%C0%AE`, `%FF` | 200 | 400, closed |
+| F2: `//x//y//`, `a;jsessionid=1/b` | 200, the decoded path as sent | 200, decoded path `/core/echo/x/y/` and `/core/echo/a/b` |
+| F3: `//WEB-INF`, `public/..//WEB-INF` | 200 "WEB-INF SECRET" | 404 |
+| F3: `//private` | 200 "PRIVATE SECRET" | 403, the filter applies |
+| F3: `PRIVATE`, `private.`, `WEB-INF.`, `PROTEC~1`, `protec~1` | 200, the secret | 404 |
+| F3: `/app/paths//x`; `/app/x//../paths/y` | path info `//x`; 404 | path info `/x`; 400, closed |
+| F4-a to F4-d (the absolute form) | 200, the host from `Host` | 400, closed |
+| F9-a; F9-b and F9-c | 101 | 400 and closed; 400, the connection kept (the framing is intact) |
+| F5-a, F5-b | `Content-Length: -1` written; `102` written as the final status | 500, and the pipelined request is answered correctly |
+| F6 | heap 3 MiB, 204 MiB with the 20 heads, 3 MiB | 3 MiB, 5 MiB, 3 MiB |
+| F8 | 200, all 8 MB of extensions read | the server refuses after 64 KiB and closes; the probe, still writing its 8 MB, gets a reset and sees no answer |
+
+F8's missing answer is the client's view of the reset: the engine closes in stages, but stops draining after 256 KiB. The wire case `chunk-extensions-80k` sends 80 KiB and gets the 400. Every other probe answers as before, F7's 35 strict refusals among them.
+
 ## 4. What is left
 
 - **Body rate.** There is no minimum rate for a body. On the JVM the request timeout, 300 s by default, now bounds the whole body; a very slow, large upload needs a larger `RequestTimeout`.
@@ -140,7 +161,6 @@ Eight of the core's new cases and five of the container's answer differently on 
 - **Upgrade with `Expect: 100-continue`** is refused, not answered with 100 then 101.
 - **A servlet upgrade without the client's `Upgrade` header** stays a 500: it is the application's error, not the client's.
 - **Leading zeros in a chunk size** stay refused (the review's optional item); since F-1, a disagreement ends in 400 and a closed connection.
-- **The review's probe project** (`docs/parser-review/evidence/probe`) can be run against the new snapshot for an after-fix log; the wire cases above already carry its probes.
 
 ## 5. The proxy rule
 
