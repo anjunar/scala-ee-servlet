@@ -132,6 +132,8 @@ final class HttpServerExchange private[http] (
   private val attachments               = mutable.HashMap.empty[AttachmentKey[?], Any]
   private var transform: BodyTransform   = null
   private var transforming               = false
+  private var sent                       = 0L
+  private var bodyless                   = false
 
   /** The largest request body the receiver and the input stream accept (5.3); from `ServerOptions.MaxEntitySize`. A
     * handler sets it for the requests it passes on, raised or lowered; the servlet container keeps a limit set so
@@ -157,6 +159,12 @@ final class HttpServerExchange private[http] (
   def isRequestBodyStarted: Boolean = bodyStarted
   def canBlock: Boolean          = connection.canBlock
   def isBlocking: Boolean        = blocking != null
+
+  /** The bytes of the response body handed to the engine so far, after a transformation such as gzip: what an access
+    * log writes (1.1, the Anjunar stack audit's A-S3; Undertow's `getResponseBytesSent`). Neither the head nor the
+    * chunked framing; 0 for a response that has no body on the wire (to `HEAD`, 1xx, 204, 304) and for an upgrade.
+    */
+  def responseBytesSent: Long = sent
 
   def requestReceiver: Receiver = new Receiver(this)
   def responseSender: Sender    = new Sender(this)
@@ -242,7 +250,9 @@ final class HttpServerExchange private[http] (
         if transforming then
           val tail = transform.end()
           transforming = false
-          if tail.length > 0 then connection.writeBody(tail, () => connection.finish(), t => abortConnection(t))
+          if tail.length > 0 then
+            counted(tail.length)
+            connection.writeBody(tail, () => connection.finish(), t => abortConnection(t))
           else connection.finish()
         else connection.finish()
       catch case NonFatal(t) => abortConnection(t)
@@ -290,13 +300,23 @@ final class HttpServerExchange private[http] (
 
   /** A part of the body, through the transformation when one applies. */
   private[http] def writeBody(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
-    if !transforming then connection.writeBody(bytes, done, error)
+    if !transforming then
+      counted(bytes.length)
+      connection.writeBody(bytes, done, error)
     else
       val out = transform.part(bytes)
-      if out.length == 0 then done() else connection.writeBody(out, done, error)
+      if out.length == 0 then done()
+      else
+        counted(out.length)
+        connection.writeBody(out, done, error)
+
+  /** Counts body bytes as they are handed to the engine, on the exchange's execution (5.1, rule 4). */
+  private def counted(n: Long): Unit = if !bodyless then sent += n
 
   private[http] def writeResource(resource: Resource, offset: Long, length: Long, done: () => Unit, error: Throwable => Unit): Unit =
-    if !transforming then connection.writeResource(resource, offset, length, done, error)
+    if !transforming then
+      counted(length)
+      connection.writeResource(resource, offset, length, done, error)
     else resource.read(offset, length, bytes => writeBody(bytes, done, error), error)
 
   /** The response's `Content-Length` as the application set it: 1 to 18 digits, or the commit fails (F-10), so that a
@@ -323,6 +343,7 @@ final class HttpServerExchange private[http] (
         i -= 1
       val declared0 = if upgrade then scala.None else contentLength.orElse(declaredLength)
       transforming = transform != null && !upgrade && transform.begin(this, declared0)
+      bodyless = upgrade || requestMethod == Methods.Head || status < 200 || status == 204 || status == 304
       if !responseHeaders.contains(Headers.Date) then
         responseHeaders.put(Headers.Date, HttpDate.current(connection.scheduler.now()))
       // A transformed body has a length nobody knows in advance: chunked.

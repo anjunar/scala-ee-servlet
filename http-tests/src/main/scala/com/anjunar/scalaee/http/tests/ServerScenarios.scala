@@ -134,3 +134,53 @@ object ServerScenarios:
       idle.shutdown()
       say(s"shut down with nothing running: completed ${idle.awaitShutdown.value.map(_.isSuccess)}")
     }
+
+    scenario("access-log") {
+      val lines = scala.collection.mutable.ArrayBuffer.empty[String]
+      def logged(pattern: String = AccessLogHandler.Combined)(h: HttpHandler): InMemoryEngine =
+        server(new AccessLogHandler(h, line => lines += line, pattern, x => x.requestHeaders.get("X-User")))
+      def show(label: String): Unit =
+        say(s"$label:")
+        lines.foreach(l => say(s"  $l"))
+        lines.clear()
+      val hello = logged()(x => x.responseSender.send("hello"))
+      hello.send(get("/a/b%20c?x=1&y=2", "Referer" -> "http://example.com/start", "User-Agent" -> "agent/1.0", "X-User" -> "alice"))
+      show("combined, a GET with a query, a referrer, an agent and a user")
+      hello.send(TestRequest(Methods.Head, "/a", Seq("Host" -> "localhost")))
+      hello.send(TestRequest(Methods.Post, "/form", Seq("Host" -> "localhost", "Content-Length" -> "0"), protocol = "HTTP/1.0"))
+      show("combined, HEAD (no body on the wire), and POST over HTTP/1.0")
+      logged("common")(x => { x.statusCode = 404; x.endExchange() }).send(get("/missing"))
+      logged(AccessLogHandler.Common)(x => { x.statusCode = 304; x.endExchange() }).send(get("/cached"))
+      logged("common")(_ => throw new IllegalStateException("broken")).send(get("/broken"))
+      show("common: 404 without a body, 304, a handler that throws")
+      val all = logged("%a|%h|%A|%p|%v|%m|%U|%q|%H|%r|%s|%b|%B|%D|%T|%t|%u|%l|%{i,Accept}|%{o,X-Out}|%{c,theme}|%{c,none}|100%%") { x =>
+        x.responseHeaders.put("X-Out", "out")
+        x.responseSender.send("12345")
+      }
+      all.send(TestRequest(Methods.Get, "/all?q", Seq("Host" -> "example.org:8080", "Accept" -> "text/plain", "Cookie" -> "session=abc; theme=dark", "X-User" -> "bob")))
+      show("every token")
+      // A request the engine refuses before any handler is not logged, as with Undertow.
+      say(s"two Host fields: ${all.send(get("/all", "Host" -> "example.org")).status} from the engine, ${lines.size} line(s)")
+      val slow = logged("%s %D %T %t")(x => { x.dispatch(); x.scheduler.schedule(2500)(() => x.execute(x.responseSender.send("late"))) })
+      slow.send(get("/slow"))
+      say(s"before the answer: ${lines.size} line(s)")
+      slow.scheduler.advance(2500)
+      show("an answer 2.5 s later: %D, %T and %t of the request's start")
+      logged("\"%{i,User-Agent}\" %U")(x => x.endExchange())
+        .send(get("/quote", "User-Agent" -> "a\"b\\c\tdé \"forged\" 200"))
+      show("escaped: a quote, a backslash, a tab, a byte above 127")
+      val text = "The quick brown fox jumps over the lazy dog. " * 40
+      logged("%B")(new EncodingHandler(x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.responseSender.send(text) }))
+        .send(get("/gz", "Accept-Encoding" -> "gzip"))
+      val compressed = lines.headOption.flatMap(_.toLongOption).getOrElse(-1L)
+      lines.clear()
+      check(s"gzip: %B counts the compressed bytes (fewer than the ${text.length} of the text)", compressed > 0 && compressed < text.length)
+      val resources = ResourceManager.inMemory(Map("/r.txt" -> text1000.getBytes(UTF_8)), Start)
+      logged("%s %b")(x => x.responseSender.send(resources.getResource("/r.txt").get)).send(get("/r.txt"))
+      logged("%s %b")(x => {
+        val s = x.responseSender
+        s.send("one,".getBytes(UTF_8), () => s.send("two,".getBytes(UTF_8), () => s.send("three"), (_: Throwable) => ()), (_: Throwable) => ())
+      }).send(get("/parts"))
+      show("a resource of 1000 bytes; a body in three parts")
+      Seq("%", "%z", "%{x,Foo}", "%{i,Foo", "%{i}").foreach(p => throws(s"the pattern '$p'")(new AccessLogHandler(x => x.endExchange(), _ => (), p)))
+    }

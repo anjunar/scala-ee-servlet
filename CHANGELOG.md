@@ -27,6 +27,11 @@
 * Servlet CDI: `DeploymentCustomizer` and `HttpServerCustomizer` gain `priority` (0 by default); the automatic start
   applies them by priority, smaller first, then by the full name of the bean class, where 1.0 named no order. An
   `HttpServerCustomizer` puts handlers in front of the deployment with `builder.wrapHandler` (A-S2).
+* `AccessLogHandler` and `AccessLogReceiver` in `http.handlers`: a line per request when its exchange completes, in
+  Apache's common or combined format or a pattern of Undertow's short tokens, to a receiver the application gives (A-S3
+  of the Anjunar stack plan). `%D` is milliseconds, as Undertow's; `%t` is in UTC; `%u` comes from a function, since
+  the core knows no user. `HttpServerExchange.responseBytesSent` counts the bytes of the body handed to the engine,
+  after gzip, for `%b`.
 * Fixed: on the JVM, `HttpServer.stop()` called from a handler could let the process end at once, without waiting for
   the running exchanges, because its thread inherited the daemon status of the handler's virtual thread. The wire
   case `wire/shutdown-waits-for-a-running-exchange` checks it. This fix and the next two are in 1.0.1 too.

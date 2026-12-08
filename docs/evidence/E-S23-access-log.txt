@@ -1,0 +1,81 @@
+E-S23: an access log (draft 0.19, 2026-12-08)
+
+Source: A-S3 of IdeaProjects/ANJUNAR-STACK-PLAN.md ("An access log", audit 4: "Access log missing"; the application
+has none today behind Caddy). Built under the owner's delegation ("Kläre so viel wie möglich selbst ... nur wenn es
+wirklich harte entscheidungen sind bitte fragen"); the design choices are listed at the end.
+
+What is built (scala-ee-http, 1.1)
+
+* `com.anjunar.scalaee.http.handlers.AccessLogHandler(next, receiver, pattern = AccessLogHandler.Combined,
+  user = _ => None)` and the trait `AccessLogReceiver` (`logMessage(message)`), after Undertow's. The handler adds a
+  completion listener to each exchange and hands one line to the receiver when the exchange completes: ended, aborted
+  or upgraded. The pattern is parsed once, when the handler is made; an unknown token throws there.
+* Tokens: `%h %a %A %p %v %m %U %q %H %r %s %b %B %D %T %t %u %l`, `%{i,Name}`, `%{o,Name}`, `%{c,Name}`, `%%`, and the
+  words `common` and `combined`. Values from the request are written with `"` and the backslash escaped and every
+  character outside printable ASCII as \xNN (\uNNNN above 0xFF).
+* `HttpServerExchange.responseBytesSent`: the bytes of the body handed to the engine, after a transformation such as
+  gzip, counted where the exchange hands a body to its connection (`writeBody`, `writeResource`, the transform's tail
+  in `endExchange`). 0 for a response with no body on the wire: `HEAD`, 1xx, 204, 304, an upgrade.
+* `HttpDate.accessLog` (private to the core): `[06/Dec/2026:00:00:00 +0000]`.
+
+The conformance scenario access-log (http-tests/golden/access-log.log), on the in-memory engine with the manual clock:
+the same lines on HotSpot, a native image and Node.js linked to JavaScript and to WebAssembly (conformanceCheck):
+
+    combined, a GET with a query, a referrer, an agent and a user:
+      192.0.2.1 - alice [06/Dec/2026:00:00:00 +0000] "GET /a/b%20c?x=1&y=2 HTTP/1.1" 200 5 "http://example.com/start" "agent/1.0"
+    combined, HEAD (no body on the wire), and POST over HTTP/1.0:
+      192.0.2.1 - - [06/Dec/2026:00:00:00 +0000] "HEAD /a HTTP/1.1" 200 - "-" "-"
+      192.0.2.1 - - [06/Dec/2026:00:00:00 +0000] "POST /form HTTP/1.0" 200 5 "-" "-"
+    error listener: IllegalStateException: broken
+    common: 404 without a body, 304, a handler that throws:
+      192.0.2.1 - - [06/Dec/2026:00:00:00 +0000] "GET /missing HTTP/1.1" 404 -
+      192.0.2.1 - - [06/Dec/2026:00:00:00 +0000] "GET /cached HTTP/1.1" 304 -
+      192.0.2.1 - - [06/Dec/2026:00:00:00 +0000] "GET /broken HTTP/1.1" 500 -
+    every token:
+      192.0.2.1|192.0.2.1|192.0.2.2|80|example.org|GET|/all|?q|HTTP/1.1|GET /all?q HTTP/1.1|200|5|5|0|0|[06/Dec/2026:00:00:00 +0000]|bob|-|text/plain|out|dark|-|100%
+    two Host fields: 400 from the engine, 0 line(s)
+    before the answer: 0 line(s)
+    an answer 2.5 s later: %D, %T and %t of the request's start:
+      200 2500 2 [06/Dec/2026:00:00:00 +0000]
+    escaped: a quote, a backslash, a tab, a byte above 127:
+      "a\"b\\c\x09d\xe9 \"forged\" 200" /quote
+    gzip: %B counts the compressed bytes (fewer than the 1800 of the text): ok
+    a resource of 1000 bytes; a body in three parts:
+      200 1000
+      200 13
+    the pattern '%': throws IllegalArgumentException (access log pattern '%': it ends with %)
+    the pattern '%z': throws IllegalArgumentException (access log pattern '%z': unknown token %z)
+    the pattern '%{x,Foo}': throws IllegalArgumentException (access log pattern '%{x,Foo}': %{x,Foo} is not %{i,Name}, %{o,Name} or %{c,Name})
+    the pattern '%{i,Foo': throws IllegalArgumentException (access log pattern '%{i,Foo': a %{ without })
+    the pattern '%{i}': throws IllegalArgumentException (access log pattern '%{i}': %{i} is not %{i,Name}, %{o,Name} or %{c,Name})
+
+Undertow, read in its class file (undertow-core 2.4.3.Final, io/undertow/util/DateUtils$3): the common log date is a
+SimpleDateFormat "[dd/MMM/yyyy:HH:mm:ss Z]" without a time zone set, so Undertow writes %t in the JVM's default zone.
+Recorded in docs/differences-from-undertow.md 1.2.
+
+Design choices taken under the delegation
+
+* Undertow's names and short tokens, so that a pattern of the application's Undertow days carries over; its long
+  forms, %I (thread) and %S (session) are left out: the first is a second spelling, the thread name means nothing on
+  Node.js, and the session id in a log is a credential in a file.
+* %D in milliseconds, as Undertow's (Apache's counts microseconds): the pattern is Undertow's language.
+* %t in UTC: the core has no time zones (java.time needs a further library on Scala.js, 5.2), and a log in UTC needs
+  no zone to be read.
+* No receiver in the core: the forbidden-API scan keeps console I/O out of shared code (4.2), and files and rotation
+  are the application's logging. A function String => Unit converts to the receiver.
+* %u from a function: the core knows no user; behind a servlet deployment it is the attachment
+  `Authentication.Key`, as the guide shows.
+* Bytes counted when handed to the engine, not when the socket took them: one counter per exchange on the path every
+  body passes, without a callback per write. A write that fails after the hand-over is counted.
+* A request the engine refuses before any handler (a malformed head, 400) is not logged, as with Undertow.
+
+Checks run on the change (2026-12-08, ending 18:16 local, on all cores, no load-run lock), all PASS:
+
+  conformanceCheck (HotSpot, native image, Node.js JavaScript and WebAssembly; 36 scenarios)
+  wireCheck (159 cases), tlsCheck (17 cases), undertowCheck (73 of 159 differ, all listed)
+  servletConformanceCheck, servletCdiConformanceCheck, servletCdiValidateCheck, servletCdiCheck
+  apiCheck against 1.0.0 (MiMa and TASTy-MiMa: the new members are additions)
+  forbiddenApiCheck, sourceScan, pilotCheck (41 + 8 tests), servletWireCheck, fuzzCheck (0 findings)
+
+  The first run failed forbiddenApiCheck: the byte counter was a volatile field, and shared code has none (5.1, rule
+  4). It is a plain field now, written and read on the exchange's execution; the checks after it ran again.

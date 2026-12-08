@@ -72,6 +72,30 @@ object HttpDate:
     b.append(" GMT")
     b.toString
 
+  /** The time of a request in an access log, Apache's `%t`: `[06/Nov/1994:08:49:37 +0000]`, in UTC, as the core knows
+    * no time zones (5.2). For `AccessLogHandler` (1.1).
+    */
+  private[http] def accessLog(epochMillis: Long): String =
+    val seconds  = Math.floorDiv(epochMillis, 1000L)
+    val days     = Math.floorDiv(seconds, 86400L)
+    val secOfDay = (seconds - days * 86400L).toInt
+    val (y, m, d) = civilFromDays(days)
+    val b = new java.lang.StringBuilder(28)
+    b.append('[')
+    two(b, d)
+    b.append('/').append(Months(m - 1)).append('/')
+    val ys  = y.toString
+    var pad = 4 - ys.length
+    while pad > 0 do { b.append('0'); pad -= 1 }
+    b.append(ys).append(':')
+    two(b, secOfDay / 3600)
+    b.append(':')
+    two(b, secOfDay / 60 % 60)
+    b.append(':')
+    two(b, secOfDay % 60)
+    b.append(" +0000]")
+    b.toString
+
   private def month(s: String): Int = Months.indexOf(s) + 1
 
   private def num(s: String): Int =

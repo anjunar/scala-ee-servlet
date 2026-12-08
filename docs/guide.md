@@ -70,8 +70,23 @@ The options (`ServerOptions`, 5.5), with their defaults:
 
 The handlers of 5.4: `PathHandler`, `RoutingHandler`, `ResourceHandler` with `ResourceManager.directory(path)`,
 `ResponseCodeHandler`, `RedirectHandler`, `SessionHandler`, `EncodingHandler` (gzip), `ProxyPeerAddressHandler`
-(addresses from `X-Forwarded-*` of trusted peers only) and `GracefulShutdownHandler`. HTTPS is a listener:
-`addHttpsListener(8443, host, TlsConfiguration.pem(chain, key))`, the same certificate on every host (6.2, 6.3).
+(addresses from `X-Forwarded-*` of trusted peers only), `GracefulShutdownHandler` and, since 1.1, `AccessLogHandler`.
+HTTPS is a listener: `addHttpsListener(8443, host, TlsConfiguration.pem(chain, key))`, the same certificate on every
+host (6.2, 6.3).
+
+An access log (1.1, 5.4) is a handler outermost, writing a line per request when it completes. The receiver is yours,
+a logger or the console:
+
+```scala
+HttpServer.builder
+  .setHandler(deployment)
+  .wrapHandler(next => new AccessLogHandler(next, line => logger.info(line)))   // Apache's combined format
+```
+
+`AccessLogHandler.Common`, `"common"`, `"combined"` or a pattern of Undertow's short tokens (`%h %u %t "%r" %s %b %D`,
+`%{i,Referer}`, `%{o,Content-Type}`, `%{c,theme}`) choose the line; `%D` is milliseconds, as Undertow's, and `%t` is
+in UTC. For `%u` give `user`; behind a servlet deployment:
+`user = x => x.getAttachment(Authentication.Key).map(_.principal.name)`.
 
 ## 3. Servlets
 
