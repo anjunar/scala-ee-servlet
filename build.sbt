@@ -40,18 +40,56 @@
 //   undertowCheck      S6: the wire client against Undertow's core with the same routes; differences in http-tests/undertow/
 //   idleBenchCheck     S6: B-S6, memory of 10,000 idle kept-alive connections, ours and Undertow's (target/s6/bench)
 //   mapperSnapshot, mapperSuiteCheck  the mapper's suite on WebAssembly (S4, R-S2)
+//   apiCheck           S7: MiMa and TASTy-MiMa on the published modules (project/ApiCheck.scala, api-check/exclusions.txt)
+//   pilotCheck         S7: the pilot, the application's handlers and MCP servlets with their specs (pilot/, A-S8)
+//
+// Release (docs/release.md): the version is in version.sbt; `publishAllLocal` publishes the twelve published rows to
+// the local Ivy repository, `publishAllSigned` stages them signed for Maven Central, which only the owner runs.
 
+import com.jsuereth.sbtpgp.PgpKeys.gpgCommand
 import org.scalajs.linker.interface.{ESVersion, ModuleKind, OutputPatterns}
 
 lazy val scalaV = "3.9.0"
 
-ThisBuild / organization := "com.anjunar"
-ThisBuild / version      := "1.0.0-SNAPSHOT"
-ThisBuild / scalaVersion := scalaV
+ThisBuild / organization         := "com.anjunar"
+ThisBuild / organizationName     := "Anjunar"
+ThisBuild / organizationHomepage := Some(uri("https://github.com/anjunar"))
+// The metadata of the published POMs, as in the siblings: the repository's address on GitHub, its author, and the
+// licence of the file LICENSE, MIT, the owner's choice for every member of the family (2026-12-05). No e-mail address is
+// published. The version is in version.sbt.
+ThisBuild / description   := "Scala EE Servlet: an HTTP core and a servlet container for Scala 3 on the JVM, in a native image and on Node.js."
+ThisBuild / homepage      := Some(uri("https://github.com/anjunar/scala-ee-servlet"))
+ThisBuild / scmInfo       := Some(ScmInfo(uri("https://github.com/anjunar/scala-ee-servlet"), "scm:git:https://github.com/anjunar/scala-ee-servlet.git"))
+ThisBuild / developers    := List(Developer("anjunar", "Patrick Bittner", "", uri("https://github.com/anjunar")))
+ThisBuild / licenses      := List(License.MIT)
+// Maven Central as in the siblings: a release's `publishSigned` stages into target/sona-staging; the owner uploads the
+// bundle. Nothing here runs without the owner.
+ThisBuild / pomIncludeRepository := { _ => false }
+ThisBuild / publishMavenStyle    := true
+ThisBuild / publishTo := {
+  if (isSnapshot.value) Some("central-snapshots" at "https://central.sonatype.com/repository/maven-snapshots/")
+  else localStaging.value
+}
+// Signing with the owner's GnuPG: GPG_COMMAND, else the Windows default installation, else gpg on the PATH.
+Global / gpgCommand := {
+  val windowsDefault = file("C:/Program Files/GnuPG/bin/gpg.exe")
+  sys.env.get("GPG_COMMAND")
+    .orElse(if (windowsDefault.exists()) Some(windowsDefault.getAbsolutePath) else None)
+    .getOrElse("gpg")
+}
+ThisBuild / versionScheme := Some("early-semver")
+ThisBuild / scalaVersion  := scalaV
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked")
-ThisBuild / licenses     := Seq("MIT" -> url("https://opensource.org/licenses/MIT"))
 
 lazy val notPublished = Seq(publish / skip := true)
+
+// S7 (18.2): the published modules' JVM rows are compared with the release SCALA_EE_API_BASELINE names (MiMa's plug-in
+// resolves it; `apiCheck` runs MiMa and TASTy-MiMa on it), as in Scala EE JSON Mapper and Property. No release exists
+// before 1.0. Only on the Scala version releases are built with: another compiler writes other generic signatures.
+ThisBuild / mimaFailOnNoPrevious := false
+lazy val apiBaselineSettings = Seq(
+  mimaPreviousArtifacts := ApiCheck.releaseFor(scalaVersion.value).map(v => organization.value %% moduleName.value % v).toSet
+)
 
 /** Node.js on the JavaScript backend: CommonJS, so that `@JSImport("node:http")` and its siblings link. */
 lazy val nodeLinking = Seq(scalaJSLinkerConfig ~= (_.withModuleKind(ModuleKind.CommonJSModule)))
@@ -72,7 +110,7 @@ lazy val http = projectMatrix
   .in(file("http"))
   .withId("http")
   .settings(name := "scala-ee-http")
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 /** The Servlet API in Scala types (11). Its annotation classes carry `@reflect`, so that Reflection describes them and
@@ -87,7 +125,7 @@ lazy val servletApi = projectMatrix
     name            := "scala-ee-servlet-api",
     reflectionScope := ReflectionScope.Annotated
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 /** The container (8): deployment, discovery, mapping, filters, listeners, dispatch, request and response. */
@@ -100,7 +138,7 @@ lazy val servlet = projectMatrix
     name            := "scala-ee-servlet",
     reflectionScope := ReflectionScope.Annotated
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 // S5 (18.2): the test kit (4.1, 6.4) and the JSON helpers (12.3). Shared code on both platforms.
@@ -109,7 +147,7 @@ lazy val servletTestkit = projectMatrix
   .withId("servletTestkit")
   .dependsOn(servlet)
   .settings(name := "scala-ee-servlet-testkit")
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 // scala-ee-json 1.0.0-SNAPSHOT from the local Ivy repository until the family is on Maven Central (4.4).
@@ -120,7 +158,7 @@ lazy val servletJson = projectMatrix
   .withId("servletJson")
   .dependsOn(servletApi, http)
   .settings(name := "scala-ee-servlet-json", libraryDependencies += "com.anjunar" %% "scala-ee-json" % jsonV)
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 
@@ -146,7 +184,7 @@ lazy val servletCdi = projectMatrix
       "com.anjunar.scalaee.servlet.ServletContext"
     ).map(Seq(_))
   )
-  .jvmPlatform(scalaVersions = Seq(scalaV))
+  .jvmPlatform(scalaVersions = Seq(scalaV), settings = apiBaselineSettings)
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 // The CDI integration's conformance program (S5): an application of CDI's, its scenarios on HotSpot, in a native image
@@ -363,6 +401,56 @@ lazy val servletBench = project
     run / javaOptions ++= Seq("-Xms1g", "-Xmx1g", "-Dstdout.encoding=UTF-8")
   )
 
+// S7 (18.2): the program that runs MiMa and TASTy-MiMa for `apiCheck` (project/ApiCheck.scala), in its own JVM, copied
+// from Scala EE JSON Mapper, which copied Scala EE Property's phase 5. TASTy-MiMa reads the TASTy of Scala 3.9 and 3.10
+// only with tasty-query 1.10.0, whose own TASTy needs Scala 3.10 to compile against, so the tool is built with 3.10.1.
+// Not aggregated.
+lazy val apiCheckTool = project
+  .in(file("api-check/tool"))
+  .settings(
+    name         := "scala-ee-servlet-api-check",
+    scalaVersion := "3.10.1",
+    notPublished,
+    libraryDependencies ++= Seq(
+      "com.typesafe"  %% "mima-core"   % "1.2.1",
+      "ch.epfl.scala" %% "tasty-mima"  % "1.4.1",
+      "ch.epfl.scala" %% "tasty-query" % "1.10.0"
+    )
+  )
+
+// The API check's self-test: two versions of one fixture, incompatible in both the class files and the TASTy.
+lazy val apiFixtureV1 = project.in(file("api-check/fixtures/v1")).settings(name := "api-fixture-v1", notPublished)
+lazy val apiFixtureV2 = project.in(file("api-check/fixtures/v2")).settings(name := "api-fixture-v2", notPublished)
+
+/** S7's pilot (18.2, A-S8, docs/s7/report.md): the application's nine handlers and three MCP servlets (anjunar-stack
+  * 52314401) moved from Undertow and its servlet module onto this repository's modules, with the application's own
+  * specs of them, ported the same way. What they use of the rest of the application is a stand-in under
+  * pilot/program/src/main/scala/stubs/. Evidence, not product: not aggregated, not published; `pilotCheck` runs it.
+  * The copy itself stays out of the repository (.gitignore, the owner's decision of 2026-12-08); its result is
+  * docs/s7/evidence/pilot.patch, and without the copy this project has no sources.
+  */
+lazy val servletPilot = project
+  .in(file("pilot/program"))
+  .dependsOn(http.jvm(scalaV), servlet.jvm(scalaV), servletTestkit.jvm(scalaV))
+  .settings(
+    name         := "scala-ee-servlet-pilot",
+    scalaVersion := scalaV,
+    notPublished,
+    libraryDependencies ++= Seq(
+      "org.scalatest" %% "scalatest"    % "3.2.19" % Test,
+      "org.mockito"    % "mockito-core" % "5.23.0" % Test
+    ),
+    Test / fork := true,
+    Test / javaOptions ++= Seq("-XX:+EnableDynamicAgentLoading", "-Dstdout.encoding=UTF-8")
+  )
+
+// The published artifacts (docs/release.md): the core, the API, the container, the test kit, the JSON helpers and the
+// CDI integration, for the JVM and Scala.js.
+lazy val publishedProjects = Seq(
+  "http", "httpJS", "servletApi", "servletApiJS", "servlet", "servletJS",
+  "servletTestkit", "servletTestkitJS", "servletJson", "servletJsonJS", "servletCdi", "servletCdiJS"
+)
+
 lazy val conformanceCheck  = taskKey[Unit]("The core's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with http-tests/golden/.")
 lazy val servletConformanceCheck = taskKey[Unit]("The container's conformance program on HotSpot, a native image and Node.js (JavaScript, WebAssembly), compared with servlet-tests/golden/.")
 lazy val servletWireCheck  = taskKey[Unit]("The container's wire tests (uploads, forms, sessions, the default servlet) against the JVM's and Node's engines, compared with servlet-tests/wire/.")
@@ -389,6 +477,44 @@ lazy val root = project
   .settings(
     name := "scala-ee-servlet-root",
     notPublished,
+    addCommandAlias("publishAllLocal", publishedProjects.map(_ + "/publishLocal").mkString(";", ";", "")),
+    addCommandAlias("publishAllSigned", publishedProjects.map(_ + "/publishSigned").mkString(";", ";", "")),
+    addCommandAlias("pilotCheck", "servletPilot/testFull"),
+    // S7 (18.2): MiMa and TASTy-MiMa: the self-test, each published module against itself, against SCALA_EE_API_BASELINE.
+    ApiCheck.apiCheck := Def.uncached {
+      val conv = fileConverter.value
+      val log  = streams.value.log
+      def files(cp: Classpath): Seq[File] = cp.map(e => conv.toPath(e.data).toFile)
+      val tool = files((apiCheckTool / Runtime / fullClasspath).value)
+      val _    = (apiFixtureV1 / Compile / compile).value
+      val __   = (apiFixtureV2 / Compile / compile).value
+      val out  = (ThisBuild / baseDirectory).value / "target" / "s7" / "api"
+      // What is not API (the internal packages, the engine's seam, private[http] and the like): api-check/exclusions.txt.
+      // The fixture is compared without it, so that the self-test sees every difference.
+      val notApi   = ApiCheck.exclusions((ThisBuild / baseDirectory).value / "api-check" / "exclusions.txt")
+      val selfTest = ApiCheck.compare(tool, "fixture", (apiFixtureV1 / Compile / classDirectory).value,
+        (apiFixtureV2 / Compile / classDirectory).value, files((apiFixtureV1 / Compile / dependencyClasspath).value), Nil, out, log)
+      val modules = Seq(
+        ("http", (http.jvm(scalaV) / Compile / compile).value, (http.jvm(scalaV) / Compile / classDirectory).value,
+          files((http.jvm(scalaV) / Compile / dependencyClasspath).value), (http.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("servlet-api", (servletApi.jvm(scalaV) / Compile / compile).value, (servletApi.jvm(scalaV) / Compile / classDirectory).value,
+          files((servletApi.jvm(scalaV) / Compile / dependencyClasspath).value), (servletApi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("servlet", (servlet.jvm(scalaV) / Compile / compile).value, (servlet.jvm(scalaV) / Compile / classDirectory).value,
+          files((servlet.jvm(scalaV) / Compile / dependencyClasspath).value), (servlet.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("servlet-testkit", (servletTestkit.jvm(scalaV) / Compile / compile).value, (servletTestkit.jvm(scalaV) / Compile / classDirectory).value,
+          files((servletTestkit.jvm(scalaV) / Compile / dependencyClasspath).value), (servletTestkit.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("servlet-json", (servletJson.jvm(scalaV) / Compile / compile).value, (servletJson.jvm(scalaV) / Compile / classDirectory).value,
+          files((servletJson.jvm(scalaV) / Compile / dependencyClasspath).value), (servletJson.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq),
+        ("servlet-cdi", (servletCdi.jvm(scalaV) / Compile / compile).value, (servletCdi.jvm(scalaV) / Compile / classDirectory).value,
+          files((servletCdi.jvm(scalaV) / Compile / dependencyClasspath).value), (servletCdi.jvm(scalaV) / mimaPreviousClassfiles).value.values.toSeq)
+      )
+      val same     = modules.map { case (n, _, dir, cp, _) => ApiCheck.compare(tool, s"$n-itself", dir, dir, cp, notApi, out, log) }
+      // A released JAR without what Reflection's plug-in generates (ApiCheck.withoutGenerated).
+      val released = modules.flatMap { case (n, _, dir, cp, prev) =>
+        prev.map(f => ApiCheck.compare(tool, s"$n-release", ApiCheck.withoutGenerated(f, out / "baseline" / n), dir, cp, notApi, out, log))
+      }
+      ApiCheck.report(selfTest, same, released, notApi, scalaVersion.value, out, log)
+    },
     conformanceCheck := Def.uncached {
       val conv    = fileConverter.value
       val jvmCp   = (httpTests.jvm(scalaV) / Runtime / fullClasspath).value.map(e => conv.toPath(e.data).toFile)

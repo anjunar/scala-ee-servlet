@@ -12,3 +12,5 @@ addSbtPlugin("com.github.sbt" % "sbt-pgp" % "2.4.0")
 // Scala EE CDI's plugin, 1.0.0-SNAPSHOT, for servlet-cdi-wasm only (S4): request-scoped beans across direct style's
 // suspensions (docs/ARCHITECTURE.md 7.4). From the local Ivy repository; no product module enables it.
 addSbtPlugin("com.anjunar"  % "sbt-scala-ee-cdi" % "1.0.0-SNAPSHOT")
+// S7 (18.2): MiMa's plug-in resolves the published release the API is compared with (project/ApiCheck.scala).
+addSbtPlugin("com.typesafe" % "sbt-mima-plugin" % "1.2.1")

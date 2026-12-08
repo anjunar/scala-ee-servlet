@@ -1,0 +1,86 @@
+[info] welcome to sbt 2.1.2 (Oracle Corporation Java 25.0.4.1)
+[info] loading project definition from C:\Users\Patrick\IdeaProjects\scala-ee-servlet\project
+[info] resolving key references (72537 settings) ...
+[info] set current project to scala-ee-servlet-root (in build file:/C:/Users/Patrick/IdeaProjects/scala-ee-servlet/)
+[info] [http] compiling 1 Scala source to C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\jvm\scala-3.9.0\scala-ee-http\classes ...
+[info] [http] done compiling
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_api]: classes=42 written=0 unchanged=44 deleted=0 warnings=0 infos=3 encoded-bytes=42545 generator-ms=3003 type-infos=67 type-bytes=11663 in 3608 ms (class loader, new, layout ${OUT}/jvm/scala-3.9.0/scala-ee-servlet-api/src_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-api/resource_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-api/reflect-diagnostics/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-api/reflect-archive/com_anjunar_scala_ee_servlet_api.zip)
+[info] [reflection] info R122 com/anjunar/scalaee/servlet/AsyncContext.tasty: 35 classes are outside the selection and not described (reflectionScope Annotated, reflectionInclude, reflectionExclude, @unreflected): com.anjunar.scalaee.servlet.AsyncContext, com.anjunar.scalaee.servlet.Authentication, com.anjunar.scalaee.servlet.FilterRegistration, com.anjunar.scalaee.servlet.GenericFilter, com.anjunar.scalaee.servlet.GenericServlet, com.anjunar.scalaee.servlet.LanguageTag, com.anjunar.scalaee.servlet.Registration, com.anjunar.scalaee.servlet.RequestDispatcher, com.anjunar.scalaee.servlet.ServletContainerInitializer, com.anjunar.scalaee.servlet.ServletContextAttributeEvent, com.anjunar.scalaee.servlet.ServletContextAttributeListener, com.anjunar.scalaee.servlet.ServletContextEvent, com.anjunar.scalaee.servlet.ServletContextListener, com.anjunar.scalaee.servlet.ServletException, com.anjunar.scalaee.servlet.ServletOutputStream, com.anjunar.scalaee.servlet.ServletRegistration, com.anjunar.scalaee.servlet.ServletRequestAttributeEvent, com.anjunar.scalaee.servlet.ServletRequestAttributeListener, com.anjunar.scalaee.servlet.ServletRequestEvent, com.anjunar.scalaee.servlet.ServletRequestListener, ...
+[info] [reflection] info R122 servlet-api/src/main/scala/com/anjunar/scalaee/servlet/Request.scala:101:62: member com/anjunar/scalaee/servlet/ServletResponse#`contentType_=`(). of com.anjunar.scalaee.servlet.ServletResponse is not described: @unreflected (9.1)
+[info] [reflection] info R122 servlet-api/src/main/scala/com/anjunar/scalaee/servlet/Request.scala:106:62: member com/anjunar/scalaee/servlet/ServletResponse#`contentLength_=`(). of com.anjunar.scalaee.servlet.ServletResponse is not described: @unreflected (9.1)
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_api]: first read of 0 written files (0 bytes) in 8 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_api]: declared the output archive (58248 bytes) in 3 ms; body 3625 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet]: classes=0 written=0 unchanged=0 deleted=0 warnings=0 infos=1 encoded-bytes=31 generator-ms=900 type-infos=0 type-bytes=0 in 901 ms (class loader, cached, layout ${OUT}/jvm/scala-3.9.0/scala-ee-servlet/src_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet/resource_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet/reflect-diagnostics/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet/reflect-archive/com_anjunar_scala_ee_servlet.zip)
+[info] [reflection] info R122 com/anjunar/scalaee/servlet/container/DeploymentException.tasty: 24 classes are outside the selection and not described (reflectionScope Annotated, reflectionInclude, reflectionExclude, @unreflected): com.anjunar.scalaee.servlet.container.DeploymentException, com.anjunar.scalaee.servlet.container.DeploymentInfo, com.anjunar.scalaee.servlet.container.DeploymentManager, com.anjunar.scalaee.servlet.container.DeploymentManager, com.anjunar.scalaee.servlet.container.DeploymentManager.State, com.anjunar.scalaee.servlet.container.DeploymentProblem, com.anjunar.scalaee.servlet.container.ErrorPage, com.anjunar.scalaee.servlet.container.FilterInfo, com.anjunar.scalaee.servlet.container.FilterMappingInfo, com.anjunar.scalaee.servlet.container.FilterMappingInfo, com.anjunar.scalaee.servlet.container.FilterMappingInfo.Target, com.anjunar.scalaee.servlet.container.HttpServletRequestHandle, com.anjunar.scalaee.servlet.container.InitializerInfo, com.anjunar.scalaee.servlet.container.InstanceFactory, com.anjunar.scalaee.servlet.container.InstanceFactory, com.anjunar.scalaee.servlet.container.InstanceHandle, com.anjunar.scalaee.servlet.container.ListenerInfo, com.anjunar.scalaee.servlet.container.RequestSetupAction, com.anjunar.scalaee.servlet.container.ServletContainer, com.anjunar.scalaee.servlet.container.ServletInfo, ...
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet]: first read of 0 written files (0 bytes) in 0 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet]: declared the output archive (511 bytes) in 0 ms; body 903 ms
+[info] [servletPilot] compiling 2 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\jvm\scala-3.9.0\scala-ee-servlet-pilot\classes ...
+[info] [servletPilot] done compiling
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by scala.runtime.LazyVals$ (file:/C:/Users/Patrick/.sbt/boot/scala-3.9.0/lib/scala-library.jar)
+WARNING: Please consider reporting this to the maintainers of class scala.runtime.LazyVals$
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::objectFieldOffset has been called by scala.runtime.LazyVals$ (file:/C:/Users/Patrick/.sbt/boot/scala-3.9.0/lib/scala-library.jar)
+WARNING: Please consider reporting this to the maintainers of class scala.runtime.LazyVals$
+WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
+[info] ClientAssetHandlerSpec:
+[info] ContentSecurityPolicySpec:
+[info] - the policy refuses foreign and inline scripts, allows the selected provider frames and reports to the server
+[info] - nothing may be framed except a PDF in the site's own e-book reader
+[info] - only documents carry the policy, reporting until it is switched on
+[info] ApiRequestGuardSpec:
+[info] - reads are never refused, wherever they come from
+[info] - a browser's write from the site itself passes
+[info] - writes from other sites are refused, including sibling subdomains
+[info] - clients that are no browsers send neither header and are not affected
+[info] - only endpoints anybody may call get the small body limit
+[info] - only MP3 and PDF uploads get the large body limits
+[info] SsrPageHandlerSpec:
+[info] - fingerprinted bundles are immutable, everything else is revalidated
+[info] ApiRequestGuardIntegrationSpec:
+[info] - a write from the site itself reaches the API, one from another site does not
+[info] - endpoints anybody may call refuse large bodies, the others keep the upload limit
+[info] - the registration challenge refuses a body before it can reach RESTEasy
+[info] - crawlers may load API answers but keep them out of the index, images excepted
+[McpEndpoint] MCP access denied ({} {}): {} 401 invalid_token request: no single bearer header
+[info] HttpRoutingSpec:
+[info] - request paths map to the application routes
+[info] - the shared ACME webroot serves a token without a file extension
+[info] - a configured public origin wins over request and forwarded headers
+[McpEndpoint] MCP access denied ({} {}): {} 403 access_denied request: connection belongs to another site than the address
+[info] - forwarded headers are ignored unless the proxy is trusted
+[info] - a trusted proxy supplies scheme and host from the first forwarded value
+[info] - a missing host header falls back to localhost and the server port
+[info] - known alias hosts redirect browser navigation to the tenant's public origin
+[info] - behind a trusted proxy the forwarded host chooses the site and an alias is redirected
+[info] - a request target that starts with // answers 404 and is never redirected
+[info] - JayCan's previous public host redirects to the renamed public address
+[info] - the SSR runtime's loopback calls are served even when loopback is one of the tenant's hosts
+[info] TenantHandlerSpec:
+[info] - the edge publishes tenant, origin, site name, features and whether it is the operator's site
+Java HotSpot(TM) 64-Bit Server VM warning: Sharing is only supported for boot loader classes because bootstrap classpath has been appended
+[SsrPageHandler] SSR request failed for test: java.lang.IllegalStateException: rendering failed
+[info] - a page renders while its REST request is answered, and with a session neither pages nor failures are kept
+[info] - a page without a session carries no cache rule and differs by user agent
+[info] - only GET and HEAD reach a page: other methods get 405, HEAD gets the headers without the page
+[info] - a rendered page carries a page's security headers, CSP included
+[info] - pages hold no worker thread: two workers answer eight pages whose service calls reach the same server
+[info] McpServletsPilotSpec:
+[info] - protected resource metadata, without authentication, names the resource and the issuer
+[info] - a call without a bearer token gets the challenge that names the metadata and every scope
+[info] - an authorized call reaches the JSON-RPC handler with its body
+[info] - method, content type, accept and size are checked after the token
+[info] - duplicate protocol version headers are a typed problem
+[info] - a foreign host, a foreign origin and forged routing headers are refused at the edge
+[info] - a site's own address serves the connector for that site's connection only
+[info] - the bridge takes a form from the authorization server and answers JSON
+[info] - everything else goes to the application's own handlers
+[info] - without a configuration the connector is not there
+[info] Run completed in 2 seconds, 86 milliseconds.
+[info] Total number of tests run: 41
+[info] Suites: completed 8, aborted 0
+[info] Tests: succeeded 41, failed 0, canceled 0, ignored 0, pending 0
+[info] All tests passed.
+[info] passed: total 8, failed 0, errors 0, passed 8, cached 0
+[success] elapsed time: 15 s, cache 43%, 16 disk cache hits, 21 onsite tasks

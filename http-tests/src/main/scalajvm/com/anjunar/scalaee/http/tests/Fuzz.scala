@@ -83,9 +83,8 @@ object Fuzz:
     * `Connection: close`, a refusal or a timeout (all two seconds or less here).
     */
   def one(port: Int, bytes: Array[Byte], halfClose: Boolean = true): Outcome =
-    val s = new Socket()
+    val s = connect(port)
     try
-      s.connect(new InetSocketAddress("127.0.0.1", port), 5000)
       try
         s.getOutputStream.write(bytes)
         s.getOutputStream.flush()
@@ -97,6 +96,30 @@ object Fuzz:
       Outcome(rs.map(_.status), raw.closed, if head then None else rest)
     finally
       s.close()
+
+  /** Connects that found no free ephemeral port and waited for one: the machine's port pool, not the engine. */
+  val portWaits = new AtomicInteger
+
+  /** A connection to the server. A `BindException` comes from the client's own port pool (16,384 ports on Windows,
+    * shared with every other program and test on the machine, each closed loopback connection in TIME_WAIT for 120 s)
+    * before a byte reaches the server, so the case waits a second and connects again, up to a minute.
+    */
+  private def connect(port: Int): Socket =
+    var attempt = 0
+    var socket: Socket = null
+    while socket == null do
+      val s = new Socket()
+      try
+        s.connect(new InetSocketAddress("127.0.0.1", port), 5000)
+        socket = s
+      catch
+        case e: java.net.BindException =>
+          s.close()
+          attempt += 1
+          if attempt > 60 then throw e
+          if attempt == 1 then portWaits.incrementAndGet()
+          Thread.sleep(1000)
+    socket
 
   def run(cases: Int, seed: Long, out: String): Unit =
     val ok = try fuzz(cases, seed, out) catch case NonFatal(t) => { t.printStackTrace(); false }
@@ -169,6 +192,7 @@ object Fuzz:
       s"exceptions reported to the error listener (other than the refusals, HttpStatusException): ${if errors.isEmpty then "none" else errors.asScala.map((k, v) => s"$k=${v.get}").mkString(" ")}",
       s"a plain request afterwards: ${if sane then "200, closed" else after.toString}",
       s"open connections afterwards: $open",
+      s"connects that waited for a free ephemeral port of the client: ${portWaits.get}",
       s"findings: ${failures.size}"
     ) ++ failures.asScala.toSeq.sortBy(_._1).take(50).map((i, f) => s"  case $i: $f") ++
       Seq(s"result: ${if failures.isEmpty && sane && open == 0 && errors.isEmpty then "PASS" else "FAIL"}")

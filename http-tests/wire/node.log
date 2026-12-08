@@ -9,6 +9,8 @@ wire/chunked-response: 200 [Transfer-Encoding: chunked] 'part 1;part 2;part 3;' 
 wire/chunked-response-http-1.0: 200 [Connection: close] 'part 1;part 2;part 3;' | closed
 wire/big-response: 200 [Content-Length: 200000] '200000 bytes' | open
 wire/answered-later: 200 [Content-Length: 14] 'answered later' | open
+wire/block-waits-for-a-later-completion: 200 [Content-Length: 12] 'cannot block' | open
+wire/block-without-completion: 200 [Content-Length: 12] 'cannot block' | open
 wire/request-timeout: 503 [Content-Length: 0] | open
 wire/handler-fails: 500 [Content-Length: 0] | open
 wire/handler-fails-after-start: no response | closed | unparsed: EOFException: the connection ended inside a chunk line

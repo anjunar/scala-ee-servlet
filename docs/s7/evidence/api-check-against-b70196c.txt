@@ -1,0 +1,45 @@
+API check (docs/ARCHITECTURE.md 18.2, phase S7): MiMa (mima-core 1.2.1) and TASTy-MiMa (1.4.1 with tasty-query 1.10.0)
+baseline: the published release 1.0.0-SNAPSHOT (SCALA_EE_API_BASELINE) (every published module of Scala EE Servlet)
+not API (api-check/exclusions.txt): --private-package=com.anjunar.scalaee.http --private-package=com.anjunar.scalaee.http.handlers --private-package=com.anjunar.scalaee.http.session --private-package=com.anjunar.scalaee.http.testing --private-package=com.anjunar.scalaee.servlet.container --private-package=com.anjunar.scalaee.servlet.testkit --private-package=com.anjunar.scalaee.servlet.cdi --exclude=com\.anjunar\.scalaee\.http\.internal\..* --exclude=com\.anjunar\.scalaee\.servlet\.container\.internal\..* --exclude=com\.anjunar\.scalaee\.servlet\.cdi\.internal\..* --exclude=com\.anjunar\.scalaee\.http\.spi\..* --api=com\.anjunar\.scalaee\.http\.spi\.(Scheduler|Cancellable)\b.*
+
+Self-test (at least one problem from each tool expected):
+mima fixture: 3 problem(s), 0 excluded
+  DirectMissingMethodProblem: probe.Api.removed: method removed()Int in class probe.Api does not have a correspondent in new version
+  IncompatibleResultTypeProblem: probe.Api.widened: method widened(Int)Int in class probe.Api has a different result type in new version, where it is Long rather than Int
+  ReversedMissingMethodProblem: probe.Sealed.b: abstract method b()Int in trait probe.Sealed is present only in new version
+tasty-mima fixture: 3 problem(s), 0 excluded
+  MissingTermMember: probe.Api.removed: The member probe.Api.removed with signature ():scala.Int does not have a correspondant in current version
+  MissingTermMember: probe.Api.widened: The member probe.Api.widened with signature (scala.Int):scala.Int does not have a correspondant in current version
+  NewAbstractMember: probe.Sealed.b: The member probe.Sealed.b with signature ():scala.Int was concrete or did not exist but is abstract in current version
+
+The API against itself (none expected):
+mima http-itself: 0 problem(s), 0 excluded
+tasty-mima http-itself: 0 problem(s), 0 excluded
+mima servlet-api-itself: 0 problem(s), 0 excluded
+tasty-mima servlet-api-itself: 0 problem(s), 0 excluded
+mima servlet-itself: 0 problem(s), 0 excluded
+tasty-mima servlet-itself: 0 problem(s), 0 excluded
+mima servlet-testkit-itself: 0 problem(s), 0 excluded
+tasty-mima servlet-testkit-itself: 0 problem(s), 0 excluded
+mima servlet-json-itself: 0 problem(s), 0 excluded
+tasty-mima servlet-json-itself: 0 problem(s), 0 excluded
+mima servlet-cdi-itself: 0 problem(s), 0 excluded
+tasty-mima servlet-cdi-itself: 0 problem(s), 0 excluded
+
+The API against the baseline (none allowed):
+mima http-release: 0 problem(s), 1 excluded
+  (not API) DirectMissingMethodProblem: com.anjunar.scalaee.http.internal.RequestTarget.parse: method parse(java.lang.String,java.lang.String)com.anjunar.scalaee.http.internal.RequestTarget in object com.anjunar.scalaee.http.internal.RequestTarget does not have a correspondent in new version
+tasty-mima http-release: 0 problem(s), 1 excluded
+  (not API) MissingTermMember: com.anjunar.scalaee.http.internal.RequestTarget.parse: The member com.anjunar.scalaee.http.internal.RequestTarget.parse with signature (java.lang.String,java.lang.String):com.anjunar.scalaee.http.internal.RequestTarget does not have a correspondant in current version
+mima servlet-api-release: 0 problem(s), 0 excluded
+tasty-mima servlet-api-release: 0 problem(s), 0 excluded
+mima servlet-release: 0 problem(s), 0 excluded
+tasty-mima servlet-release: 0 problem(s), 0 excluded
+mima servlet-testkit-release: 0 problem(s), 0 excluded
+tasty-mima servlet-testkit-release: 0 problem(s), 0 excluded
+mima servlet-json-release: 0 problem(s), 0 excluded
+tasty-mima servlet-json-release: 0 problem(s), 0 excluded
+mima servlet-cdi-release: 0 problem(s), 0 excluded
+tasty-mima servlet-cdi-release: 0 problem(s), 0 excluded
+
+result: PASS

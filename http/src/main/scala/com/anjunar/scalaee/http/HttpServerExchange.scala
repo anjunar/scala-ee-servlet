@@ -174,7 +174,9 @@ final class HttpServerExchange private[http] (
   def dispatch(): Unit = dispatched = true
 
   /** Runs `handler` after the current one has returned, on the same execution (Undertow's
-    * `dispatch(SameThreadExecutor.INSTANCE, handler)`, K5).
+    * `dispatch(SameThreadExecutor.INSTANCE, handler)`, K5). As there, the exchange ends when `handler` returns unless it
+    * dispatches again; Undertow's dispatch of a `Runnable`, which leaves the exchange open, is
+    * `dispatch { e => e.dispatch(); task }` (S7's pilot, `docs/guide.md` 9).
     */
   def dispatch(handler: HttpHandler): Unit =
     dispatched = true

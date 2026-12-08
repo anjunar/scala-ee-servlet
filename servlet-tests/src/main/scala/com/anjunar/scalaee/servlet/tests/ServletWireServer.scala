@@ -24,6 +24,12 @@ object ServletWireServer:
   /** What the listener of `/gone` heard (XR-RS1 point 10). */
   val heard = new java.util.concurrent.atomic.AtomicReference[String]("")
 
+  /** What the listener of `/half` heard, per run of the client (XR-RS1 point 6). */
+  val halfHeard = new java.util.concurrent.atomic.AtomicReference[String]("")
+
+  /** The port of the second server, the one with `AllowHalfOpen` and `AllowEncodedSlash` (XR-RS1 points 5 and 6). */
+  val secondPort = new java.util.concurrent.atomic.AtomicInteger(-1)
+
   /** FNV-1a over the bytes, as eight hexadecimal digits. */
   def hash(bytes: Array[Byte], length: Int, seed: Int): Int =
     var h = seed
@@ -132,6 +138,37 @@ object ServletWireServer:
       rs.contentType = "text/plain"
       rs.writer.print(heard.get)
     }
+    // XR-RS1 point 6: an asynchronous request that answers 300 ms after its first turn; the client half-closes before.
+    val half = Program.fn { (rq, rs) =>
+      halfHeard.set("")
+      val ctx = rq.startAsync()
+      ctx.timeout = 10000
+      ctx.addListener(new AsyncListener:
+        override def onError(event: AsyncEvent): Unit =
+          halfHeard.set(halfHeard.get + s"onError ${event.throwable.map(_.getClass.getSimpleName).getOrElse("")}; ")
+        override def onComplete(event: AsyncEvent): Unit = halfHeard.set(halfHeard.get + "onComplete")
+        override def onTimeout(event: AsyncEvent): Unit  = halfHeard.set(halfHeard.get + "onTimeout; ")
+      )
+      ctx.schedule(300) {
+        halfHeard.set(halfHeard.get + "answered; ")
+        rs.contentType = "text/plain"
+        rs.writer.print("answered after the client's half-close")
+        ctx.complete()
+      }
+    }
+    val halfReport = Program.fn { (_, rs) =>
+      rs.contentType = "text/plain"
+      rs.writer.print(halfHeard.get)
+    }
+    // XR-RS1 point 5: what the container makes of a path with an encoded slash.
+    val paths = Program.fn { (rq, rs) =>
+      rs.contentType = "text/plain"
+      rs.writer.print(s"uri ${rq.requestURI}; servlet path ${rq.servletPath}; path info ${rq.pathInfo.getOrElse("-")}")
+    }
+    val second = Program.fn { (_, rs) =>
+      rs.contentType = "text/plain"
+      rs.writer.print(secondPort.get.toString)
+    }
     val info =
       Servlets.deployment.setContextPath("/app").setMaxEntitySize(500000).setResourceManager(resources)
         .addServlet(Servlets.servlet("upload", upload).addMapping("/upload")
@@ -143,16 +180,21 @@ object ServletWireServer:
         .addServlet(Servlets.servlet("large", large).addMapping("/large"))
         .addServlet(Servlets.servlet("gone", gone).addMapping("/gone").setAsyncSupported(true))
         .addServlet(Servlets.servlet("gone-report", goneReport).addMapping("/gone-report"))
+        .addServlet(Servlets.servlet("half", half).addMapping("/half").setAsyncSupported(true))
+        .addServlet(Servlets.servlet("half-report", halfReport).addMapping("/half-report"))
+        .addServlet(Servlets.servlet("paths", paths).addMapping("/paths/*"))
+        .addServlet(Servlets.servlet("second-port", second).addMapping("/second-port"))
     if streaming then info.addServlet(Servlets.servlet("stream", stream).addMapping("/stream").setStreaming(true))
     else info
 
   /** `direct`: `ServerOptions.DirectStyle`, for Node.js linked to WebAssembly (7.1). */
   def run(direct: Boolean = false): Unit =
     var server: HttpServer = null
-    val manager = Servlets.newContainer().addDeployment(deployment(() => server.stop(), streaming = direct || PlatformTests.name == "jvm"))
+    var other: HttpServer  = null
+    val manager = Servlets.newContainer().addDeployment(deployment(() => { other.stop(); server.stop() }, streaming = direct || PlatformTests.name == "jvm"))
     manager.deploy()
     val root = new handlers.PathHandler().addPrefixPath("/app", manager.start())
-    server = HttpServer.builder
+    def builder = HttpServer.builder
       .addHttpListener(0, "127.0.0.1")
       .setOption(ServerOptions.RequestTimeout, 10000)
       .setOption(ServerOptions.IdleTimeout, 5000)
@@ -160,8 +202,13 @@ object ServletWireServer:
       .setOption(ServerOptions.DirectStyle, direct)
       .onError((_, _) => ())
       .setHandler(root)
-      .build()
-    server.start().onComplete {
+    server = builder.build()
+    // XR-RS1 points 5 and 6: the same deployment behind a second server with both options on; `/app/second-port` names it.
+    other = builder.setOption(ServerOptions.AllowHalfOpen, true).setOption(ServerOptions.AllowEncodedSlash, true).build()
+    other.start().flatMap { l =>
+      secondPort.set(l.head.address.port)
+      server.start()
+    }.onComplete {
       case Success(listeners) => PlatformTests.announce(s"listening ${listeners.head.address.port}")
       case Failure(t)         => PlatformTests.announce(s"failed ${t.getMessage}")
     }

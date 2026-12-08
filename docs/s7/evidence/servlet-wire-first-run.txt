@@ -1,0 +1,26 @@
+[info] [wire] jvm: port 54706, 62 lines, 2489 ms, server stopped (exit 0)
+[info] [wire] node-javascript: port 54768, 62 lines, 3369 ms, server stopped (exit 0)
+[info] [wire] node-wasm: port 54827, 62 lines, 2027 ms, server stopped (exit 0)
+[info] [wire] node-wasm-direct: port 54890, 62 lines, 1676 ms, server stopped (exit 0)
+[info] [wire] Servlet wire check (docs/ARCHITECTURE.md 18.2 S3, 18.3): uploads within and beyond the limits, forms, sessions and the default servlet over sockets against both engines, compared with servlet-tests/wire/
+[info] [wire] jvm: 52 cases, identical to jvm.log
+[info] [wire] node-javascript: differs from node.log
+[info] [wire]     golden stream-over-the-entity-limit: 413; 
+[info] [wire]     node-javascript stream-over-the-entity-limit: no answer
+[info] [wire] node-wasm: differs from node.log
+[info] [wire]     golden stream-over-the-entity-limit: 413; 
+[info] [wire]     node-wasm stream-over-the-entity-limit: no answer
+[info] [wire] node-wasm-direct: 52 cases, identical to node-wasm-direct.log
+[info] [wire] JVM and Node differ in 9 of 52 cases; 9 expected differences listed
+[info] [wire]   expected: stream-a-body-as-it-arrives
+[info] [wire]   expected: stream-chunked
+[info] [wire]   expected: stream-over-the-entity-limit
+[info] [wire]   expected: upload-a-file-of-exactly-the-limit
+[info] [wire]   expected: upload-a-request-just-inside-its-limit
+[info] [wire]   expected: upload-and-write-a-large-part
+[info] [wire]   expected: upload-chunked
+[info] [wire]   expected: upload-every-byte-value
+[info] [wire]   expected: upload-over-the-entity-limit
+[info] [wire] node-wasm-direct: 47 of 52 cases answered as on the JVM
+[info] [wire] node-javascript and node-wasm: identical
+[info] [wire] result: FAIL (2 problems)

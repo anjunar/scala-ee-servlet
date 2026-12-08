@@ -48,3 +48,15 @@ stream-over-the-entity-limit: 413;
 large-response-with-flushes: 200; Transfer-Encoding: chunked; #*18?FMT[bipw~<fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><1><8><f><16><1d>$+29@GNU\cjqx<7f><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd>... 2097152/25990885
 === the client goes away from an asynchronous request (XR-RS1 point 10)
 client-gone: onError ClientAbortException; onComplete
+=== a client that half-closes while its request waits (XR-RS1 point 6)
+half-close-by-default: no answer, the connection closed; heard onError ClientAbortException; onComplete
+half-close-allowed: HTTP/1.1 200 OK; answered true; heard answered; onComplete
+=== an encoded slash in the path (XR-RS1 point 5)
+encoded-slash-by-default /app/paths/a%2Fb: 400; 
+encoded-slash-allowed /app/paths/a%2Fb: 200; uri /app/paths/a%2Fb; servlet path /paths; path info /a%2Fb
+encoded-slash-by-default /app/paths/x%2fb%25r: 400; 
+encoded-slash-allowed /app/paths/x%2fb%25r: 200; uri /app/paths/x%2fb%25r; servlet path /paths; path info /x%2Fb%25r
+encoded-slash-by-default /app/paths/..%2F..%2Fsecret: 400; 
+encoded-slash-allowed /app/paths/..%2F..%2Fsecret: 200; uri /app/paths/..%2F..%2Fsecret; servlet path /paths; path info /..%2F..%2Fsecret
+encoded-slash-by-default /app/paths/a%5Cb: 400; 
+encoded-slash-allowed /app/paths/a%5Cb: 400; 

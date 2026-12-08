@@ -35,6 +35,7 @@ valid/absolute-form: accepted. requestURI is the path of an absolute-form target
 valid/dot-segment-inside-root: accepted. The engine removes dot segments (RFC 3986 5.2.4) before routing, so that "/a/../b" is "/b"; Undertow routes "/a/../b" as it is
 valid/expect-100-body-sent-at-once: accepted. RFC 9110 10.1.1 lets a server omit 100 when the body has already arrived; the engine sends it, as Node's engine does, so both answer alike (6.2)
 valid/one-empty-line-first: accepted. RFC 9112 2.2: a server should ignore at least one empty line before the request line; Undertow refuses it
+wire/block-without-completion: route. A blocking wait with no completion ends with the request timeout's 503 (S7, XR-RS1 point 4); Undertow has no request timeout, and its route leaves the exchange open, as /never does, rather than hold a worker for ever
 wire/body-limit-chunked: accepted. Beyond MaxEntitySize the engine answers 413 and drains; Undertow resets the connection
 wire/body-limit-declared: accepted. 413 for a declared length beyond the limit; Undertow answers 500
 wire/expect-continue: accepted. The engine sends 100 when the handler starts reading; Undertow's receiver does not send it before reading here. Both answer the request

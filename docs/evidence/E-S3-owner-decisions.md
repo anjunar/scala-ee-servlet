@@ -161,3 +161,23 @@ reicht. Ist das okay, und soll danach S4 starten?", answered at 01:01 UTC:
 **Recorded as.** S3 committed locally (`0e47971`), not pushed. Q-S17 decided as recommended: the core's Node engine is
 worked on first and B-S3 measured again; if the servlet path still misses 0.65, the floor is stated per layer. S4 starts
 after that. (His question about scalajs-ui and scala-jfx belongs to another repository and is not recorded here.)
+
+## 2026-12-08: S7, XR-RS1's open points, Q-S5 to Q-S14
+
+**Put to him** in one list of sixteen points, each with its recommendation, in this thread's words (2026-12-08, 05:03
+UTC, in German): XR-RS1 point 1 (no shared artifact; JAX-RS's adapter passes a principal through), point 4 (the queue
+not run inside `block`; `block` on the JVM made to wait for a later completion), point 5 (`ServerOptions.AllowEncodedSlash`,
+off by default), point 6 (`ServerOptions.AllowHalfOpen`, off by default); Q-S5 (no HTTP/2 in 1.0), Q-S6 (WebSocket after
+1.0 as `scala-ee-websocket`), Q-S7 (confirm the `Authentication` seam as built), Q-S9 (the mapper's glue in the JAX-RS
+module), Q-S10 (confirm the start at `Startup`, on by default, off with `ServerStartup.Disabled`), Q-S11 (UTF-8), Q-S12
+(this project in the joint 1.0), Q-S13 (the names as they are), Q-S14 (the buffered contract an option per servlet);
+the parser's review by an independent Claude session, "behind a proxy only" in the documentation until then; the pilot
+as a copy under `pilot/` that Git ignores, with a patch as its result and `anjunar-stack` untouched; Servlet 6.2 read,
+nothing to change for the freeze. It closed: "Ein „alle wie empfohlen“ reicht."
+
+His answer at 05:45 UTC, which the coordinator relayed as applying to the whole list:
+
+> alles wie empfohlen
+
+**Recorded as.** All sixteen decided as recommended, `ARCHITECTURE.md` draft 0.13 (17.3.4, 17.4, 18.2) and
+`docs/s7/report.md` 3. The review of the parser is to be started by the coordinator, which alone starts threads.

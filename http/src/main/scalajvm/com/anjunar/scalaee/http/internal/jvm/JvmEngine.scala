@@ -14,7 +14,7 @@ import scala.concurrent.{Future, Promise}
 import scala.util.control.NonFatal
 
 import com.anjunar.scalaee.http.*
-import com.anjunar.scalaee.http.internal.{Ascii, Connectors, Framing, HeadChecks, RequestTarget}
+import com.anjunar.scalaee.http.internal.{Ascii, Connectors, Framing, HeadChecks, RequestTarget, RequestTimeoutException}
 import com.anjunar.scalaee.http.spi.*
 
 /** The JVM's timers: one daemon platform thread; the clock is the system's. */
@@ -257,7 +257,7 @@ private object Parser:
       if target.isEmpty then bad("empty request target")
       val headers = fields(input, o(ServerOptions.MaxHeaderSize), o(ServerOptions.MaxHeaders), 431)
       val framing = HeadChecks.check(method, version, headers, o(ServerOptions.MaxHeaders))
-      Head(method, RequestTarget.parse(method, target), headers, framing)
+      Head(method, RequestTarget.parse(method, target, o(ServerOptions.AllowEncodedSlash)), headers, framing)
 
   /** Header or trailer fields: name, colon, optional white space, value; no folding, no control characters. */
   def fields(input: Input, maxBytes: Int, maxCount: Int, tooLarge: Int): HeaderMap =
@@ -557,6 +557,26 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
 
   def canBlock: Boolean               = true
 
+  /** XR-RS1 point 4, the part this repository takes (docs/s7/report.md): the engine's own writes complete inside `start`,
+    * but an operation of a layer above may complete later, from another thread; `block` then waits for it, where the
+    * default returned at once. It does not run the exchange's queue while it waits (7.5), so a completion that needs
+    * the exchange's execution never comes, and neither the request timeout nor the client watcher, both turns or
+    * watches of their own, runs meanwhile. The wait therefore ends by itself: with a `ClientAbortException` when the
+    * exchange was ended or aborted elsewhere, and with the request timeout's `RequestTimeoutException` (503 unless the
+    * response started) after `ServerOptions.RequestTimeout`.
+    */
+  override def block(start: (() => Unit, Throwable => Unit) => Unit): Unit =
+    val latch    = new java.util.concurrent.CountDownLatch(1)
+    val failure  = new java.util.concurrent.atomic.AtomicReference[Throwable]()
+    val timeout  = conn.options(ServerOptions.RequestTimeout)
+    val deadline = System.nanoTime() + timeout * 1000000L
+    start(() => latch.countDown(), t => { failure.compareAndSet(null, t); latch.countDown() })
+    while !latch.await(100, TimeUnit.MILLISECONDS) do
+      if finished then throw new ClientAbortException("the connection ended while a blocking operation waited")
+      if timeout > 0 && System.nanoTime() - deadline > 0 then throw new RequestTimeoutException(timeout)
+    val t = failure.get
+    if t != null then throw t
+
   override def upgrade(listener: UpgradedConnection => Unit): Unit =
     conn.writeLock.synchronized(conn.out.flush())
     upgradeListener = listener
@@ -706,7 +726,9 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
 
   /** The client watcher of `c` (XR-RS1 point 10), on its own virtual thread while the connection thread is parked: reads
     * ahead until data comes, the stream ends or fails, or the exchange ended. The connection thread joins it before it
-    * reads again; it sets its own timeouts then.
+    * reads again; it sets its own timeouts then. The end of the stream is the client gone unless
+    * `ServerOptions.AllowHalfOpen` (XR-RS1 point 6): then it is a half-close, the response is still written, and the
+    * connection closes after it.
     */
   def watch(c: JvmExchangeConnection): Unit =
     try
@@ -715,7 +737,9 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
       while watching && !c.finished do
         try
           watching = false
-          if !input.awaitData() && !c.finished then c.execute(c.gone)
+          if !input.awaitData() && !c.finished then
+            if options(ServerOptions.AllowHalfOpen) then c.keep = false
+            else c.execute(c.gone)
         catch case _: SocketTimeoutException => watching = true
     catch case NonFatal(_) => if !c.finished then c.execute(c.gone)
 

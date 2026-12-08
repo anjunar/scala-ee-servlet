@@ -43,6 +43,19 @@ object WireServer:
         x.scheduler.schedule(20)(() => x.execute(x.responseSender.send("answered later")))
       })
       .addExactPath("/never", x => x.dispatch())
+      // XR-RS1 point 4 (docs/s7/report.md): where the exchange can block, `block` waits for an operation whose completion
+      // comes later, from the engine's timer here; Node.js without direct style cannot block.
+      .addExactPath("/block-later", { x =>
+        if !x.canBlock then x.responseSender.send("cannot block")
+        else
+          val started = x.scheduler.now()
+          x.connection.block((done, _) => { val _ = x.scheduler.schedule(30)(() => done()) })
+          x.responseSender.send(s"block waited for a later completion: ${x.scheduler.now() - started >= 30}")
+      })
+      // ... and a completion that never comes ends with the request timeout's 503, not with a request held for ever.
+      .addExactPath("/block-never", { x =>
+        if !x.canBlock then x.responseSender.send("cannot block") else x.connection.block((_, _) => ())
+      })
       .addExactPath("/fail", _ => throw new IllegalStateException("handler failed"))
       .addExactPath("/fail-late", { x =>
         x.responseSender.send("partial".getBytes(UTF_8), () => (), (_: Throwable) => ())

@@ -153,6 +153,8 @@ object WireClient:
     Entry("wire", "chunked-response-http-1.0", r("GET /chunks HTTP/1.0")),
     Entry("wire", "big-response", r("GET /big?n=200000 HTTP/1.1", "Host: a")),
     Entry("wire", "answered-later", r("GET /later HTTP/1.1", "Host: a")),
+    Entry("wire", "block-waits-for-a-later-completion", r("GET /block-later HTTP/1.1", "Host: a")),
+    Entry("wire", "block-without-completion", r("GET /block-never HTTP/1.1", "Host: a"), idleMillis = 3000),
     Entry("wire", "request-timeout", r("GET /never HTTP/1.1", "Host: a"), idleMillis = 3000),
     Entry("wire", "handler-fails", r("GET /fail HTTP/1.1", "Host: a")),
     Entry("wire", "handler-fails-after-start", r("GET /fail-late HTTP/1.1", "Host: a")),

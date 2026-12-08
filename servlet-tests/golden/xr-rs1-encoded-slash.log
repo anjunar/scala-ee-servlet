@@ -1,0 +1,55 @@
+  -- by default (off): every encoded slash is 400
+  /app/api/a%2Fb
+  status 400; events refused 400
+  /app/api/a%2fb
+  status 400; events refused 400
+  /app/api/x%2Fb%25r
+  status 400; events refused 400
+  /app/api/b%25r
+  status 200; events head 200 length=64 | body 64 | end
+  body 'uri /app/api/b%25r; servlet path /api; path info /b%r; match b%r'
+  /app/api/..%2F..%2Fsecret
+  status 400; events refused 400
+  /app/api/%2E%2E%2Fb
+  status 400; events refused 400
+  /app/api/a%2F/c;p=1
+  status 400; events refused 400
+  /app/x%2Fy
+  status 400; events refused 400
+  /app%2Fapi/a
+  status 400; events refused 400
+  /app/api/a%5Cb
+  status 400; events refused 400
+  /app/api/%2E%2E/b
+  status 400; events refused 400
+  -- ServerOptions.AllowEncodedSlash on
+  /app/api/a%2Fb
+  status 200; events head 200 length=68 | body 68 | end
+  body 'uri /app/api/a%2Fb; servlet path /api; path info /a%2Fb; match a%2Fb'
+  /app/api/a%2fb
+  status 200; events head 200 length=68 | body 68 | end
+  body 'uri /app/api/a%2fb; servlet path /api; path info /a%2Fb; match a%2Fb'
+  /app/api/x%2Fb%25r
+  status 200; events head 200 length=80 | body 80 | end
+  body 'uri /app/api/x%2Fb%25r; servlet path /api; path info /x%2Fb%25r; match x%2Fb%25r'
+  /app/api/b%25r
+  status 200; events head 200 length=64 | body 64 | end
+  body 'uri /app/api/b%25r; servlet path /api; path info /b%r; match b%r'
+  /app/api/..%2F..%2Fsecret
+  status 200; events head 200 length=101 | body 101 | end
+  body 'uri /app/api/..%2F..%2Fsecret; servlet path /api; path info /..%2F..%2Fsecret; match ..%2F..%2Fsecret'
+  /app/api/%2E%2E%2Fb
+  status 200; events head 200 length=75 | body 75 | end
+  body 'uri /app/api/%2E%2E%2Fb; servlet path /api; path info /..%2Fb; match ..%2Fb'
+  /app/api/a%2F/c;p=1
+  status 200; events head 200 length=83 | body 83 | end
+  body 'uri /app/api/a%2F/c;p=1; servlet path /api; path info /a%2F/c;p=1; match a%2F/c;p=1'
+  /app/x%2Fy
+  status 200; events head 200 length=12 | body 12 | end
+  body 'exact /x%2Fy'
+  /app%2Fapi/a
+  status 404; events head 404 length=0 | end
+  /app/api/a%5Cb
+  status 400; events refused 400
+  /app/api/%2E%2E/b
+  status 400; events refused 400

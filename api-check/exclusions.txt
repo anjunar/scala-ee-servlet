@@ -1,0 +1,24 @@
+# What the API check (project/ApiCheck.scala, docs/s7/report.md) does not count as API. One rule per line:
+#   private-package <package>  TASTy-MiMa treats `private[<last segment>]` members of the package as private to the
+#                              artifact (its `artifactPrivatePackages`)
+#   exclude <regex>            a problem whose name (MiMa's `matchName`, TASTy-MiMa's path) matches is not counted
+#   api <regex>                ... unless the name also matches an `api` rule: then it is counted after all
+# The `internal` packages are not API (docs/ARCHITECTURE.md 4.1): their classes are public in the class files and the
+# TASTy. Members that are `private[http]`, `private[container]` and the like need no rule for MiMa, which reads their
+# Scala visibility, and the private-package lines for TASTy-MiMa.
+private-package com.anjunar.scalaee.http
+private-package com.anjunar.scalaee.http.handlers
+private-package com.anjunar.scalaee.http.session
+private-package com.anjunar.scalaee.http.testing
+private-package com.anjunar.scalaee.servlet.container
+private-package com.anjunar.scalaee.servlet.testkit
+private-package com.anjunar.scalaee.servlet.cdi
+exclude com\.anjunar\.scalaee\.http\.internal\..*
+exclude com\.anjunar\.scalaee\.servlet\.container\.internal\..*
+exclude com\.anjunar\.scalaee\.servlet\.cdi\.internal\..*
+# The engine's seam `http.spi` is public for the family's own modules and not a compatibility promise in 1.0 (6.1,
+# 17.3 Q-S3) ...
+exclude com\.anjunar\.scalaee\.http\.spi\..*
+# ... except the two types the Servlet API returns, `ServletRequest.scheduler` and `AsyncContext.schedule` (10.7): an
+# application holds them, so they are checked as API.
+api com\.anjunar\.scalaee\.http\.spi\.(Scheduler|Cancellable)\b.*

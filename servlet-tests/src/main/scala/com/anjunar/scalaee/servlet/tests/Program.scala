@@ -68,13 +68,14 @@ object Program:
     def get(target: String, headers: (String, String)*): TestResponse = engine.send(TestRequest.get(target, headers*))
     def show(target: String, headers: (String, String)*): Unit = Program.show(get(target, headers*))
 
-  def deploy(info: DeploymentInfo, blocking: Boolean = false, errors: Boolean = true, autoRun: Boolean = true): Deployed =
+  def deploy(info: DeploymentInfo, blocking: Boolean = false, errors: Boolean = true, autoRun: Boolean = true,
+             configure: HttpServer.Builder => HttpServer.Builder = b => b): Deployed =
     val manager = Servlets.newContainer().addDeployment(info)
     manager.deploy()
     val handler = manager.start()
     val root    = if info.contextPath.isEmpty then handler else new PathHandler().addPrefixPath(info.contextPath, handler)
     val engine  = new InMemoryEngine(new ManualScheduler(Start), blocking, autoRun)
-    HttpServer.builder.engine(engine).setHandler(root)
+    configure(HttpServer.builder).engine(engine).setHandler(root)
       .onError((_, t) => if errors then say(s"error listener: ${t.getClass.getSimpleName}: ${t.getMessage}"))
       .build().start()
     new Deployed(engine, manager)

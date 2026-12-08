@@ -4,6 +4,7 @@ package com.anjunar.scalaee.http
 object Headers:
   val Accept             = "Accept"
   val AcceptEncoding     = "Accept-Encoding"
+  val AcceptLanguage     = "Accept-Language"
   val AcceptRanges       = "Accept-Ranges"
   val Allow              = "Allow"
   val Authorization      = "Authorization"

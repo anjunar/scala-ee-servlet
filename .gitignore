@@ -10,3 +10,6 @@ node_modules/
 *.exe
 *.jar
 *.jfr
+# S7: the pilot is a copy of the application's code (anjunar-stack), kept out of the repository by the owner's
+# decision of 2026-12-08; its result is docs/s7/evidence/pilot.patch.
+/pilot/

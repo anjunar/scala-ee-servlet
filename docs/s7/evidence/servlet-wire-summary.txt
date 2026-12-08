@@ -1,0 +1,18 @@
+Servlet wire check (docs/ARCHITECTURE.md 18.2 S3, 18.3): uploads within and beyond the limits, forms, sessions and the default servlet over sockets against both engines, compared with servlet-tests/wire/
+jvm: 52 cases, identical to jvm.log
+node-javascript: 52 cases, identical to node.log
+node-wasm: 52 cases, identical to node.log
+node-wasm-direct: 52 cases, identical to node-wasm-direct.log
+JVM and Node differ in 9 of 52 cases; 9 expected differences listed
+  expected: stream-a-body-as-it-arrives
+  expected: stream-chunked
+  expected: stream-over-the-entity-limit
+  expected: upload-a-file-of-exactly-the-limit
+  expected: upload-a-request-just-inside-its-limit
+  expected: upload-and-write-a-large-part
+  expected: upload-chunked
+  expected: upload-every-byte-value
+  expected: upload-over-the-entity-limit
+node-wasm-direct: 47 of 52 cases answered as on the JVM
+node-javascript and node-wasm: identical
+result: PASS

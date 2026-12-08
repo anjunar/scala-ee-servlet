@@ -1,6 +1,6 @@
 package com.anjunar.scalaee.servlet.tests
 
-import com.anjunar.scalaee.http.{HandlerWrapper, HttpHandler, HttpServerExchange}
+import com.anjunar.scalaee.http.{HandlerWrapper, HttpHandler, HttpServerExchange, ServerOptions}
 import com.anjunar.scalaee.http.spi.Cancellable
 import com.anjunar.scalaee.http.testing.TestRequest
 import com.anjunar.scalaee.servlet.*
@@ -12,7 +12,8 @@ import Program.*
 
 /** What Scala EE JAX-RS asked for in XR-RS1 (docs/ARCHITECTURE.md 17.4, docs/xr-rs1/report.md), points 8 to 10: a
   * failure in a later turn after the commit, the scheduler and the clock of a request, the principal and its roles, and
-  * the sign that the client went away. Point 7 (the automatic start) is in the CDI integration's program.
+  * the sign that the client went away; point 5, an encoded slash. Point 7 (the automatic start) is in the CDI
+  * integration's program; point 6 (a half-close) is a wire case (`ServletWireClient`).
   */
 object XrRs1:
   final class Listening(label: String) extends AsyncListener:
@@ -200,4 +201,34 @@ object XrRs1:
       say(s"disconnect: ${server.disconnect(k)}")
       show(k)
       say(s"errors reported: ${server.errors.size}")
+    }
+
+    // Point 5: an encoded slash, refused by default (Servlet 6.1 3.5.2, step 10), let through by
+    // `ServerOptions.AllowEncodedSlash` and kept encoded in the decoded path, with `%` as `%25` (step 8).
+    scenario("xr-rs1-encoded-slash") {
+      def paths = Servlets.deployment.setContextPath("/app")
+        .addServlet(Servlets.servlet("paths", fn { (rq, rs) =>
+          rs.writer.write(s"uri ${rq.requestURI}; servlet path ${rq.servletPath}; path info ${rq.pathInfo.getOrElse("-")}; " +
+            s"match ${rq.httpServletMapping.matchValue}")
+        }).addMapping("/api/*"))
+        .addServlet(Servlets.servlet("exact", fn((rq, rs) => rs.writer.write(s"exact ${rq.servletPath}"))).addMapping("/x%2Fy"))
+      val targets = Seq(
+        "/app/api/a%2Fb",
+        "/app/api/a%2fb",
+        "/app/api/x%2Fb%25r",
+        "/app/api/b%25r",
+        "/app/api/..%2F..%2Fsecret",
+        "/app/api/%2E%2E%2Fb",
+        "/app/api/a%2F/c;p=1",
+        "/app/x%2Fy",
+        "/app%2Fapi/a",
+        "/app/api/a%5Cb",
+        "/app/api/%2E%2E/b"
+      )
+      say("-- by default (off): every encoded slash is 400")
+      val off = deploy(paths)
+      targets.foreach { t => say(t); off.show(t) }
+      say("-- ServerOptions.AllowEncodedSlash on")
+      val on = deploy(paths, configure = _.setOption(ServerOptions.AllowEncodedSlash, true))
+      targets.foreach { t => say(t); on.show(t) }
     }

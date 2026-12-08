@@ -1,0 +1,16 @@
+S1 wire check (docs/ARCHITECTURE.md 18.2, 18.3): the wire tests and the malformed-request corpus against both engines
+jvm: 126 cases, identical to jvm.log
+node-javascript: 126 cases, identical to node.log
+node-wasm: 126 cases, identical to node.log
+JVM and Node differ in 9 of 126 cases; 9 expected differences listed
+  expected: either/content-length-in-trailer
+  expected: either/te-trailing-comma
+  expected: either/ten-empty-lines-first
+  expected: malformed/chunk-extension-10k
+  expected: malformed/request-line-20k
+  expected: malformed/request-line-two-spaces
+  expected: valid/http-1.2-as-1.1
+  expected: wire/block-waits-for-a-later-completion
+  expected: wire/block-without-completion
+node-javascript and node-wasm: identical
+result: PASS

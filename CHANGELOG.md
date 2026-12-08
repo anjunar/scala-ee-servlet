@@ -1,0 +1,44 @@
+# Changelog
+
+## Unreleased (1.0.0-SNAPSHOT)
+
+* `scala-ee-http` (phase S1, `docs/s1/report.md`): `HttpServer` with its builder and `ServerOptions`, `HttpHandler`
+  and `HandlerWrapper`, `HttpServerExchange` (status, headers, cookies, attachments, `dispatch`, `execute`, commit
+  listeners), `HeaderMap`, `Cookie` and `SameSite`, `Headers`, `Methods`, `StatusCodes`, the request receiver and the
+  response sender, `Resource` and `ResourceManager`, the handlers (`PathHandler`, `ResourceHandler`,
+  `ResponseCodeHandler`, `RedirectHandler` and others), sessions (`SessionManager`, `SessionConfig`, the in-memory
+  manager), and the in-memory engine with `TestRequest` and `TestResponse`. The JVM's engine on the JDK's sockets and
+  virtual threads; Node's on `node:http`, linked to JavaScript and to WebAssembly.
+* `scala-ee-servlet-api` and `scala-ee-servlet` (phase S2, `docs/s2/report.md`): the Servlet API of Jakarta Servlet 6.1
+  in Scala types (an `Option` where the specification returns `null`, properties where it has getters and setters), the
+  container with deployment in code (`Servlets`, `DeploymentInfo`, `DeploymentManager`) and by discovery through Scala
+  EE Reflection, mapping, filters, listeners, the servlet context, error pages and dispatch; contract A (blocking) where
+  the exchange can block and contract B (asynchronous) where it cannot. Deployment problems W101 to W111.
+* Phase S3 (`docs/s3/report.md`): `HttpSession` and its listeners over the core's sessions, form parameters,
+  multipart with its limits (W112, W113), the writer's encodings, the default servlet and welcome files.
+* Phase S4 (`docs/s4/report.md`): `AsyncContext` with timeouts, listeners, dispatches, `start` and `completeWith`; read
+  and write listeners; upgrade with a `WebConnection`; direct style on Node.js linked to WebAssembly with JSPI
+  (`ServerOptions.DirectStyle`), with the core's `Suspension` SPI for request-bound state. W106 exempts asynchronous
+  servlets.
+* `scala-ee-servlet-cdi`, `scala-ee-servlet-json` and `scala-ee-servlet-testkit` (phase S5, `docs/s5/report.md`): web
+  components created through Scala EE CDI, the request context bound to every turn and the session context to a
+  session's requests, the built-in beans `HttpServletRequest`, `HttpSession` and `ServletContext`, deployment problems
+  as CDI deployment problems; JSON bodies through `scala-ee-json`; `ServletTestKit` with a manual clock.
+* Phase S6 (`docs/s6/report.md`): HTTPS listeners on both engines from one `TlsConfiguration`; `EncodingHandler`
+  (gzip), `ProxyPeerAddressHandler`, `GracefulShutdownHandler`; two parser defects that fuzzing found, fixed; the
+  differences from Undertow's core in `docs/differences-from-undertow.md`.
+* XR-RS1, points 7 to 10 (`docs/xr-rs1/report.md`): the CDI module starts the server at `Startup` from discovery
+  (`DeploymentCustomizer`, `HttpServerCustomizer`, `ServerStartup` with its off switch `ServerStartup.Disabled`,
+  `RunningServer`) and stops it at `Shutdown`; a failure after the commit ends the response unfinished in every turn;
+  `ServletRequest.scheduler` and `AsyncContext.schedule`; the security seam `Authentication` with `userPrincipal`,
+  `remoteUser`, `authType`, `isUserInRole` and `logout`; `onError` with a `ClientAbortException` when the client goes
+  away, on every engine.
+* XR-RS1, points 5 and 6, and phase S7 (`docs/s7/report.md`): `ServerOptions.AllowEncodedSlash`, off by default, lets
+  a `%2F` in the path through and keeps it encoded in the decoded path; `ServerOptions.AllowHalfOpen`, off by default,
+  answers a client that half-closed after its request on both engines. XR-RS1 point 4, the part of it this repository
+  takes: on the JVM, a blocking operation whose completion comes later, from another thread, now waits for it (it
+  returned at once before), ends with a `ClientAbortException` if the exchange is ended elsewhere first, and with the
+  request timeout's 503 after `ServerOptions.RequestTimeout`. `Headers.AcceptLanguage`. The public API is frozen:
+  `apiCheck` runs MiMa and TASTy-MiMa on the six modules (`api-check/exclusions.txt`: the `internal` packages and the engine's seam
+  `http.spi` are not API, but for `Scheduler` and `Cancellable`). The guide `docs/guide.md`; the release procedure
+  `docs/release.md` with `publishAllLocal`, `publishAllSigned` and `scripts/publish-central.ps1`.

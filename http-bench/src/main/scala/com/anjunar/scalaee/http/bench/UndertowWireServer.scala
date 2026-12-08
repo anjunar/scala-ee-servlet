@@ -56,6 +56,20 @@ object UndertowWireServer:
       .addExactPath("/later", x => x.dispatch(SameThreadExecutor.INSTANCE, (() =>
         x.getIoThread.executeAfter(() => send(x, "answered later"), 20, TimeUnit.MILLISECONDS)): Runnable))
       .addExactPath("/never", x => x.dispatch(SameThreadExecutor.INSTANCE, (() => ()): Runnable))
+      // The wire server's probe of XR-RS1 point 4: a worker thread waits for a completion that comes later.
+      .addExactPath("/block-later", new HttpHandler:
+        def handleRequest(x: HttpServerExchange): Unit =
+          if x.isInIoThread then x.dispatch(this)
+          else
+            val latch   = new java.util.concurrent.CountDownLatch(1)
+            val started = System.currentTimeMillis()
+            x.getIoThread.executeAfter(() => latch.countDown(), 30, TimeUnit.MILLISECONDS)
+            latch.await()
+            send(x, s"block waited for a later completion: ${System.currentTimeMillis() - started >= 30}")
+      )
+      // Undertow has no request timeout: a worker that waits for a completion that never comes waits for ever; the route
+      // leaves the exchange open instead, as /never does, so that the check does not hold a worker.
+      .addExactPath("/block-never", x => x.dispatch(SameThreadExecutor.INSTANCE, (() => ()): Runnable))
       .addExactPath("/fail", _ => throw new IllegalStateException("handler failed"))
       .addExactPath("/fail-late", { x =>
         x.getResponseSender.send("partial", IoCallback.END_EXCHANGE)

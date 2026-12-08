@@ -69,6 +69,18 @@ object ServerOptions:
     * program is linked to JavaScript; on the JVM blocking needs no option and it is ignored.
     */
   val DirectStyle = new ServerOption[Boolean]("direct-style", false)
+  /** An encoded `/` (`%2F`) in the path (XR-RS1 point 5). Off by default: such a request is refused with 400 before any
+    * handler sees it, as Servlet 6.1 3.5.2 (step 10) requires by default. On: it is let through, and the decoded path
+    * (`requestPath`, the servlet path, the path info) keeps it as `%2F`, with every `%` there written `%25` (step 8),
+    * so that it never separates segments; `requestURI` has it as sent. An encoded `\` is refused either way.
+    */
+  val AllowEncodedSlash = new ServerOption[Boolean]("allow-encoded-slash", false)
+  /** A client that ends its side of the connection (a half-close) after its request (XR-RS1 point 6). Off by default:
+    * it counts as gone, as with Node's `node:http` by default: an exchange still open is aborted and a waiting request
+    * hears `onError` with a `ClientAbortException`. On: both engines answer it, as Undertow does, and close after the
+    * response; a client that went away entirely is then noticed only when a write fails.
+    */
+  val AllowHalfOpen = new ServerOption[Boolean]("allow-half-open", false)
 
 /** The server (5.5), after Undertow's `Undertow.builder()` (K19): listeners, a root handler, options. `start` and
   * `stop` return futures because binding is asynchronous on Node.js; on the JVM `start` returns a completed one.

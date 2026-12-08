@@ -1,0 +1,132 @@
+S6 comparison with Undertow 2.4.3's core (docs/differences-from-undertow.md): the wire tests and the corpus against the same routes on Undertow
+Undertow and the JVM's engine differ in 43 of 126 cases; 43 differences listed
+  listed: either/absolute-form-other-host: accepted. RFC 9112 3.2.2: with a target in absolute form the server ignores Host; Undertow refuses a Host that differs
+    ours     200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
+    undertow 400 [Connection: close; Content-Length: 0] | closed
+  listed: either/chunk-size-trailing-space: accepted. White space after a chunk size without an extension is not in RFC 9112's grammar; the engine refuses it, Undertow reads it
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=5' | open
+  listed: malformed/body-shorter-than-content-length: accepted. A body that ends early is the client's fault, 400; Undertow answers 500
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 500 [Connection: close; Content-Length: 0] | closed
+  listed: malformed/chunk-data-without-crlf: accepted. The engine refuses at once; Undertow waits and answers nothing
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow no response | open
+  listed: malformed/chunk-extension-10k: accepted. MaxChunkLine bounds a chunk line (14); Undertow reads any length
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=5' | open
+  listed: malformed/chunk-extension-control: accepted. A control character in a chunk extension is refused (14); Undertow accepts it
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=5' | open
+  listed: malformed/chunk-lines-with-bare-lf: accepted. RFC 9112 forbids a bare LF as a line end in the body's framing; Undertow accepts it
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=5' | open
+  listed: malformed/chunk-size-negative: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow no response | closed
+  listed: malformed/chunk-size-not-hex: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow no response | closed
+  listed: malformed/chunk-size-overflow: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow no response | closed
+  listed: malformed/end-inside-a-chunk: accepted. Both refuse; the engine answers 400, Undertow closes without an answer
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow no response | closed
+  listed: malformed/expect-unknown: accepted. RFC 9110 10.1.1 lets a server answer an unknown expectation with 417; Undertow ignores it
+    ours     417 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
+  listed: malformed/header-obs-fold: accepted. RFC 9112 5.2: a server refuses obsolete line folding or replaces it; the engine refuses, Undertow joins the lines
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
+  listed: malformed/header-value-70k: accepted. MaxHeaderSize bounds the head (431, 14); Undertow's limit is larger
+    ours     431 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
+  listed: malformed/headers-300: accepted. MaxHeaders bounds the count with 431, the status RFC 6585 names; Undertow answers 400
+    ours     431 [Connection: close; Content-Length: 0] | closed
+    undertow 400 [Connection: close; Content-Length: 0] | closed
+  listed: malformed/path-encoded-nul: accepted. An encoded NUL in the path is refused (14); Undertow decodes it into the path
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 34] 'GET /a%00b path=/a<0>b query= body=0' | open
+  listed: malformed/path-encoded-slash: accepted. An encoded slash is refused, so that a path cannot hide a segment; Undertow keeps it encoded
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 36] 'GET /a%2Fb path=/a%2Fb query= body=0' | open
+  listed: malformed/path-leaves-root: accepted. A path that leaves the root is refused (14); Undertow passes "/../etc/passwd" to the handler
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 52] 'GET /../etc/passwd path=/../etc/passwd query= body=0' | open
+  listed: malformed/path-leaves-root-encoded: accepted. As above, encoded; Undertow decodes it to "/../etc/passwd" and passes it on
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 56] 'GET /%2e%2e/etc/passwd path=/../etc/passwd query= body=0' | open
+  listed: malformed/request-line-20k: accepted. MaxRequestLine bounds the request line with 414; Undertow's limit is larger
+    ours     414 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 40026] '40026 bytes' | open
+  listed: malformed/target-authority-form: accepted. The authority form is for CONNECT through a proxy, which this server is not (N-S6); Undertow passes it to the handler
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Connection: close; Content-Length: 38] 'CONNECT a:443 path=a:443 query= body=0' | closed
+  listed: malformed/te-chunked-then-gzip: accepted. RFC 9112 6.3: chunked must be the last coding of a request; Undertow reads the body as empty
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=0' | open
+  listed: malformed/te-gzip-then-chunked: accepted. No transfer coding but chunked is implemented, 501 (RFC 9112 6.1); Undertow reads the body as empty
+    ours     501 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=0' | open
+  listed: malformed/te-identity: accepted. "identity" is no transfer coding since RFC 7230; the engine refuses, Undertow waits
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow no response | open
+  listed: malformed/te-in-http-1.0: accepted. RFC 9112 6.1: Transfer-Encoding in HTTP/1.0 is a sign of smuggling and the connection is closed after 400; Undertow serves it
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Connection: close; Content-Length: 27] 'POST / path=/ query= body=0' | closed
+  listed: malformed/te-unknown: accepted. An unknown transfer coding is refused (RFC 9112 6.1); Undertow reads the body as empty
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=0' | open
+  listed: malformed/te-xchunked: accepted. As above; "xchunked" is not "chunked"
+    ours     400 [Connection: close; Content-Length: 0] | closed
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=0' | open
+  listed: malformed/version-0.9: accepted. HTTP/0.9 is refused with 505; Undertow answers in HTTP/0.9's form, which no client of HTTP/1.1 reads
+    ours     505 [Connection: close; Content-Length: 0] | closed
+    undertow no response | closed | unparsed: IllegalStateException: not a status line: 'HTTP/0.9 200 OK'
+  listed: malformed/version-2.0: accepted. 505 is the status for a version the server does not support (RFC 9110 15.6.6); Undertow answers 400
+    ours     505 [Connection: close; Content-Length: 0] | closed
+    undertow 400 [Connection: close; Content-Length: 0] | closed
+  listed: valid/absolute-form: accepted. requestURI is the path of an absolute-form target (5.1), so a handler sees one form; Undertow gives the target as sent
+    ours     200 [Content-Length: 28] 'GET /x path=/x query= body=0' | open
+    undertow 200 [Content-Length: 36] 'GET http://a/x path=/x query= body=0' | open
+  listed: valid/dot-segment-inside-root: accepted. The engine removes dot segments (RFC 3986 5.2.4) before routing, so that "/a/../b" is "/b"; Undertow routes "/a/../b" as it is
+    ours     200 [Content-Length: 33] 'GET /a/../b path=/b query= body=0' | open
+    undertow 200 [Content-Length: 38] 'GET /a/../b path=/a/../b query= body=0' | open
+  listed: valid/expect-100-body-sent-at-once: accepted. RFC 9110 10.1.1 lets a server omit 100 when the body has already arrived; the engine sends it, as Node's engine does, so both answer alike (6.2)
+    ours     100 || 200 [Content-Length: 27] 'POST / path=/ query= body=4' | open
+    undertow 200 [Content-Length: 27] 'POST / path=/ query= body=4' | open
+  listed: valid/one-empty-line-first: accepted. RFC 9112 2.2: a server should ignore at least one empty line before the request line; Undertow refuses it
+    ours     200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
+    undertow 400 [Connection: close; Content-Length: 0] | closed
+  listed: wire/block-without-completion: route. A blocking wait with no completion ends with the request timeout's 503 (S7, XR-RS1 point 4); Undertow has no request timeout, and its route leaves the exchange open, as /never does, rather than hold a worker for ever
+    ours     503 [Content-Length: 0] | open
+    undertow no response | open
+  listed: wire/body-limit-chunked: accepted. Beyond MaxEntitySize the engine answers 413 and drains; Undertow resets the connection
+    ours     413 [Content-Length: 0] | open
+    undertow no response | reset
+  listed: wire/body-limit-declared: accepted. 413 for a declared length beyond the limit; Undertow answers 500
+    ours     413 [Content-Length: 0] | open
+    undertow 500 [Connection: close; Content-Length: 0] | closed
+  listed: wire/expect-continue: accepted. The engine sends 100 when the handler starts reading; Undertow's receiver does not send it before reading here. Both answer the request
+    ours     before the body 'HTTP/1.1 100 Continue<d><a><d><a>' || after 200 [Content-Length: 1] '4'
+    undertow before the body '' || after 200 [Content-Length: 1] '4'
+  listed: wire/handler-fails-after-start: route. Undertow's sender writes "partial" and ends the exchange before the handler throws; the engine's sends a part, so the failure aborts the response. Both report the exception
+    ours     no response | closed | unparsed: EOFException: the connection ended inside a chunk line
+    undertow 200 [Content-Length: 7] 'partial' | open
+  listed: wire/request-timeout: accepted. RequestTimeout answers an exchange nobody ends with 503 (5.1, rule 2); Undertow has no request timeout and leaves it open
+    ours     503 [Content-Length: 0] | open
+    undertow no response | open
+  listed: wire/session: accepted. The session cookie is HttpOnly and SameSite=Lax by default (9.2); Undertow's has neither
+    ours     200 [Content-Length: 10; HttpOnly; Path=/; SameSite=Lax; Set-Cookie: JSESSIONID=wire-1] 'wire-1 n=1' || 200 [Content-Length: 10] 'wire-1 n=2' | open
+    undertow 200 [Content-Length: 10; Path=/; Set-Cookie: JSESSIONID=wire-1] 'wire-1 n=1' || 200 [Content-Length: 10] 'wire-1 n=2' | open
+  listed: wire/static-file: accepted. ResourceHandler writes an ETag and a charset for text; Undertow's PathResourceManager writes no ETag by default
+    ours     200 [Accept-Ranges: bytes; Content-Length: 13; Content-Type: text/html; ETag: "d-1a248a67c00"; Last-Modified: Sun, 06 Dec 2026 00:00:00 GMT; charset=UTF-8] '<h1>home</h1>' | open
+    undertow 200 [Accept-Ranges: bytes; Content-Length: 13; Content-Type: text/html; Last-Modified: Sun, 06 Dec 2026 00:00:00 GMT] '<h1>home</h1>' | open
+  listed: wire/static-not-modified: accepted. Follows from the ETag: the client's If-None-Match matches the engine's ETag; Undertow has none and answers 200
+    ours     304 [Accept-Ranges: bytes; ETag: "d-1a248a67c00"; Last-Modified: Sun, 06 Dec 2026 00:00:00 GMT] | open
+    undertow 304 | open
+  listed: wire/static-range: accepted. The ETag, as in static-file
+    ours     206 [Accept-Ranges: bytes; Content-Length: 5; Content-Range: bytes 10-14/1000; Content-Type: application/octet-stream; ETag: "3e8-1a248a67c00"; Last-Modified: Sun, 06 Dec 2026 00:00:00 GMT] '<a><b><c><d><e>' | open
+    undertow 206 [Accept-Ranges: bytes; Content-Length: 5; Content-Range: bytes 10-14/1000; Content-Type: application/octet-stream; Last-Modified: Sun, 06 Dec 2026 00:00:00 GMT] '<a><b><c><d><e>' | open
+result: PASS

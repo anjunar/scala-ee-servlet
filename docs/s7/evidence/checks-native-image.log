@@ -1,0 +1,101 @@
+[info] welcome to sbt 2.1.2 (Oracle Corporation Java 25.0.4.1)
+[info] loading project definition from C:\Users\Patrick\IdeaProjects\scala-ee-servlet\project
+[info] resolving key references (67223 settings) ...
+[info] set current project to scala-ee-servlet-root (in build file:/C:/Users/Patrick/IdeaProjects/scala-ee-servlet/)
+[info] [httpTests] compiling 1 Scala source to C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\jvm\scala-3.9.0\scala-ee-http-tests\classes ...
+[info] [httpTests] done compiling
+[info] running (fork) com.anjunar.scalaee.http.tests.Main fuzz 20000 1 C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\s6\fuzz
+S6 hardening: 20000 mutated requests (seed 1, 113528 KiB) against the JVM's engine, at most 128 at a time and 110 a second, half of them half-closing, 181994 ms
+statuses: 100=56 200=2494 400=15930 408=1135 417=55 431=658 501=11 505=21
+cases without any response (closed at once): 922
+exceptions reported to the error listener (other than the refusals, HttpStatusException): none
+a plain request afterwards: 200, closed
+open connections afterwards: 0
+connects that waited for a free ephemeral port of the client: 1
+findings: 0
+result: PASS
+[success] elapsed time: 192 s (0:03:12.0), cache 78%, 11 disk cache hits, 3 onsite tasks
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\sjs1\scala-3.9.0\scala-ee-http-tests\scala-ee-http-tests-fastopt
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\sjs1\scala-3.9.0\scala-ee-http-tests-wasm\scala-ee-http-tests-wasm-fastopt
+[info] [conformance] jvm: exit 0, 679 lines, 589 ms
+[info] [conformance] js-javascript: exit 0, 679 lines, 232 ms
+[info] [conformance] js-wasm: exit 0, 679 lines, 204 ms
+[info] [conformance] native-image build: exit 0, 61052 ms
+[info] [conformance] native-image: exit 0, 679 lines, 158 ms
+[info] [conformance] S1 conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the core's program on the in-memory engine, compared with http-tests/golden/
+[info] [conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[info] [conformance] jvm: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+[info] [conformance] js-javascript: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+[info] [conformance] js-wasm: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+[info] [conformance] native-image: 33 scenarios (0 with per-platform golden files), 679 lines, identical to the golden files
+[info] [conformance] raw output identical to the JVM's: js-javascript, js-wasm, native-image (the [per-platform] scenarios differ by design)
+[info] [conformance] result: PASS
+[success] elapsed time: 73 s (0:01:13.0), cache 93%, 29 disk cache hits, 1 onsite task, 1 error
+[info] reflectionModuleList[servletTestsJS/compile]: modules=2 written=0 problems=0 ids=com_anjunar_scala_ee_servlet_api,com_anjunar_scala_ee_servlet_tests
+[info] reflectionModuleList[servletTestsWasm/compile]: modules=2 written=0 problems=0 ids=com_anjunar_scala_ee_servlet_api,com_anjunar_scala_ee_servlet_tests
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\sjs1\scala-3.9.0\scala-ee-servlet-tests\scala-ee-servlet-tests-fastopt
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\sjs1\scala-3.9.0\scala-ee-servlet-tests-wasm\scala-ee-servlet-tests-wasm-fastopt
+[info] [conformance] jvm: exit 0, 2076 lines, 1089 ms
+[info] [conformance] js-javascript: exit 0, 2074 lines, 403 ms
+[info] [conformance] js-wasm: exit 0, 2076 lines, 354 ms
+[info] [conformance] native-image build: exit 0, 39204 ms
+[info] [conformance] native-image: exit 0, 2076 lines, 132 ms
+[info] [conformance] Servlet conformance check (docs/ARCHITECTURE.md 18.2, 18.3): the container's program by chapter of Servlet 6.1 on the in-memory engine, compared with servlet-tests/golden/
+[info] [conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[info] [conformance] jvm: 81 scenarios (1 with per-platform golden files), 2076 lines, identical to the golden files
+[info] [conformance] js-javascript: 81 scenarios (1 with per-platform golden files), 2074 lines, identical to the golden files
+[info] [conformance] js-wasm: 81 scenarios (1 with per-platform golden files), 2076 lines, identical to the golden files
+[info] [conformance] native-image: 81 scenarios (1 with per-platform golden files), 2076 lines, identical to the golden files
+[info] [conformance] raw output identical to the JVM's: js-wasm, native-image (the [per-platform] scenarios differ by design)
+[info] [conformance] result: PASS
+[success] elapsed time: 59 s, cache 95%, 87 disk cache hits, 4 onsite tasks, 1 error
+[info] [servletCdi] compiling 4 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\jvm\scala-3.9.0\scala-ee-servlet-cdi\classes ...
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi]: classes=3 written=0 unchanged=8 deleted=0 warnings=0 infos=1 encoded-bytes=10743 generator-ms=1727 type-infos=50 type-bytes=9228 in 1760 ms (class loader, cached, layout ${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi/src_managed/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi/resource_managed/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi/reflect-diagnostics/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi/reflect-archive/com_anjunar_scala_ee_servlet_cdi.zip)
+[info] [reflection] info R122 com/anjunar/scalaee/servlet/cdi/CurrentRequestSlot.tasty: 8 classes are outside the selection and not described (reflectionScope Annotated, reflectionInclude, reflectionExclude, @unreflected): com.anjunar.scalaee.servlet.cdi.CurrentRequestSlot, com.anjunar.scalaee.servlet.cdi.DeploymentCustomizer, com.anjunar.scalaee.servlet.cdi.HttpServerCustomizer, com.anjunar.scalaee.servlet.cdi.ServerStartup, com.anjunar.scalaee.servlet.cdi.ServerStartup, com.anjunar.scalaee.servlet.cdi.ServletCdi, com.anjunar.scalaee.servlet.cdi.ServletCdi, com.anjunar.scalaee.servlet.cdi.ServletCdiExtension
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi]: first read of 0 written files (0 bytes) in 5 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi]: declared the output archive (12907 bytes) in 2 ms; body 1775 ms
+[info] [servletCdi] done compiling
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests]: classes=29 written=0 unchanged=34 deleted=0 warnings=3 infos=0 encoded-bytes=42943 generator-ms=1722 type-infos=55 type-bytes=8250 in 1722 ms (class loader, cached, layout ${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests/src_managed/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests/resource_managed/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests/reflect-diagnostics/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests/reflect-archive/com_anjunar_scala_ee_servlet_cdi_tests.zip)
+[warn] [reflection] warning R101 com/anjunar/scalaee/servlet/cdi/tests/async/SessionServlet.tasty: method com/anjunar/scalaee/servlet/http/HttpServlet#service(). is not invocable: overloaded with com/anjunar/scalaee/servlet/cdi/tests/async/SessionServlet#service()., which has as many parameters: the call could be ambiguous
+[warn] [reflection] warning R101 com/anjunar/scalaee/servlet/cdi/tests/async/TagServlet.tasty: method com/anjunar/scalaee/servlet/http/HttpServlet#service(). is not invocable: overloaded with com/anjunar/scalaee/servlet/cdi/tests/async/TagServlet#service()., which has as many parameters: the call could be ambiguous
+[warn] [reflection] warning R101 com/anjunar/scalaee/servlet/cdi/tests/builtin/WhoServlet.tasty: method com/anjunar/scalaee/servlet/http/HttpServlet#service(). is not invocable: overloaded with com/anjunar/scalaee/servlet/cdi/tests/builtin/WhoServlet#service()., which has as many parameters: the call could be ambiguous
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests]: first read of 0 written files (0 bytes) in 12 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests]: declared the output archive (43125 bytes) in 6 ms; body 1751 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi]: classes=3 written=0 unchanged=8 deleted=0 warnings=0 infos=1 encoded-bytes=10743 generator-ms=801 type-infos=50 type-bytes=9228 in 1167 ms (class loader, cached, layout ${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi/src_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi/resource_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi/reflect-diagnostics/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi/reflect-archive/com_anjunar_scala_ee_servlet_cdi.zip)
+[info] [reflection] info R122 com/anjunar/scalaee/servlet/cdi/CurrentRequestSlot.tasty: 8 classes are outside the selection and not described (reflectionScope Annotated, reflectionInclude, reflectionExclude, @unreflected): com.anjunar.scalaee.servlet.cdi.CurrentRequestSlot, com.anjunar.scalaee.servlet.cdi.DeploymentCustomizer, com.anjunar.scalaee.servlet.cdi.HttpServerCustomizer, com.anjunar.scalaee.servlet.cdi.ServerStartup, com.anjunar.scalaee.servlet.cdi.ServerStartup, com.anjunar.scalaee.servlet.cdi.ServletCdi, com.anjunar.scalaee.servlet.cdi.ServletCdi, com.anjunar.scalaee.servlet.cdi.ServletCdiExtension
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi]: first read of 0 written files (0 bytes) in 2 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi]: declared the output archive (12907 bytes) in 1 ms; body 1173 ms
+[info] [servletCdi] compiling 1 Scala source to C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\jvm\scala-3.9.0\scala-ee-servlet-cdi\reflect-classes ...
+[info] [servletCdi] done compiling
+[info] reflectionModuleList[servletCdiTestsJS/compile]: modules=6 written=0 problems=0 ids=com_anjunar_scala_ee_annotation,com_anjunar_scala_ee_cdi_api,com_anjunar_scala_ee_cdi_runtime,com_anjunar_scala_ee_servlet_api,com_anjunar_scala_ee_servlet_cdi,com_anjunar_scala_ee_servlet_cdi_tests
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests_wasm]: classes=0 written=0 unchanged=0 deleted=0 warnings=0 infos=0 encoded-bytes=31 generator-ms=10 type-infos=0 type-bytes=0 in 11 ms (class loader, cached, layout ${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests-wasm/src_managed/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests-wasm/resource_managed/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests-wasm/reflect-diagnostics/reflect;${OUT}/sjs1/scala-3.9.0/scala-ee-servlet-cdi-tests-wasm/reflect-archive/com_anjunar_scala_ee_servlet_cdi_tests_wasm.zip)
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests_wasm]: first read of 0 written files (0 bytes) in 0 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests_wasm]: declared the output archive (234 bytes) in 1 ms; body 14 ms
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\sjs1\scala-3.9.0\scala-ee-servlet-cdi-tests\scala-ee-servlet-cdi-tests-fastopt
+[info] reflectionModuleList[servletCdiTestsWasm/compile]: modules=6 written=0 problems=0 ids=com_anjunar_scala_ee_annotation,com_anjunar_scala_ee_cdi_api,com_anjunar_scala_ee_cdi_runtime,com_anjunar_scala_ee_servlet_api,com_anjunar_scala_ee_servlet_cdi,com_anjunar_scala_ee_servlet_cdi_tests
+[info] [servletCdiTests] compiling 4 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\jvm\scala-3.9.0\scala-ee-servlet-cdi-tests\classes ...
+[info] Fast optimizing C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\sjs1\scala-3.9.0\scala-ee-servlet-cdi-tests-wasm\scala-ee-servlet-cdi-tests-wasm-fastopt
+[info] [servletCdiTests] done compiling
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests]: classes=29 written=0 unchanged=34 deleted=0 warnings=3 infos=0 encoded-bytes=42943 generator-ms=439 type-infos=55 type-bytes=8250 in 439 ms (class loader, cached, layout ${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi-tests/src_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi-tests/resource_managed/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi-tests/reflect-diagnostics/reflect;${OUT}/jvm/scala-3.9.0/scala-ee-servlet-cdi-tests/reflect-archive/com_anjunar_scala_ee_servlet_cdi_tests.zip)
+[warn] [reflection] warning R101 com/anjunar/scalaee/servlet/cdi/tests/async/SessionServlet.tasty: method com/anjunar/scalaee/servlet/http/HttpServlet#service(). is not invocable: overloaded with com/anjunar/scalaee/servlet/cdi/tests/async/SessionServlet#service()., which has as many parameters: the call could be ambiguous
+[warn] [reflection] warning R101 com/anjunar/scalaee/servlet/cdi/tests/async/TagServlet.tasty: method com/anjunar/scalaee/servlet/http/HttpServlet#service(). is not invocable: overloaded with com/anjunar/scalaee/servlet/cdi/tests/async/TagServlet#service()., which has as many parameters: the call could be ambiguous
+[warn] [reflection] warning R101 com/anjunar/scalaee/servlet/cdi/tests/builtin/WhoServlet.tasty: method com/anjunar/scalaee/servlet/http/HttpServlet#service(). is not invocable: overloaded with com/anjunar/scalaee/servlet/cdi/tests/builtin/WhoServlet#service()., which has as many parameters: the call could be ambiguous
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests]: first read of 0 written files (0 bytes) in 2 ms
+[info] reflectionGenerate[com_anjunar_scala_ee_servlet_cdi_tests]: declared the output archive (43125 bytes) in 0 ms; body 444 ms
+[info] [servletCdiTests] compiling 12 Scala sources to C:\Users\Patrick\IdeaProjects\scala-ee-servlet\target\out\jvm\scala-3.9.0\scala-ee-servlet-cdi-tests\reflect-classes ...
+[info] [servletCdiTests] done compiling
+[info] [conformance] jvm: exit 0, 116 lines, 862 ms
+[info] [conformance] js-javascript: exit 0, 116 lines, 265 ms
+[info] [conformance] js-wasm: exit 0, 116 lines, 192 ms
+[info] [conformance] native-image build: exit 0, 50445 ms
+[info] [conformance] native-image: exit 0, 116 lines, 649 ms
+[info] [conformance] Servlet CDI conformance check (docs/ARCHITECTURE.md 12.2, 18.2 S5): the CDI integration's program, compared with servlet-cdi-tests/golden/
+[info] [conformance] java: java version 25.0.4.1 2026-08-18 LTS; node: v26.4.0; native-image: native-image 25.0.4.1 2026-08-18
+[info] [conformance] jvm: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+[info] [conformance] js-javascript: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+[info] [conformance] js-wasm: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+[info] [conformance] native-image: 7 scenarios (0 with per-platform golden files), 116 lines, identical to the golden files
+[info] [conformance] raw output identical to the JVM's: js-javascript, js-wasm, native-image (the [per-platform] scenarios differ by design)
+[info] [conformance] result: PASS
+[success] elapsed time: 67 s (0:01:07.0), cache 78%, 75 disk cache hits, 20 onsite tasks, 1 error
+exit 0

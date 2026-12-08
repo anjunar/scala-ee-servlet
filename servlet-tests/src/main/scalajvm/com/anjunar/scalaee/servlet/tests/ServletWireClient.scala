@@ -149,6 +149,39 @@ object ServletWireClient:
       tries += 1
     println(clean(s"client-gone: $heard"))
 
+  /** Sends `GET /app/half`, which answers 300 ms later, and ends the client's side at once (a half-close); reads what
+    * comes back until the server closes, then asks what the request's listener heard (XR-RS1 point 6).
+    */
+  private def halfClose(name: String, port: Int): Unit =
+    val socket = new Socket()
+    val got =
+      try
+        socket.connect(new InetSocketAddress("127.0.0.1", port), 5000)
+        socket.setSoTimeout(5000)
+        val out = socket.getOutputStream
+        out.write("GET /app/half HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(ISO_8859_1))
+        out.flush()
+        socket.shutdownOutput()
+        val in  = socket.getInputStream
+        val all = new ByteArrayOutputStream()
+        val b   = new Array[Byte](4096)
+        var n   = in.read(b)
+        while n >= 0 do
+          all.write(b, 0, n)
+          n = in.read(b)
+        val text = new String(all.toByteArray, ISO_8859_1)
+        if text.isEmpty then "no answer, the connection closed"
+        else s"${text.takeWhile(_ != '\r')}; answered ${text.contains("answered after the client's half-close")}"
+      catch case e: IOException => s"${e.getClass.getSimpleName}"
+      finally socket.close()
+    var heard = ""
+    var tries = 0
+    while !heard.contains("onComplete") && tries < 30 do
+      Thread.sleep(100)
+      heard = send(port, request("GET", "/app/half-report")).toOption.map(a => new String(a.body, UTF_8)).getOrElse("")
+      tries += 1
+    println(clean(s"$name: $got; heard $heard"))
+
   def run(port: Int): Unit =
     def get(name: String, target: String, headers: Seq[(String, String)] = Nil, show: Seq[String] = Nil) =
       line(name, port, request("GET", target, headers), show)
@@ -216,5 +249,17 @@ object ServletWireClient:
 
     println("=== the client goes away from an asynchronous request (XR-RS1 point 10)")
     clientGone(port)
+
+    // XR-RS1 points 5 and 6: a second server of the same deployment with `AllowHalfOpen` and `AllowEncodedSlash` on.
+    val second = send(port, request("GET", "/app/second-port")).toOption.flatMap(a => new String(a.body, UTF_8).trim.toIntOption).getOrElse(-1)
+
+    println("=== a client that half-closes while its request waits (XR-RS1 point 6)")
+    halfClose("half-close-by-default", port)
+    halfClose("half-close-allowed", second)
+
+    println("=== an encoded slash in the path (XR-RS1 point 5)")
+    for t <- Seq("/app/paths/a%2Fb", "/app/paths/x%2fb%25r", "/app/paths/..%2F..%2Fsecret", "/app/paths/a%5Cb") do
+      line(s"encoded-slash-by-default $t", port, request("GET", t))
+      line(s"encoded-slash-allowed $t", second, request("GET", t))
 
     send(port, request("GET", "/app/shutdown"))

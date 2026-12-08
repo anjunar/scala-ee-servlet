@@ -158,6 +158,9 @@ final class NodeEngine extends Engine:
         options.ALPNProtocols = js.Array("http/1.1")
       }
       val s = if l.tls.isDefined then NodeHttps.createServer(options) else NodeHttp.createServer(options)
+      // XR-RS1 point 6: with it Node keeps answering a client that ended its side; without it (Node's default) the
+      // client's end aborts the open requests, which the core hears as the client gone.
+      if o(ServerOptions.AllowHalfOpen) then s.asInstanceOf[js.Dynamic].httpAllowHalfOpen = true
       s.on("request", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = false))
       // With a listener Node leaves 100 Continue to the engine: sent when the body is first asked for (5.3).
       s.on("checkContinue", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = true))
@@ -244,7 +247,7 @@ final class NodeEngine extends Engine:
     val version = if req.httpVersion == "1.1" then "HTTP/1.1" else HeadChecks.version(s"HTTP/${req.httpVersion}")
     val h       = headers(req)
     HeadChecks.check(req.method, version, h, config.options(ServerOptions.MaxHeaders))
-    (version, h, RequestTarget.parse(req.method, req.url))
+    (version, h, RequestTarget.parse(req.method, req.url, config.options(ServerOptions.AllowEncodedSlash)))
 
   private def serve(req: IncomingMessage, res: ServerResponse, expectContinue: Boolean): Unit =
     try
