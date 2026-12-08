@@ -50,11 +50,11 @@ object ServletWireClient:
     request("POST", target, Seq("Content-Type" -> s"multipart/form-data; boundary=$Boundary"), body, chunkSize)
 
   /** Sends the bytes and reads until the server closes. A server that refuses a body answers before the whole request
-    * was sent and may close while the client still writes, which resets the connection once more is unread than the
-    * engine drains: the answer is read by a second thread while the request is written, as a browser reads it, so that
-    * the line tells what the server sent.
+    * was sent. Until 1.1 it could close while the client still wrote, which reset the connection and lost the answer
+    * if the client had not read it yet (A-S4); the engines now linger when they close. The answer is read by a second
+    * thread while the request is written, as a browser reads it; `readLate` lets that thread start late.
     */
-  def send(port: Int, bytes: Array[Byte]): Either[String, Answer] =
+  def send(port: Int, bytes: Array[Byte], readLate: Int = 0): Either[String, Answer] =
     val socket = new Socket()
     try
       socket.connect(new InetSocketAddress("127.0.0.1", port), 5000)
@@ -62,6 +62,7 @@ object ServletWireClient:
       val all    = new ByteArrayOutputStream()
       val reader = new Thread(() =>
         try
+          if readLate > 0 then Thread.sleep(readLate)
           val in     = socket.getInputStream
           val buffer = new Array[Byte](8192)
           var n      = in.read(buffer)
@@ -118,8 +119,8 @@ object ServletWireClient:
   private def clean(s: String): String =
     ids.replaceAllIn(s, "<id>").flatMap(c => if c >= 32 && c < 127 then c.toString else "<" + Integer.toHexString(c.toInt) + ">")
 
-  private def line(name: String, port: Int, bytes: Array[Byte], show: Seq[String] = Nil): Option[Answer] =
-    val answer = send(port, bytes)
+  private def line(name: String, port: Int, bytes: Array[Byte], show: Seq[String] = Nil, readLate: Int = 0): Option[Answer] =
+    val answer = send(port, bytes, readLate)
     answer match
       case Left(problem) => println(s"$name: $problem")
       case Right(a) =>
@@ -309,6 +310,9 @@ object ServletWireClient:
     line("stream-a-body-as-it-arrives", port, request("POST", "/app/stream", Nil, content(300000)))
     line("stream-chunked", port, request("POST", "/app/stream", Nil, content(100000), chunkSize = 7000))
     line("stream-over-the-entity-limit", port, request("POST", "/app/stream", Nil, content(600000)))
+    // The Anjunar stack audit's A-S4: a client that reads only after it sent the whole body still gets the answer; the
+    // engines linger when they close, so that the rest of the refused body does not reset the connection.
+    line("stream-over-the-entity-limit-read-late", port, request("POST", "/app/stream", Nil, content(600000)), readLate = 300)
     get("large-response-with-flushes", "/app/large", show = Seq("Transfer-Encoding"))
 
     println("=== the client goes away from an asynchronous request (XR-RS1 point 10)")

@@ -15,7 +15,7 @@ valid/http-1.2-as-1.1: RFC 9110 2.5 lets a server answer a higher minor version 
 wire/F1-a-catch: the contract (7.3): on the JVM the handler reads the body through the blocking stream, catches the broken framing and answers, with Connection: close; on Node llhttp refuses the framing with 400 before the receiver sees it. Both close
 wire/F1-b-catch: as F1-a-catch, for a chunk size of 16 digits
 wire/F1-cut-off-catch: as F1-a-catch, for a body that ends before its Content-Length
-wire/F1-f-stalled-body: the contract (7.3): on the JVM the blocking read waits until the request timeout, the handler answers that the read failed and the connection closes; on Node the receiver waits, the request timeout answers 503, and llhttp refuses the framing when the rest arrives
+wire/F1-f-stalled-body: the contract (7.3): on the JVM the blocking read waits until the request timeout, the handler answers that the read failed and the connection closes; on Node the receiver waits and the request timeout answers 503; the response ends only after the rest of the body (A-S4), and when the rest arrives llhttp refuses its framing and the connection closes without a second answer (until 1.1 a 400 followed)
 wire/F1-g-catch: as F1-a-catch, for chunk data not followed by CRLF
 wire/F1-h-catch: as F1-g-catch, with one stray byte
 wire/block-waits-for-a-later-completion: not the parser's but the contract's (7.3): the probe of XR-RS1 point 4 waits in `block` where the exchange can block (the JVM); Node.js without direct style cannot block and says so

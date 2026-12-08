@@ -1,0 +1,56 @@
+E-S21: the flaky refusal of a large body, explained and fixed (draft 0.17, 2026-12-08)
+
+Source: A-S4 of IdeaProjects/ANJUNAR-STACK-PLAN.md: find the cause of the flaky `stream-over-the-entity-limit` of
+servletWireCheck. Seen on 2026-12-08 as "no answer" for stream-over-the-entity-limit on all four rows and for
+upload-over-the-entity-limit on node-javascript in one run, and for upload-over-the-entity-limit alone in another.
+
+The cause
+
+The case sends 600,000 bytes to a limit of 500,000. The server answers 413 before the body has arrived. The JVM's
+engine then closed: it shut its output, read at most 256 KiB with 200 ms per read, and closed the socket while more of
+the body was arriving. Node's closed right after the end of a response that closes the connection (Node's
+`destroySoon`), with the rest of the body unread. A close with unread input, or input arriving after it, makes the
+system send a reset, and on Windows a reset drops what the client had received but not yet read: the 413. The wire
+client reads on a second thread while it writes, so the answer was usually read before the reset came; under load it
+was not.
+
+The probe (scratch, not committed): a client that writes the whole request, then starts reading 300 ms later.
+
+  before the fix                                   after the fix
+  JVM, late reader:  1 of 3 got the 413            JVM, late reader:  3 of 3 got the 413
+                     2 of 3: connection aborted     JVM, concurrent:   2 of 2
+  Node, late reader: 1 of 3 got the 413            Node, late reader: 3 of 3 got the 413
+  Node, concurrent:  2 of 3 got the 413            Node, concurrent:  3 of 3
+
+The fix
+
+* JVM (JvmEngine.closeGracefully): after the output is shut, read and drop until the client ends, nothing came for
+  Connections.LingerIdle (2 s), or Connections.LingerTotal (10 s) passed; no byte limit. TLS has no half close and is
+  unchanged.
+* Node (NodeExchangeConnection.finish): when the request's body has not been read to its end (`req.complete` false,
+  not an Expect: 100-continue left unanswered), the response is sent at once and ended when the body has arrived, or
+  after the same 2 and 10 seconds; the rest of the body is dropped.
+
+New wire case, and one changed golden line
+
+  servlet-tests/wire: stream-over-the-entity-limit-read-late, the same request with a reader that starts 300 ms late:
+    jvm.log, node-wasm-direct.log: 413; 413 Content Too Large
+    node.log:                      413;
+  listed in servlet-tests/wire/expected-differences.txt as stream-over-the-entity-limit is.
+
+  http-tests/wire/node.log, F1-f-stalled-body (a chunked body that stalls past the request timeout):
+    - 503 [Content-Length: 0] || 400 [Content-Length: 0; Connection: close] | closed
+    + 503 [Content-Length: 0] | closed
+  The 503 now ends only after the rest of the body; when the rest arrives llhttp refuses its framing and the
+  connection closes without a second answer, as the JVM's closes after one answer (F-1).
+
+Checks run on the change
+
+  servletWireCheck three times in a row       PASS (76 cases on four rows)
+  wireCheck                                   PASS (157 cases; the line above changed)
+  tlsCheck                                    PASS (16 cases)
+  undertowCheck                               PASS (71 of 157 differ, all listed)
+  fuzzCheck                                   PASS (20,000 mutated requests, seed 1)
+  conformanceCheck, servletConformanceCheck   PASS on jvm, js-javascript, js-wasm, native-image
+  apiCheck (baseline 1.0.0)                   PASS
+  forbiddenApiCheck                           PASS

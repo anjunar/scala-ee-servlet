@@ -121,6 +121,13 @@ private object Connections:
     * (F-AS10), so that closing does not reset what the client has not read yet.
     */
   val RawLinger = 1000
+  /** A closing connection keeps reading and dropping what the client still sends (a lingering close, as nginx's): until
+    * the client ends, nothing came for `LingerIdle` milliseconds, or `LingerTotal` passed. A close with unread input
+    * resets the connection, and a client that is still sending a body the server refused (413) then loses the answer
+    * it has not read yet (the Anjunar stack audit's A-S4). Until 1.1 it stopped after 256 KiB or 200 ms.
+    */
+  val LingerIdle  = 2000
+  val LingerTotal = 10000
 
 /** The connection's output, buffered as `BufferedOutputStream` is, with a buffer that an idle connection gives up
   * (B-S6). Written under the connection's write lock.
@@ -972,13 +979,11 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
       // TLS has no half close: closing sends close_notify after what was flushed.
       if !socket.isClosed && !secure then
         socket.shutdownOutput()
-        socket.setSoTimeout(200)
+        socket.setSoTimeout(Connections.LingerIdle)
         val in    = socket.getInputStream
         val buf   = new Array[Byte](8192)
-        var total = 0
+        val until = System.nanoTime() + Connections.LingerTotal * 1000000L
         var n     = in.read(buf)
-        while n >= 0 && total < 256 * 1024 do
-          total += n
-          n = in.read(buf)
+        while n >= 0 && System.nanoTime() < until do n = in.read(buf)
     catch case NonFatal(_) => ()
     finally closeQuietly()

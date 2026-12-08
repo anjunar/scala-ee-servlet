@@ -68,6 +68,8 @@ private[internal] trait IncomingMessage extends NodeReadable:
   val httpVersion: String          = js.native
   val rawHeaders: js.Array[String] = js.native
   val socket: NodeSocket           = js.native
+  /** True once the whole message arrived, its body included. */
+  val complete: Boolean            = js.native
 
 @js.native
 private[internal] trait ServerResponse extends NodeEmitter:
@@ -78,6 +80,7 @@ private[internal] trait ServerResponse extends NodeEmitter:
   def end(): Unit                                  = js.native
   def end(chunk: Uint8Array): Unit                 = js.native
   def writeContinue(): Unit                        = js.native
+  def flushHeaders(): Unit                         = js.native
   val destroyed: Boolean                           = js.native
   val writableEnded: Boolean                       = js.native
 
@@ -112,6 +115,13 @@ final class NodeScheduler extends Scheduler:
     // A timer of the core does not keep the process alive; the listening socket does (5.5).
     if !js.isUndefined(handle.unref) then handle.unref()
     () => { js.Dynamic.global.clearTimeout(handle); () }
+
+/** A closing connection keeps reading what the client still sends (A-S4), as the JVM's engine: until the client ends,
+  * nothing came for `Idle` milliseconds, or `Total` passed.
+  */
+private object Linger:
+  val Idle  = 2000L
+  val Total = 10000L
 
 private object Later:
   /** "Run this later on this exchange's execution" (6.1): the next turn of Node's event loop. */
@@ -424,11 +434,43 @@ private final class NodeExchangeConnection(engine: NodeEngine, req: IncomingMess
     all.foreach((done, error) => failure.fold(done())(error))
 
   def finish(): Unit =
-    if last != null then
+    if !req.complete && !(expectContinue && !continued) && !res.destroyed then linger()
+    else if last != null then
       val l = last
       last = null
       res.end(l)
     else res.end()
+
+  /** A body nobody read to its end, a refused one (413) above all (the Anjunar stack audit's A-S4): the response is
+    * sent now and ended once the client has sent the rest, which is dropped, or when nothing came for
+    * `Linger.Idle` or `Linger.Total` passed. Node closes a connection right after the end of a response that
+    * closes it, and a close with unread input resets it: a client still sending then lost the answer it had not read
+    * yet. The JVM's engine lingers the same way when it closes. A response with chunks ends late as well.
+    */
+  private def linger(): Unit =
+    if last != null then
+      val l = last
+      last = null
+      res.write(l)
+    else res.flushHeaders()
+    var ended                   = false
+    var idle: Cancellable       = null
+    var total: Cancellable      = null
+    def end(): Unit =
+      if !ended then
+        ended = true
+        if idle != null then idle.cancel()
+        if total != null then total.cancel()
+        res.end()
+    def arm(): Unit =
+      if idle != null then idle.cancel()
+      idle = engine.scheduler.schedule(Linger.Idle)(() => end())
+    total = engine.scheduler.schedule(Linger.Total)(() => end())
+    arm()
+    req.on("data", (_: Uint8Array) => if !ended then arm())
+    req.on("end", () => end())
+    req.on("close", () => end())
+    req.resume()
   // What was written leaves first, then the connection closes (FIN), as on the JVM: the client sees a cut response.
   def abort(cause: Throwable): Unit        = req.socket.asInstanceOf[js.Dynamic].destroySoon()
   /** Under direct style every later turn may suspend as well (7.1). */

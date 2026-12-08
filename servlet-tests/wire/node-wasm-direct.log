@@ -70,6 +70,7 @@ F1-whole-body-then-a-request: answers [200, 200]; first: 'read 3/1a47e90b', Conn
 stream-a-body-as-it-arrives: 200; buffered false; 300000/40328169; read in parts true
 stream-chunked: 200; buffered false; 100000/3971476; read in parts true
 stream-over-the-entity-limit: 413; 413 Content Too Large
+stream-over-the-entity-limit-read-late: 413; 413 Content Too Large
 large-response-with-flushes: 200; Transfer-Encoding: chunked; #*18?FMT[bipw~<fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><1><8><f><16><1d>$+29@GNU\cjqx<7f><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd><fffd>... 2097152/25990885
 === the client goes away from an asynchronous request (XR-RS1 point 10)
 client-gone: onError ClientAbortException; onComplete

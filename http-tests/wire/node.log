@@ -45,7 +45,7 @@ wire/seam-idle-timeout: 'error:UpgradeIdleTimeoutException;' | closed
 wire/seam-callback-throws: 'error:IllegalStateException;' | closed
 wire/seam-close-while-the-client-sends: 65536 bytes | closed
 wire/seam-reset-by-the-client: 'echo:hi;' then the server's read ended with error
-wire/F1-f-stalled-body: 503 [Content-Length: 0] || 400 [Content-Length: 0; Connection: close] | closed
+wire/F1-f-stalled-body: 503 [Content-Length: 0] | closed
 wire/max-connections: first 200 [Content-Length: 7] 'limited' | open || second no response | closed || first again 200 [Content-Length: 7] 'limited' | open
 === corpus
 valid/get: 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open

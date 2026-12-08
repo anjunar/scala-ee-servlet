@@ -22,6 +22,10 @@
 * Fixed: on Node.js, `stop()` could close a connection before the response that had just ended was sent (seen over
   TLS); it now also waits until each response is handed to the system.
 * Fixed: on Node.js, an upgrade request over TLS reported `isSecure` false and the scheme `http` (A-S6 of the plan).
+* Fixed: a client still sending a request body that the server refused (413) could lose the answer, as "connection
+  reset", when it had not read it before the server closed (A-S4 of the plan). Both engines now linger when they
+  close: they read and drop what the client still sends until it ends, nothing came for 2 seconds, or 10 passed.
+  On Node.js a response whose request body was not read to its end is therefore ended after that body.
 
 ## 1.0.0 (2026-12-08)
 
