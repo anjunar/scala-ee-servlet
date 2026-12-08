@@ -6,8 +6,9 @@ Nothing in the build publishes by itself, and nothing here runs without the owne
 signs, uploads, tags or pushes.
 
 The owner's plan (2026-12-05): the Scala EE family is published to Maven Central **together, once every member is at
-1.0**. Whether this repository, which was not a member then, is part of that release is Q-S12; the recommendation, built
-so, is yes (`ARCHITECTURE.md` 17.3). Until then its siblings come from the local Ivy repository.
+1.0**. This repository, which was not a member then, is part of that release: the owner decided Q-S12 so on 2026-12-08
+(`ARCHITECTURE.md` 17.3, E-S3), and its 1.0.0 is on Maven Central with the family's. `master` builds 1.1.0-SNAPSHOT on
+the released siblings.
 
 ## 1. What 1.0 contains
 

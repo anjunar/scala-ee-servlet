@@ -23,7 +23,7 @@ val server = HttpServer.builder.addHttpListener(8080, "127.0.0.1").setHandler(ma
 server.start()   // a Future of the listeners; stop() likewise
 ```
 
-**Status.** Phases S0 to S7 are done: 1.0 is prepared and waits for the family's joint release
+**Status.** Phases S0 to S7 are done, and 1.0.0 is on Maven Central with the family's joint release
 ([docs/release.md](docs/release.md)). S1: `scala-ee-http`, the exchange, headers, cookies, receiver and sender,
 sessions, handlers and both engines (`docs/s1/report.md`). S2: the Servlet API in Scala types and the container, with
 deployment in code and by discovery, filters, listeners, error pages and dispatch (`docs/s2/report.md`). S3: sessions,
@@ -38,8 +38,11 @@ application's handlers and MCP servlets onto this repository (a copy under `pilo
 
 The JVM's parser has had the independent review that the architecture asks for, and its findings are fixed
 ([docs/parser-review/fixes.md](docs/parser-review/fixes.md)). A reverse proxy in front is recommended, no longer
-required, for rate limits and slow clients (14). Nothing is published yet: the Scala EE family goes to Maven Central together, once every
-member is at 1.0.
+required, for rate limits and slow clients (14).
+
+`master` builds 1.1.0-SNAPSHOT: the Anjunar stack plan's items A-S1 to A-S6 (a body limit of a handler in front kept, a
+write time-out, `HttpServer.Builder.wrapHandler` and an order for the CDI customizers, an access log, a lingering
+close, the upgrade seam for Scala EE WebSocket) and WebSocket's XR-W2 ([CHANGELOG.md](CHANGELOG.md)).
 
 ## Modules
 
