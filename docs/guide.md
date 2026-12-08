@@ -61,7 +61,7 @@ The options (`ServerOptions`, 5.5), with their defaults:
 | `MaxEntitySize` | 10 MiB | a request body beyond it is answered with 413 |
 | `MaxRequestLine`, `MaxHeaderSize`, `MaxHeaders`, `MaxChunkLine`, `MaxTrailerSize` | 8 KiB, 16 KiB, 100, 4 KiB, 8 KiB | the parser's limits (14) |
 | `IdleTimeout`, `HeadTimeout`, `BodyTimeout`, `RequestTimeout`, `ShutdownTimeout` | 60 s, 20 s, 30 s, 300 s, 30 s | `BodyTimeout` bounds each read of a body; on the JVM `RequestTimeout` bounds the whole body too, so a slow upload of a large file needs a larger one |
-| `WriteTimeout` | 30 s | a write of a response the client does not take for this long fails with `WriteTimeoutException` and the connection closes; on the JVM each 64 KiB of a write may take this long (1.1, 5.5) |
+| `WriteTimeout` | 30 s | a write of a response the client does not take for this long fails with `WriteTimeoutException` and the connection closes; each 64 KiB of a write may take this long on the JVM, and of an upgraded connection's on both engines (1.1, 5.5) |
 | `MaxConnections` | 0, no limit | the connections each listener keeps open; one more is closed at once |
 | `MaxDrain` | 64 KiB | how much of an unread body is drained to keep a connection |
 | `DirectStyle` | false | blocking style on Node.js linked to WebAssembly (7.1) |

@@ -12,6 +12,7 @@ tls/close: 200 [Connection: close; Content-Length: 7] 'closing' | closed
 tls/upgrade-echo: 101 [Upgrade: echo; Connection: Upgrade] | EOFException: the connection ended inside a response head (9 bytes)
 tls/upgrade-scheme: 101 then 'scheme=https secure=true;'
 tls/write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms'; the connection ended
+tls/upgrade-write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms', its reader 'error'; the connection ended
 tls/bad-request: 400 [Content-Length: 0; Connection: close] | closed
 tls/plain-http-to-tls-port: no HTTP response, closed
 tls/untrusted-client: refused by the client: SSLException

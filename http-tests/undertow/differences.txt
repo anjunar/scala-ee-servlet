@@ -67,6 +67,7 @@ wire/seam-pause: route. As seam-callback-throws
 wire/seam-reset-by-the-client: route. As seam-callback-throws
 wire/seam-shutdown-hook: route. As seam-callback-throws; the hooked connection is opened before the wire server's shutdown, which Undertow's ends without a word
 wire/seam-write-done: route. As seam-callback-throws
+wire/seam-write-timeout: route. As seam-callback-throws; XR-W2 (1.1): WriteTimeout on an upgraded connection
 wire/session: accepted. The session cookie is HttpOnly and SameSite=Lax by default (9.2); Undertow's has neither
 wire/shutdown-waits-for-a-running-exchange: accepted. stop() lets an exchange that is running answer, within ShutdownTimeout (1.0.1); the Undertow server of the comparison, stopped by its /shutdown route, ends it without an answer
 wire/static-file: accepted. ResourceHandler writes an ETag and a charset for text; Undertow's PathResourceManager writes no ETag by default

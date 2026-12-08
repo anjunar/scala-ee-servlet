@@ -48,6 +48,7 @@ wire/seam-reset-by-the-client: 'echo:hi;' then the server's read ended with erro
 wire/F1-f-stalled-body: 200 [Content-Length: 44; Connection: close] 'read failed: the body did not arrive in time' | closed
 wire/max-connections: first 200 [Content-Length: 7] 'limited' | open || second no response | closed || first again 200 [Content-Length: 7] 'limited' | open
 wire/write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms'; the connection ended
+wire/seam-write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms', its reader 'error'; the connection ended
 === corpus
 valid/get: 200 [Content-Length: 26] 'GET / path=/ query= body=0' | open
 valid/head: 200 [Content-Length: 27] | open

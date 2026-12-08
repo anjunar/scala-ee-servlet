@@ -238,6 +238,45 @@ object WireClient:
       finally s.close()
     catch case NonFatal(t) => s"failed ${t.getClass.getSimpleName}"
 
+  /** XR-W2 (1.1): the same on an upgraded connection of /seam, whose command `stuck` writes until a write fails. */
+  def upgradeWriteTimeout(open: () => Socket, ask: Array[Byte] => String): String =
+    try
+      val s = open()
+      try
+        s.getOutputStream.write(r("GET /seam HTTP/1.1", "Host: a", "Upgrade: seam", "Connection: Upgrade"))
+        s.getOutputStream.flush()
+        val head = new String(readAll(s, 400).bytes, ISO_8859_1)
+        if !head.startsWith("HTTP/1.1 101") then s"no 101 (${esc(head.linesIterator.nextOption().getOrElse(""))})"
+        else
+          s.getOutputStream.write(b("stuck"))
+          s.getOutputStream.flush()
+          Thread.sleep(WireServer.WriteTimeoutMillis * 3L)
+          val heard  = ask(r("GET /flood-result HTTP/1.1", "Host: a"))
+          val reader = ask(r("GET /seam-last HTTP/1.1", "Host: a"))
+          s"the server's write heard '$heard', its reader '$reader'; the connection ${if ends(s, 2000) then "ended" else "stayed open"}"
+      finally s.close()
+    catch case NonFatal(t) => s"failed ${t.getClass.getSimpleName}"
+
+  /** Reads and drops what comes until the connection ends (true), is quiet for `idleMillis` or has sent 64 MiB
+    * (false): a server whose writes never stop would otherwise fill the client's memory.
+    */
+  private def ends(s: Socket, idleMillis: Int): Boolean =
+    s.setSoTimeout(idleMillis)
+    val buf   = new Array[Byte](65536)
+    var total = 0L
+    var ended: Option[Boolean] = None
+    while ended.isEmpty do
+      try
+        val n = s.getInputStream.read(buf)
+        if n < 0 then ended = Some(true)
+        else
+          total += n
+          if total > 64L * 1024 * 1024 then ended = Some(false)
+      catch
+        case _: SocketTimeoutException => ended = Some(false)
+        case _: java.io.IOException    => ended = Some(true)
+    ended.get
+
   def readAll(s: Socket, idleMillis: Int): Raw =
     s.setSoTimeout(idleMillis)
     val in     = s.getInputStream
@@ -512,6 +551,9 @@ object WireClient:
     println(maxConnections(port))
     println(s"wire/write-timeout: ${writeTimeout(() => connect(port), q =>
       parseAll(talk(port, q, 400, false).bytes, false)._1.headOption.fold("no answer")(a => new String(a.body, ISO_8859_1)))}")
+    println(s"wire/seam-write-timeout: ${upgradeWriteTimeout(() => connect(port), q =>
+      parseAll(talk(port, q, 400, false).bytes, false)._1.headOption.fold("no answer")(a => new String(a.body, ISO_8859_1)))}")
+
     println("=== corpus")
     entries.foreach(e => println(line(port, e)))
     // F-AS10: a connection with a shutdown hook, open while the server stops, hears its goodbye and the end.

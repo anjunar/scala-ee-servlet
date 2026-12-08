@@ -1,0 +1,42 @@
+E-S24: the write time-out on Node's upgraded connections (draft 0.20, 2026-12-08)
+
+Source: XR-W2 of Scala EE WebSocket (its docs/ARCHITECTURE.md, the requests table and 6.4; a069561), passed on by the
+project's coordinator on 2026-12-08: "on Node, the WriteTimeout from A-S2 doesn't apply to upgraded connections. A
+client that takes no bytes is only ended there by UpgradeIdleTimeout, which also closes connections that are just
+quiet." Not blocking for the stack, which runs on the JVM, where A-S2 (E-S22) already bounds upgraded writes.
+
+What is built (NodeRaw in NodeEngine.scala, Scala.js only)
+
+* A write goes to the socket in pieces of 64 KiB (NodeRaw.Piece, the JVM's Connections.WritePiece), each with its own
+  callback; the write's `done` runs when the last piece has left, its `error` once, at the first failure. The write
+  without callbacks goes the same way.
+* While pieces are out, one timer on the engine's scheduler: it fires `WriteTimeout` after the last piece left (or the
+  first was written) and is set again for the rest when one left meanwhile. None while nothing is out.
+* When no piece has left for `WriteTimeout`: every waiting write fails with `WriteTimeoutException`, the reader hears it
+  in `error` (as on the JVM, where the read that follows the abortive close reports it), and the socket is destroyed.
+  A later write fails at once with the same exception.
+* Reads do not count, unlike Node's socket time-out, which stays the idle time-out: a client that sends but takes
+  nothing is cut off as on the JVM.
+
+The new cases: /seam's command `stuck` writes 64 KiB pieces, each after the last one's `done`, until one fails, and
+keeps what the failure said for /flood-result. The client sends it, reads nothing for 3 s, asks /flood-result and
+/seam-last on other connections, then reads and drops what comes until the connection ends, is quiet for 2 s or has
+sent 64 MiB (the first version of the client stored it all and ran out of memory against the engine before the change,
+whose writes never stopped once the client read).
+
+  after (wireCheck: jvm, node-javascript, node-wasm; tlsCheck: jvm, node-javascript, node-wasm):
+  wire/seam-write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms', its reader 'error'; the connection ended
+  tls/upgrade-write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms', its reader 'error'; the connection ended
+
+  before (the engine of 8046da1, wireCheck on Node.js; the JVM's line was already the one above):
+  node-javascript wire/seam-write-timeout: the server's write heard 'running', its reader 'open'; the connection stayed open
+  node-wasm wire/seam-write-timeout: the server's write heard 'running', its reader 'open'; the connection stayed open
+
+Undertow (undertowCheck): its wire server has no /seam; listed as a difference of the routes, as the other seam cases.
+
+Checks run on the change (2026-12-08, ending 18:46 local, on all cores, no load-run lock), all PASS:
+
+  conformanceCheck (four targets), wireCheck (160 cases), tlsCheck (18 cases), undertowCheck (74 of 160 differ, all
+  listed: 62 accepted, 12 routes), servletConformanceCheck, servletCdiConformanceCheck, servletCdiValidateCheck,
+  servletCdiCheck, apiCheck against 1.0.0, forbiddenApiCheck, sourceScan, pilotCheck (41 + 8 tests), servletWireCheck,
+  fuzzCheck (0 findings)

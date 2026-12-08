@@ -134,6 +134,13 @@ object WireServer:
               case "flood" =>
                 c.write(Array.fill[Byte](65536)('y'.toByte))
                 c.close()
+              // XR-W2 (1.1): writes until one fails, as /flood does for a response; /flood-result tells how.
+              case "stuck" =>
+                floodResult = "running"
+                val piece = Array.fill[Byte](65536)('z'.toByte)
+                def more(): Unit = c.write(piece, () => more(), (t: Throwable) => floodResult = s"${t.getClass.getSimpleName}: ${t.getMessage}")
+                more()
+
               case other   => tell(s"echo:$other;")
           },
           () => { seamLast = "end"; tell("end;") },

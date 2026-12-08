@@ -571,6 +571,21 @@ private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8A
   private var hook: () => Unit          = null
   private var hookRan                   = false
 
+  /** `ServerOptions.WriteTimeout` (XR-W2 from Scala EE WebSocket, 1.1), as the JVM's watchdog applies it (6.3): a write
+    * goes to the socket in pieces of 64 KiB, and when none of the pieces written has left for this long the writes
+    * fail with `WriteTimeoutException`, the reader hears it in `error`, and the socket is destroyed. One timer while
+    * pieces are out, none otherwise. The idle time-out stays apart: it also ends a connection that is only quiet.
+    */
+  private val writeTimeout = engine.options(ServerOptions.WriteTimeout).toLong
+  private final class Out(val done: () => Unit, val error: Throwable => Unit, var left: Int):
+    var over = false
+  private val outs     = scala.collection.mutable.LinkedHashSet.empty[Out]
+  private var pieces   = 0
+  private var progress = 0L
+  private var watching = false
+  private var timedOut = false
+
+
   socket.on("timeout", () => if !closed && !reported then finish(new UpgradeIdleTimeoutException(idle)))
   socket.on("close", () => { gone = true; engine.untrack(this); finish(null) })
   if idle > 0 then socket.setTimeout(idle.toDouble)
@@ -607,10 +622,65 @@ private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8A
         try failed(failure) catch case NonFatal(_) => ()
       close()
 
-  def write(bytes: Array[Byte]): Unit = socket.write(Bytes.toJS(bytes))
+  def write(bytes: Array[Byte]): Unit = write(bytes, () => (), _ => ())
   override def write(bytes: Array[Byte], done: () => Unit, error: Throwable => Unit): Unit =
-    socket.write(Bytes.toJS(bytes), (e: js.UndefOr[js.Any]) =>
-      if js.isUndefined(e) || e == null then done() else error(js.JavaScriptException(e)))
+    if timedOut then error(new WriteTimeoutException(writeTimeout))
+    else
+      val all   = Bytes.toJS(bytes)
+      val count = math.max(1, (all.length + NodeRaw.Piece - 1) / NodeRaw.Piece)
+      val out   = new Out(done, error, count)
+      outs += out
+      if pieces == 0 then progress = engine.scheduler.now()
+      var i = 0
+      while i < count do
+        val piece = if count == 1 then all else all.subarray(i * NodeRaw.Piece, math.min((i + 1) * NodeRaw.Piece, all.length))
+        pieces += 1
+        socket.write(piece, (e: js.UndefOr[js.Any]) => left(out, e))
+        i += 1
+      watch()
+
+  /** A piece has left, or failed. */
+  private def left(out: Out, e: js.UndefOr[js.Any]): Unit =
+    pieces -= 1
+    progress = engine.scheduler.now()
+    if !out.over then
+      if js.isUndefined(e) || e == null then
+        out.left -= 1
+        if out.left == 0 then
+          out.over = true
+          outs -= out
+          out.done()
+      else
+        out.over = true
+        outs -= out
+        out.error(if timedOut then new WriteTimeoutException(writeTimeout) else js.JavaScriptException(e))
+
+  private def watch(): Unit =
+    if writeTimeout > 0 && !watching && pieces > 0 && !timedOut then
+      watching = true
+      engine.scheduler.schedule(writeTimeout)(() => check())
+
+  private def check(): Unit =
+    watching = false
+    if pieces > 0 && !timedOut && !gone then
+      val waited = engine.scheduler.now() - progress
+      if waited >= writeTimeout then expire()
+      else
+        watching = true
+        engine.scheduler.schedule(writeTimeout - waited)(() => check())
+
+  /** No piece left for `WriteTimeout`: every waiting write fails, the reader hears it, the socket is destroyed. */
+  private def expire(): Unit =
+    timedOut = true
+    val stuck = outs.toList
+    outs.clear()
+    stuck.foreach { o =>
+      o.over = true
+      try o.error(new WriteTimeoutException(writeTimeout)) catch case NonFatal(_) => ()
+    }
+    finish(new WriteTimeoutException(writeTimeout))
+    socket.destroy()
+
 
   override def pause(): Unit  = socket.pause()
   override def resume(): Unit = socket.resume()
@@ -639,4 +709,8 @@ private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8A
   def awaited: Boolean = hook != null && !gone
 
   def destroy(): Unit = socket.destroy()
+
+private object NodeRaw:
+  /** The size of the pieces a write goes out in, as on the JVM (`Connections.WritePiece`). */
+  val Piece: Int = 64 * 1024
 

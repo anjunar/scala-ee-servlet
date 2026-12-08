@@ -27,6 +27,10 @@
 * Servlet CDI: `DeploymentCustomizer` and `HttpServerCustomizer` gain `priority` (0 by default); the automatic start
   applies them by priority, smaller first, then by the full name of the bean class, where 1.0 named no order. An
   `HttpServerCustomizer` puts handlers in front of the deployment with `builder.wrapHandler` (A-S2).
+* `ServerOptions.WriteTimeout` bounds an upgraded connection on Node.js too, as on the JVM (XR-W2 from Scala EE
+  WebSocket): a write goes out in pieces of 64 KiB, and when none has left for the time-out the waiting writes fail with
+  `WriteTimeoutException`, the reader hears it in `error` and the socket is destroyed. Before, a client that took
+  nothing held such a connection open unless the idle time-out was set.
 * `AccessLogHandler` and `AccessLogReceiver` in `http.handlers`: a line per request when its exchange completes, in
   Apache's common or combined format or a pattern of Undertow's short tokens, to a receiver the application gives (A-S3
   of the Anjunar stack plan). `%D` is milliseconds, as Undertow's; `%t` is in UTC; `%u` comes from a function, since

@@ -92,6 +92,7 @@ object TlsClient:
           .fold("no answer")(a => new String(a.body, ISO_8859_1))
       finally s.close()
     println(s"tls/write-timeout: ${WireClient.writeTimeout(() => connect(), ask)}")
+    println(s"tls/upgrade-write-timeout: ${WireClient.upgradeWriteTimeout(() => connect(), ask)}")
     exchange("bad-request", r("GET /hello HTTP/1.1"))
     println(s"tls/plain-http-to-tls-port: ${plain(port)}")
     println(s"tls/untrusted-client: ${untrusted(port)}")

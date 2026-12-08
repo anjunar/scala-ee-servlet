@@ -21,6 +21,7 @@ The write time-out
   only a client that takes nothing is cut off. The response's `timeout` destroys it, and the waiting writes fail with
   `WriteTimeoutException`. `drain` sets the time-out back to 0; after `finish` Node's keep-alive time-out owns it.
   Upgraded connections on Node.js are not covered: their writes block nothing, and `UpgradeIdleTimeout` bounds them.
+  (Since draft 0.20 they are: XR-W2, E-S24.)
 
 The new cases (http-tests): the wire server sets WriteTimeout 1000 ms (shorter than its request time-out of 1500 ms,
 which would end the exchange first on Node.js) and has /flood, which writes 64 KiB pieces until a write fails and keeps
