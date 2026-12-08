@@ -47,6 +47,12 @@ Portal, the Portal user token (`SONATYPE_CENTRAL_USERNAME` and `SONATYPE_CENTRAL
    the rest of the family. `jsonV` and `cdiV` in `build.sbt` and the CDI plug-in in `project/plugins.sbt` set to
    `1.0.0` instead of the snapshots; the Reflection plug-in already names 1.0.0. The mapper's suite on WebAssembly
    (`mapperSnapshot`, `mapperSuiteCheck`) reads the sibling's sources and needs no artifact.
+
+   **Reflection 1.0.1** (decided by the owner for the family on 2026-12-08, passed on by the coordinator): Reflection's
+   fix after its tag is released as 1.0.1 and published together with 1.0.0. Shortly before the publication every
+   member of the family moves to 1.0.1 at once, so that no application mixes two Reflection releases: here
+   `sbt-scala-ee-reflection` in `project/plugins.sbt` and `mapperReflectionV` in `build.sbt` set to `1.0.1`, then the
+   checks of step 2 again. Not earlier: until then 1.0.1 exists only as a snapshot.
 2. The README's checks green: `conformanceCheck`, `servletConformanceCheck` and `servletCdiConformanceCheck` on HotSpot,
    as a native image and on Node.js; `wireCheck`, `servletWireCheck`, `tlsCheck`, `fuzzCheck`, `forbiddenApiCheck`,
    `sourceScan`, `servletCdiValidateCheck`, `servletCdiCheck`, `apiCheck`, and `pilotCheck` where the pilot copy is at hand.

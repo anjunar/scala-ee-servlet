@@ -4,14 +4,14 @@ GET /hello?name=Ada, no session -> 200 'Hello, Ada; request bean 1; cart [no ses
   log: HelloServlet @PostConstruct, injected: Hello, injection
   log: requestDestroyed sees request bean 1
   log: request bean 1 destroyed (tag '')
-GET /hello?name=Bob&start-session -> 200 'Hello, Bob; request bean 2; cart [ContextNotActiveException]'
+GET /hello?name=Bob&start-session -> 200 'Hello, Bob; request bean 2; cart [Bob]'
   log: session context of <s1> initialized
   log: requestDestroyed sees request bean 2
   log: request bean 2 destroyed (tag '')
-GET /hello?name=Cy, in the session -> 200 'Hello, Cy; request bean 3; cart [Cy]'
+GET /hello?name=Cy, in the session -> 200 'Hello, Cy; request bean 3; cart [Bob,Cy]'
   log: requestDestroyed sees request bean 3
   log: request bean 3 destroyed (tag '')
-GET /hello?name=Di, in the session -> 200 'Hello, Di; request bean 4; cart [Cy,Di]'
+GET /hello?name=Di, in the session -> 200 'Hello, Di; request bean 4; cart [Bob,Cy,Di]'
   log: requestDestroyed sees request bean 4
   log: request bean 4 destroyed (tag '')
 GET /counter -> 200 'Hello, counter 1'
@@ -21,6 +21,6 @@ GET /counter -> 200 'Hello, counter 2'
   log: requestDestroyed sees request bean 6
   log: request bean 6 destroyed (tag '')
 deployment stopped
-  log: cart destroyed with [Cy,Di]
+  log: cart destroyed with [Bob,Cy,Di]
   log: session context of <s1> destroyed
   log: HelloServlet @PreDestroy

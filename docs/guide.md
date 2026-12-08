@@ -124,7 +124,10 @@ final class Bearer extends HttpFilter:
 With `scala-ee-servlet-cdi` on an application of Scala EE CDI, the extension discovers the deployment, creates
 servlets, filters and listeners as beans, binds the request context to every turn of a request and the session context
 to a session's requests, offers `HttpServletRequest`, `HttpSession` and `ServletContext` as beans, and reports a
-deployment problem as a CDI deployment problem, so that `cdiValidate` fails on it (12.2). At `Startup` it builds and
+deployment problem as a CDI deployment problem, so that `cdiValidate` fails on it (12.2). A request holds its session
+until it ends, asynchronous requests included: a session invalidated meanwhile loses its session-scoped beans when the
+request is over, not under it. A session created inside a request is that request's session at once, so a login can
+store the user in a session-scoped bean in the request that creates the session (9.5). At `Startup` it builds and
 starts the server on port 8080 unless a `ServerStartup` bean says otherwise; `DeploymentCustomizer` and
 `HttpServerCustomizer` beans adjust both, and `ServerStartup.Disabled` turns the start off (tests, a server of the
 application's own).

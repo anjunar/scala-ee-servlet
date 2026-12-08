@@ -112,7 +112,9 @@ object Scenarios:
     server.stop()
     log()
 
-  /** XR-S2: a session invalidated while one of its requests is still asynchronous. */
+  /** XR-S2 (1): a session invalidated while one of its requests is still asynchronous is destroyed when that request
+    * ends, not under it.
+    */
   def sessionEndsDuringAsync(cdi: ServletCdi): Unit =
     val server  = deploy(cdi, "async")
     val browser = server.client()
@@ -130,7 +132,7 @@ object Scenarios:
     server.stop()
     log()
 
-  /** XR-S2: a session created inside a request is not active for the rest of that request. */
+  /** XR-S2 (2): a session created inside a request is active for the rest of that request. */
   def sessionCreatedInRequest(cdi: ServletCdi): Unit =
     val server  = deploy(cdi, "async")
     val browser = server.client()

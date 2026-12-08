@@ -42,3 +42,9 @@
   `apiCheck` runs MiMa and TASTy-MiMa on the six modules (`api-check/exclusions.txt`: the `internal` packages and the engine's seam
   `http.spi` are not API, but for `Scheduler` and `Cancellable`). The guide `docs/guide.md`; the release procedure
   `docs/release.md` with `publishAllLocal`, `publishAllSigned` and `scripts/publish-central.ps1`.
+* XR-S1 and XR-S2, answered by Scala EE CDI in its draft 0.40: `scala-ee-servlet-cdi` enters the session of a request with
+  `SessionContextController.enter` and leaves it when the request ends, so that invalidating a session waits for its
+  asynchronous requests instead of destroying its session-scoped beans under them; a session created inside a request
+  is attached to it with `attach`, so that it is active for the rest of that request (a login). First turns and
+  suspensions run inside `Contexts.unbound`; `ServletCdi.none` is removed. Reflection 1.0.1 before the publication
+  (`docs/release.md`).

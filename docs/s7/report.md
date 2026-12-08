@@ -113,4 +113,4 @@ sbt publishAllLocal
 * **The release** (`docs/release.md`): when the family publishes, with Reflection, CDI and the JSON mapper at 1.0.0 first. `jsonV` and `cdiV` still name the snapshots.
 * **WebSocket** (Q-S6) after 1.0; until then the application keeps Undertow for its two endpoints.
 * In Scala EE JAX-RS (not changed here): the principal's pass-through (point 1); the two options are there to use (points 5 and 6); its own queue stays its own (point 4).
-* XR-S2's two session gaps, from S5, stay open in CDI.
+* XR-S2's two session gaps, from S5, stay open in CDI. (Closed after S7: CDI met XR-S2 in its draft 0.40, and the module uses it in draft 0.14, E-S18.)

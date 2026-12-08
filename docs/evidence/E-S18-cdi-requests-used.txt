@@ -1,0 +1,99 @@
+E-S18: CDI's answers to XR-S1 and XR-S2 used by scala-ee-servlet-cdi (draft 0.14, 2026-12-08)
+
+Source: Scala EE CDI draft 0.40, commit ff713f4, published locally as 1.0.0-SNAPSHOT on 2026-12-08 08:05 (JVM, JS,
+Native) by its thread; passed on by the coordinator with "Bitte baue ServletCdi darauf um".
+
+What CDI added (its 7.5, 7.6, E-C61):
+  Contexts.unbound(body)                      no request or session context for body, restored afterwards (XR-S1)
+  SessionContextController.enter(state)       a SessionRequest (session, run, leave): a request of the session that
+                                              counts as running until leave and the end of its last turn (XR-S2 (1))
+  SessionContextController.attach(state)      the session of the active request for the rest of it (XR-S2 (2))
+  Contexts.capturing(ec), CDIProvider.emptyContexts()   (not used here)
+
+What changed in scala-ee-servlet-cdi (ServletCdi.scala):
+  * The first turn of a request runs inside Contexts.unbound instead of the empty snapshot `none`, taken when the
+    integration was created; `ServletCdi.none` is removed (the only change of the API, below).
+  * A request whose session exists when it starts enters it (enter) and keeps the SessionRequest in the request's
+    notes; every turn runs inside its run; the turn that ends the request deactivates the request context and then
+    leaves (effective at the end of that turn).
+  * The session listener attaches a session created while a request context is active (attach).
+  * The snapshot is taken at the end of every turn that does not end the request, not only the first.
+  * The SuspensionInterceptor of way 2 runs every suspension inside Contexts.unbound.
+  servlet-cdi-wasm (S4's direct-style program) uses Contexts.unbound the same way; its output is unchanged.
+
+The integration's golden files that changed (servlet-cdi-tests/golden/), each because a gap of S5 is closed:
+
+diff --git a/servlet-cdi-tests/golden/cdi-instances.log b/servlet-cdi-tests/golden/cdi-instances.log
+--- a/servlet-cdi-tests/golden/cdi-instances.log
++++ b/servlet-cdi-tests/golden/cdi-instances.log
+@@ -7 +7 @@ GET /hello?name=Ada, no session -> 200 'Hello, Ada; request bean 1; cart [no ses
+-GET /hello?name=Bob&start-session -> 200 'Hello, Bob; request bean 2; cart [ContextNotActiveException]'
++GET /hello?name=Bob&start-session -> 200 'Hello, Bob; request bean 2; cart [Bob]'
+@@ -11 +11 @@ GET /hello?name=Bob&start-session -> 200 'Hello, Bob; request bean 2; cart [Cont
+-GET /hello?name=Cy, in the session -> 200 'Hello, Cy; request bean 3; cart [Cy]'
++GET /hello?name=Cy, in the session -> 200 'Hello, Cy; request bean 3; cart [Bob,Cy]'
+@@ -14 +14 @@ GET /hello?name=Cy, in the session -> 200 'Hello, Cy; request bean 3; cart [Cy]'
+-GET /hello?name=Di, in the session -> 200 'Hello, Di; request bean 4; cart [Cy,Di]'
++GET /hello?name=Di, in the session -> 200 'Hello, Di; request bean 4; cart [Bob,Cy,Di]'
+@@ -24 +24 @@ deployment stopped
+-  log: cart destroyed with [Cy,Di]
++  log: cart destroyed with [Bob,Cy,Di]
+diff --git a/servlet-cdi-tests/golden/cdi-session-created-in-request.log b/servlet-cdi-tests/golden/cdi-session-created-in-request.log
+--- a/servlet-cdi-tests/golden/cdi-session-created-in-request.log
++++ b/servlet-cdi-tests/golden/cdi-session-created-in-request.log
+@@ -1 +1 @@
+-GET /session/new-and-cart -> 200 'session <s4>; cart.add in the request that created it: ContextNotActiveException'
++GET /session/new-and-cart -> 200 'session <s4>; cart.add in the request that created it: ok'
+@@ -3,2 +3,2 @@ GET /session/new-and-cart -> 200 'session <s4>; cart.add in the request that cre
+-GET /session/cart, in the session -> 200 'cart [y]'
+-  log: cart destroyed with [y]
++GET /session/cart, in the session -> 200 'cart [x,y]'
++  log: cart destroyed with [x,y]
+diff --git a/servlet-cdi-tests/golden/cdi-session-ends-during-async.log b/servlet-cdi-tests/golden/cdi-session-ends-during-async.log
+--- a/servlet-cdi-tests/golden/cdi-session-ends-during-async.log
++++ b/servlet-cdi-tests/golden/cdi-session-ends-during-async.log
+@@ -6,2 +5,0 @@ R2: GET /session/invalidate, in the session -> 200 'invalidated'
+-  log: cart destroyed with [R1-first]
+-  log: session context of <s3> destroyed
+@@ -10 +8 @@ R1 -> 200 'tag=R1'
+-  log: R1: another execution, tag outside the snapshot: ContextNotActiveException, inside: R1; cart.add: ContextNotActiveException
++  log: R1: another execution, tag outside the snapshot: ContextNotActiveException, inside: R1; cart.add: ok
+@@ -11,0 +10,2 @@ R1 -> 200 'tag=R1'
++  log: cart destroyed with [R1-first,R1-late]
++  log: session context of <s3> destroyed
+
+  cdi-instances: Bob's request creates the session and now adds to the session-scoped cart in that request (gap 2).
+  cdi-session-created-in-request: the same, in the scenario written for it (gap 2).
+  cdi-session-ends-during-async: R2 invalidates the session while R1 is asynchronous; the cart is no longer destroyed
+  under R1, which adds to it from another execution and in its last turn; the session's beans are destroyed after
+  R1's request bean, in the turn that ends R1 (gap 1).
+
+Checks, on the change (sbt 2.1.2, Java 25.0.4.1, Node 26.4.0, native-image 25.0.4.1):
+  servletCdiConformanceCheck   PASS: 7 scenarios, 116 lines, identical to the golden files on jvm, js-javascript,
+                               js-wasm and native-image; raw output identical to the JVM's
+  servletCdiCheck              PASS (identical to servlet-cdi-wasm/golden.log)
+  servletCdiValidateCheck      PASS (cdiValidate of servlet-cdi-broken fails with W101 and W104, as expected)
+  apiCheck                     PASS (self-test, every module against itself)
+  forbiddenApiCheck, sourceScan  PASS (0 violations)
+
+The API against the S7 build (SCALA_EE_API_BASELINE=1.0.0-SNAPSHOT, the artifacts of 637cd32 in the local Ivy
+repository): the one intended change, the removal of ServletCdi.none; nothing else.
+
+The API against the baseline (none allowed):
+mima http-release: 0 problem(s), 0 excluded
+tasty-mima http-release: 0 problem(s), 0 excluded
+mima servlet-api-release: 0 problem(s), 0 excluded
+tasty-mima servlet-api-release: 0 problem(s), 0 excluded
+mima servlet-release: 0 problem(s), 0 excluded
+tasty-mima servlet-release: 0 problem(s), 0 excluded
+mima servlet-testkit-release: 0 problem(s), 0 excluded
+tasty-mima servlet-testkit-release: 0 problem(s), 0 excluded
+mima servlet-json-release: 0 problem(s), 0 excluded
+tasty-mima servlet-json-release: 0 problem(s), 0 excluded
+mima servlet-cdi-release: 1 problem(s), 0 excluded
+  DirectMissingMethodProblem: com.anjunar.scalaee.servlet.cdi.ServletCdi.none: method none()com.anjunar.scalaee.cdi.context.Contexts#Snapshot in class com.anjunar.scalaee.servlet.cdi.ServletCdi does not have a correspondent in new version
+tasty-mima servlet-cdi-release: 1 problem(s), 0 excluded
+  MissingTermMember: com.anjunar.scalaee.servlet.cdi.ServletCdi.none: The member com.anjunar.scalaee.servlet.cdi.ServletCdi.none with signature ():com.anjunar.scalaee.cdi.context.Contexts$.Snapshot does not have a correspondant in current version
+
+FAIL servlet-cdi-release: 1 binary and 1 TASTy problem(s)
+result: FAIL

@@ -25,33 +25,32 @@ private object NodeNet extends js.Object:
 /** S4's acceptance for request-bound state under direct style (docs/ARCHITECTURE.md 7.4, 18.2): two requests on
   * Node.js linked to WebAssembly with `ServerOptions.DirectStyle`, each with a request-scoped bean of scala-ee-cdi as
   * built. A sends half its body and suspends in its blocking read; B starts and suspends the same way; A's body is
-  * completed, then B's. With way 2 (a `SuspensionInterceptor` that runs every suspension inside CDI's empty snapshot)
+  * completed, then B's. With way 2 (a `SuspensionInterceptor` that runs every suspension inside `Contexts.unbound`)
   * each sees its own bean after its suspension and both beans are destroyed; without it, the run shows what goes
   * wrong. The integration is the role of the web module's (12.2), written here on the container's `RequestSetupAction`.
   */
 object Main:
   def main(args: Array[String]): Unit =
     val container = SeContainerInitializer().initialize()
-    val none      = Contexts.snapshot()
     val way2 = new SuspensionInterceptor:
-      def around[T](suspend: () => T): T = none.run(suspend())
+      def around[T](suspend: () => T): T = Contexts.unbound(suspend())
     val run =
       for
-        _ <- scenario("way 2: every suspension inside the empty snapshot", container, none) {
+        _ <- scenario("way 2: every suspension inside the empty snapshot", container) {
           Suspension.addInterceptor(way2)
         } { Suspension.removeInterceptor(way2) }
-        _ <- scenario("unprotected: no interceptor", container, none)(())(())
+        _ <- scenario("unprotected: no interceptor", container)(())(())
       yield ()
     run.recover { case NonFatal(t) => println(s"FAIL ${t.getClass.getSimpleName}: ${t.getMessage}") }
       .onComplete(_ => js.Dynamic.global.process.exit(0))
 
   /** The integration's turn (12.2): a request context for the request's first turn, deactivated when the request ends
-    * there. The first turn runs inside the empty snapshot, so that nothing it binds stays bound after it.
+    * there. The first turn runs inside `Contexts.unbound`, so that nothing it binds stays bound after it.
     */
-  private def setup(container: SeContainer, none: Contexts.Snapshot): RequestSetupAction = new RequestSetupAction:
+  private def setup(container: SeContainer): RequestSetupAction = new RequestSetupAction:
     def turn[T](request: HttpServletRequestHandle, first: Boolean)(body: => T): T =
       if first then
-        none.run {
+        Contexts.unbound {
           val controller = container.select[RequestContextController].get
           controller.activate()
           try body
@@ -63,7 +62,7 @@ object Main:
     try body.toString
     catch case NonFatal(t) => t.getClass.getSimpleName
 
-  private def scenario(title: String, container: SeContainer, none: Contexts.Snapshot)(before: => Unit)(after: => Unit): Future[Unit] =
+  private def scenario(title: String, container: SeContainer)(before: => Unit)(after: => Unit): Future[Unit] =
     println(s"=== $title")
     before
     val info    = container.select[RequestInfo].get
@@ -80,7 +79,7 @@ object Main:
         response.contentType = "text/plain"
         response.writer.write(s"id=$id tag-after=$tagAfter same-bean=${beanAfter == bean.toString}")
     val manager = Servlets.newContainer().addDeployment(Servlets.deployment
-      .addRequestSetupAction(setup(container, none))
+      .addRequestSetupAction(setup(container))
       .addServlet(Servlets.servlet("read", servlet).addMapping("/read")))
     manager.deploy()
     val server = HttpServer.builder
