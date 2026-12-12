@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.1.0-SNAPSHOT)
+## 1.1.0 (2026-12-13)
 
 * Security (the family's review of 2026-12-12; `docs/ARCHITECTURE.md` 5.4, E-S25), in 1.0.1 too unless a point says
   otherwise:
