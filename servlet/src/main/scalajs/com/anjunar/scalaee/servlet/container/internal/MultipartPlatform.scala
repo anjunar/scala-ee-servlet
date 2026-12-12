@@ -15,6 +15,7 @@ private object PartFs extends js.Object:
 private object PartPath extends js.Object:
   def resolve(paths: String*): String = js.native
   def isAbsolute(path: String): Boolean = js.native
+  val sep: String                       = js.native
 
 @js.native
 @JSImport("node:os", JSImport.Namespace)
@@ -36,7 +37,13 @@ private[container] object MultipartPlatform:
     while i < len do
       data(i) = bytes(off + i)
       i += 1
-    // The location is the container's to keep: it is created when the first part is stored in it.
-    if !PartPath.isAbsolute(fileName) then
-      PartFs.mkdirSync(PartPath.resolve(PartOs.tmpdir(), location), js.Dynamic.literal(recursive = true))
-    PartFs.writeFileSync(PartPath.resolve(PartOs.tmpdir(), location, fileName), new Uint8Array(data.buffer, data.byteOffset, data.length))
+    // An absolute name as it is, a relative one below the location, which it may not leave (8.8). Node calls a name that
+    // starts with a separator absolute; on Windows it still has no drive, and the JVM calls it relative.
+    val dir = PartPath.resolve(PartOs.tmpdir(), location)
+    val to  = PartPath.resolve(dir, fileName)
+    val own = PartPath.isAbsolute(fileName) && !(PartPath.sep == "\\" && (fileName.startsWith("\\") || fileName.startsWith("/")) && !fileName.startsWith("\\\\"))
+    if !own then
+      if !to.startsWith(dir + PartPath.sep) then throw new java.io.IOException(s"'$fileName' is not below the multipart location")
+      // The location is the container's to keep: it is created when the first part is stored in it.
+      PartFs.mkdirSync(dir, js.Dynamic.literal(recursive = true))
+    PartFs.writeFileSync(to, new Uint8Array(data.buffer, data.byteOffset, data.length))

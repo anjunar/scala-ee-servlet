@@ -69,8 +69,26 @@ The options (`ServerOptions`, 5.5), with their defaults:
 | `AllowHalfOpen` | false | answers a client that half-closed after its request instead of treating it as gone (5.5) |
 
 The handlers of 5.4: `PathHandler`, `RoutingHandler`, `ResourceHandler` with `ResourceManager.directory(path)`,
-`ResponseCodeHandler`, `RedirectHandler`, `SessionHandler`, `EncodingHandler` (gzip), `ProxyPeerAddressHandler`
-(addresses from `X-Forwarded-*` of trusted peers only), `GracefulShutdownHandler` and, since 1.1, `AccessLogHandler`.
+`ResponseCodeHandler`, `RedirectHandler`, `SessionHandler`, `EncodingHandler` (gzip), `ProxyPeerAddressHandler`,
+`GracefulShutdownHandler` and, since 1.1, `AccessLogHandler`.
+
+Behind a proxy, `ProxyPeerAddressHandler` takes the client's address and scheme from what the proxy writes, and only
+from a peer you trust by address. Name the fields your proxy sets on every request; it passes every other one on as the
+client sent it:
+
+| Your proxy sets | `ProxyFields` |
+|---|---|
+| `X-Forwarded-For`, `X-Forwarded-Proto` (the usual nginx configuration) | `XForwarded`, the default |
+| these and `X-Forwarded-Host` (Apache's `mod_proxy_http`, Caddy, Traefik) | `XForwardedWithHost` |
+| `Forwarded` (RFC 7239) | `Forwarded` |
+
+```scala
+new ProxyPeerAddressHandler(next, ProxyPeerAddressHandler.trusting("127.0.0.1"), ProxyFields.XForwardedWithHost)
+```
+
+`Part.write(name)` writes a relative name below the multipart location and refuses one that leaves it, and it takes an
+absolute name as it is: never pass it `submittedFileName`, which the client chose.
+
 HTTPS is a listener: `addHttpsListener(8443, host, TlsConfiguration.pem(chain, key))`, the same certificate on every
 host (6.2, 6.3).
 

@@ -930,20 +930,32 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
 
     override def onShutdown(h: () => Unit): Unit = hook = h
 
+    override def writeBlocks: Boolean = true
+
     /** Output shut after what was written (TLS: close_notify), so that the client reads everything; the thread then
-      * drops what still comes until the client ends, for `Connections.RawLinger` at most (a timer closes after).
+      * drops what still comes until the client ends, for `Connections.RawLinger` at most (a timer closes after). Both on
+      * threads of their own: shutting the output waits for a write under way, which a client that does not read holds
+      * up, and `close` is called by timers. One such client kept the engine's only timer thread, and with it every
+      * time-out of the server, the write time-out that would have ended it among them (the security review's WS-4).
       */
     def close(): Unit =
       if !closed then
         closed = true
         pauseLock.synchronized(pauseLock.notifyAll())
-        try
-          if secure then closeQuietly()
+        aside {
+          if secure then socket.close()
           else
             writeLock.synchronized(out.flush())
             socket.shutdownOutput()
-        catch case NonFatal(_) => closeQuietly()
-        engine.scheduler.schedule(Connections.RawLinger)(() => closeQuietly())
+        }
+        engine.scheduler.schedule(Connections.RawLinger) { () =>
+          // Linger 0: an SSL socket does not wait for the lock that a stuck write holds.
+          if secure then try socket.setSoLinger(true, 0) catch case NonFatal(_) => ()
+          aside(socket.close())
+        }
+
+    private def aside(body: => Unit): Unit =
+      val _ = Thread.ofVirtual().name("scala-ee-http-close").start(() => try body catch case NonFatal(_) => closeQuietly())
 
     /** A connection with a shutdown hook that is still read: `stop` waits for it, its goodbye included. */
     def hooked: Boolean = hook != null && !done
@@ -972,8 +984,10 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
           else if left > 0 then nudgeAfter(left)
           else
             expired = true
-            try if secure then closeQuietly() else socket.shutdownInput()
-            catch case NonFatal(_) => closeQuietly()
+            if secure then aside(socket.close())
+            else
+              try socket.shutdownInput()
+              catch case NonFatal(_) => closeQuietly()
       }
 
     /** Reads until the client ends, a read fails, the idle time-out passes or this side closed; then `end` or `error`,

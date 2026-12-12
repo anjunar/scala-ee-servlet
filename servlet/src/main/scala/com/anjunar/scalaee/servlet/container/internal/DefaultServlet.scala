@@ -52,7 +52,7 @@ private[container] final class DefaultServlet(manager: DeploymentManager) extend
         case Some(r) if r.isDirectory =>
           if path.endsWith("/") then directory(rm, rq, rs, kind, path)
           else if kind == DispatcherType.Request then
-            rs.sendRedirect(rq.requestURI + "/" + rq.queryString.fold("")("?" + _))
+            rs.sendRedirect(Paths.withSlash(rq.requestURI) + rq.queryString.fold("")("?" + _))
           else directory(rm, rq, rs, kind, path + "/")
         case Some(r) => file(rq, rs, kind, r)
 

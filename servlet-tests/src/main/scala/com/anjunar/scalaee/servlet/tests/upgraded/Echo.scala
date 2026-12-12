@@ -31,6 +31,25 @@ final class Echo extends HttpUpgradeHandler:
     )
   def destroy(): Unit = say("echo: destroy")
 
+/** Reads nothing until it is told to, then everything. */
+@reflect
+final class Slow extends HttpUpgradeHandler:
+  def init(connection: WebConnection): Unit =
+    val in = connection.inputStream
+    in.setReadListener(new ReadListener:
+      def onDataAvailable(): Unit = Slow.read = () =>
+        var n = 0
+        val b = new Array[Byte](1000)
+        while in.isReady && !in.isFinished do n += in.read(b, 0, b.length)
+        say(s"slow: read $n bytes")
+      def onAllDataRead(): Unit = ()
+      override def onError(t: Throwable): Unit = ()
+    )
+  def destroy(): Unit = ()
+
+object Slow:
+  var read: () => Unit = () => ()
+
 /** No public no-argument constructor: `upgrade` throws `ServletException`. */
 @reflect
 final class Unmakeable(val x: Int) extends HttpUpgradeHandler:

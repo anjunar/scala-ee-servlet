@@ -27,7 +27,9 @@ private[internal] object NodeFs extends js.Object:
   def realpathSync(path: String): String                                = js.native
   def existsSync(path: String): Boolean                                 = js.native
   def createReadStream(path: String, options: js.Object): NodeReadable  = js.native
-  def readFile(path: String, callback: js.Function2[js.Any, Uint8Array, Unit]): Unit = js.native
+  def open(path: String, flags: String, callback: js.Function2[js.Any, Int, Unit]): Unit = js.native
+  def read(fd: Int, buffer: Uint8Array, offset: Int, length: Int, position: Double, callback: js.Function3[js.Any, Int, js.Any, Unit]): Unit = js.native
+  def close(fd: Int, callback: js.Function1[js.Any, Unit]): Unit = js.native
 
 @js.native
 @JSImport("node:path", JSImport.Namespace)
@@ -86,6 +88,7 @@ private[internal] trait ServerResponse extends NodeEmitter:
   def destroy(): Unit                              = js.native
   val destroyed: Boolean                           = js.native
   val writableEnded: Boolean                       = js.native
+  val headersSent: Boolean                         = js.native
 
 @js.native
 trait NodeSocket extends NodeEmitter:
@@ -146,7 +149,7 @@ final class NodeEngine extends Engine:
     */
   private var responding               = 0
   /** Sockets handed over after a 101 leave Node's connection list; `stop` closes them itself. */
-  private val upgraded                 = js.Array[NodeSocket]()
+  private val upgraded                 = scala.collection.mutable.HashSet.empty[NodeSocket]
   /** The upgraded connections still open, for their shutdown hooks (F-AS10). */
   private val raws                     = js.Array[NodeRaw]()
   private[node] def track(r: NodeRaw): Unit   = raws.push(r)
@@ -197,12 +200,17 @@ final class NodeEngine extends Engine:
       s.on("request", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = false))
       // With a listener Node leaves 100 Continue to the engine: sent when the body is first asked for (5.3).
       s.on("checkContinue", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = true))
-      s.on("upgrade", (req: IncomingMessage, socket: NodeSocket, head: Uint8Array) => upgradeRequest(req, socket, head))
+      s.on("upgrade", (req: IncomingMessage, socket: NodeSocket, head: Uint8Array) => {
+        heard(socket)
+        upgradeRequest(req, socket, head)
+      })
       // An expectation other than 100-continue: the core's HeadChecks answer 417, as on the JVM.
       s.on("checkExpectation", (req: IncomingMessage, res: ServerResponse) => serve(req, res, expectContinue = false))
       // CONNECT (the authority form): refused as RequestTarget refuses it on the JVM.
-      s.on("connect", (req: IncomingMessage, socket: js.Dynamic, head: Uint8Array) =>
-        socket.end(refusal(400), "latin1"))
+      s.on("connect", (req: IncomingMessage, socket: js.Dynamic, head: Uint8Array) => {
+        heard(socket.asInstanceOf[NodeSocket])
+        socket.end(refusal(400), "latin1")
+      })
       s.on("clientError", (e: js.Dynamic, socket: js.Dynamic) => clientError(e, socket))
       s.on("error", (e: js.Any) => bound.tryFailure(js.JavaScriptException(e)))
       s.listen(l.port, l.host, () => {
@@ -213,6 +221,13 @@ final class NodeEngine extends Engine:
       bound.future
     }
     Future.sequence(all)(using implicitly, scala.concurrent.ExecutionContext.parasitic)
+
+  /** Node gives the socket of an `upgrade` or `connect` event away without a listener for its errors, and an `error`
+    * event that nobody hears ends the process. So a client that sent such a request and reset the connection ended the
+    * whole server, with one connection and whatever the answer was (the security review's SV-7). What the error means
+    * is heard elsewhere: `close` follows it, and a connection after a 101 has its own listener ([[NodeRaw]]).
+    */
+  private def heard(socket: NodeSocket): Unit = socket.on("error", (_: js.Any) => ())
 
   /** Stops accepting, closes idle connections, waits up to the shutdown timeout for running exchanges. */
   def stop(): Future[Unit] =
@@ -298,19 +313,29 @@ final class NodeEngine extends Engine:
       x.addExchangeCompleteListener(_ => active -= 1)
       if directStyle then DirectStyle.turn(() => Connectors.serve(config, x), t => x.fail(t))
       else Connectors.serve(config, x)
-    catch case e: HttpStatusException => refuse(res, e.status)
+    catch
+      case e: HttpStatusException => refuse(res, e.status)
+      // Whatever else escapes is answered too: thrown out of Node's event it would end the process.
+      case NonFatal(t) =>
+        report(t)
+        if res.headersSent then res.destroy() else refuse(res, 500)
 
   private def upgradeRequest(req: IncomingMessage, socket: NodeSocket, head: Uint8Array): Unit =
     try
       val (version, h, target) = checked(req)
-      upgraded.push(socket)
+      upgraded += socket
+      socket.on("close", () => upgraded -= socket)
       val c = new NodeUpgradeConnection(this, req, socket, head)
       Connectors.serve(config, Connectors.create(config, c, req.method, target, version, h))
     catch
-      case e: HttpStatusException =>
-        val s = e.status
-        socket.write(Bytes.toJS(s"HTTP/1.1 $s ${StatusCodes.reason(s)}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("ISO-8859-1")))
-        socket.end()
+      case e: HttpStatusException => refused(socket, e.status)
+      case NonFatal(t) =>
+        report(t)
+        refused(socket, 500)
+
+  private def refused(socket: NodeSocket, status: Int): Unit =
+    socket.write(Bytes.toJS(refusal(status).getBytes("ISO-8859-1")))
+    socket.end()
 
 private[node] def socketAddress(host: js.UndefOr[String], port: js.UndefOr[Int]): SocketAddress =
   SocketAddress(host.getOrElse("unknown"), port.getOrElse(0))
@@ -585,6 +610,14 @@ private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8A
   private var watching = false
   private var timedOut = false
 
+  /** Bytes given to the socket that have not left. Node takes them all, so a client that sends and does not read would
+    * have its answers (a WebSocket's pongs and echoes) pile up here until `WriteTimeout`: above `NodeRaw.MostUnsent`
+    * nothing more is read from it until half of them are gone. The JVM's engine writes on the reading thread, which
+    * waits by itself.
+    */
+  private var unsent = 0L
+  private var held   = false // by the bytes above
+  private var paused = false // by the protocol on top
 
   socket.on("timeout", () => if !closed && !reported then finish(new UpgradeIdleTimeoutException(idle)))
   socket.on("close", () => { gone = true; engine.untrack(this); finish(null) })
@@ -631,17 +664,25 @@ private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8A
       val out   = new Out(done, error, count)
       outs += out
       if pieces == 0 then progress = engine.scheduler.now()
+      unsent += all.length
       var i = 0
       while i < count do
         val piece = if count == 1 then all else all.subarray(i * NodeRaw.Piece, math.min((i + 1) * NodeRaw.Piece, all.length))
         pieces += 1
-        socket.write(piece, (e: js.UndefOr[js.Any]) => left(out, e))
+        socket.write(piece, (e: js.UndefOr[js.Any]) => left(out, piece.length, e))
         i += 1
+      if !held && unsent > NodeRaw.MostUnsent && !closed then
+        held = true
+        socket.pause()
       watch()
 
   /** A piece has left, or failed. */
-  private def left(out: Out, e: js.UndefOr[js.Any]): Unit =
+  private def left(out: Out, size: Int, e: js.UndefOr[js.Any]): Unit =
     pieces -= 1
+    unsent -= size
+    if held && unsent <= NodeRaw.MostUnsent / 2 then
+      held = false
+      if !paused then socket.resume()
     progress = engine.scheduler.now()
     if !out.over then
       if js.isUndefined(e) || e == null then
@@ -682,8 +723,12 @@ private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8A
     socket.destroy()
 
 
-  override def pause(): Unit  = socket.pause()
-  override def resume(): Unit = socket.resume()
+  override def pause(): Unit =
+    paused = true
+    socket.pause()
+  override def resume(): Unit =
+    paused = false
+    if !held then socket.resume()
 
   override def setIdleTimeout(millis: Long): Unit =
     idle = math.max(0L, millis)
@@ -713,4 +758,7 @@ private final class NodeRaw(engine: NodeEngine, socket: NodeSocket, head: Uint8A
 private object NodeRaw:
   /** The size of the pieces a write goes out in, as on the JVM (`Connections.WritePiece`). */
   val Piece: Int = 64 * 1024
+
+  /** The bytes that may wait in the socket before reading stops. */
+  val MostUnsent: Long = 1024L * 1024
 

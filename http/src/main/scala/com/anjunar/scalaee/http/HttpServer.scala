@@ -31,9 +31,15 @@ trait UpgradedConnection:
   def onData(callback: Array[Byte] => Unit, end: () => Unit): Unit
   def write(bytes: Array[Byte]): Unit
   /** Closes the connection after what was written: the output is shut, what the client still sends is dropped for a
-    * moment, then the socket closes. Reading ends with `end`.
+    * moment, then the socket closes. Reading ends with `end`. It never waits, not even for a write of another thread
+    * that the client does not take, which fails when the moment is over: a timer may call it.
     */
   def close(): Unit
+
+  /** Whether a write waits until the client reads, on the thread that calls it: the JVM's engine. A protocol whose
+    * senders must not wait for one client then writes on a thread of its own (1.1).
+    */
+  def writeBlocks: Boolean = false
 
   /** As the two-argument `onData`, with a failed read reported to `error`: a reset, a TLS failure, the idle time-out
     * ([[UpgradeIdleTimeoutException]]). Exactly one of `end` and `error` is called, once: `end` when the client ended

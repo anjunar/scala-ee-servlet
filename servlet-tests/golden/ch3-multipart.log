@@ -36,6 +36,17 @@
   parameters List((a,List(1)))
   the stream after the parts holds 0 bytes
   status 200; events head 200 length=0 | end
+  Part.write below the location only (the security review's SV-5)
+  small written to '../escaped.txt': '../escaped.txt' is not below the multipart location
+  small written to 'a/../../escaped.txt': 'a/../../escaped.txt' is not below the multipart location
+  small written to '..': '..' is not below the multipart location
+  small written to '.': '.' is not below the multipart location
+  spilled written to '../escaped.txt': '../escaped.txt' is not below the multipart location
+  spilled written to 'a/../../escaped.txt': 'a/../../escaped.txt' is not below the multipart location
+  spilled written to '..': '..' is not below the multipart location
+  spilled written to '.': '.' is not below the multipart location
+  both stay below the location
+  status 200; events head 200 length=0 | end
   -- contract A (the body is read as it arrives)
   part title; file None; type None; size 6; headers List(Content-Disposition)
     content 'zw<f6>lf'
@@ -73,4 +84,15 @@
   getPart None; missing None
   parameters List((a,List(1)))
   the stream after the parts holds 0 bytes
+  status 200; events head 200 length=0 | end
+  Part.write below the location only (the security review's SV-5)
+  small written to '../escaped.txt': '../escaped.txt' is not below the multipart location
+  small written to 'a/../../escaped.txt': 'a/../../escaped.txt' is not below the multipart location
+  small written to '..': '..' is not below the multipart location
+  small written to '.': '.' is not below the multipart location
+  spilled written to '../escaped.txt': '../escaped.txt' is not below the multipart location
+  spilled written to 'a/../../escaped.txt': 'a/../../escaped.txt' is not below the multipart location
+  spilled written to '..': '..' is not below the multipart location
+  spilled written to '.': '.' is not below the multipart location
+  both stay below the location
   status 200; events head 200 length=0 | end

@@ -48,6 +48,11 @@
   headers Upgrade: echo; Connection: Upgrade
   body 'HELLO'
   open
+  -- a handler that does not read holds the client back (the security review's SV-6)
+  60,000 bytes unread: []
+  120,000 bytes unread: [paused]
+  slow: read 120000 bytes
+  read: [paused, resumed]
   -- and so does ServerOptions.UpgradeIdleTimeout
   echo: init
   echo: onError the upgraded connection was idle for 1000 ms

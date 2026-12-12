@@ -317,7 +317,28 @@ final class HttpServerExchange private[http] (
     if !transforming then
       counted(length)
       connection.writeResource(resource, offset, length, done, error)
-    else resource.read(offset, length, bytes => writeBody(bytes, done, error), error)
+    else
+      // In pieces, each read once the one before has left, so that a response costs a piece of memory and not the whole
+      // resource. A loop rather than one call inside the other: where the engine writes before it returns, a large file
+      // would be as many calls deep as it has pieces. Counted, since a resource may answer on another thread.
+      val piece = 64L * 1024
+      val end   = offset + length
+      val steps = new java.util.concurrent.atomic.AtomicInteger()
+      var at    = offset
+      def next(): Unit =
+        if steps.getAndIncrement() == 0 then
+          var going = true
+          while going do
+            if at >= end then done()
+            else
+              resource.read(at, math.min(piece, end - at), bytes =>
+                if bytes.length == 0 then error(new java.io.EOFException(s"${resource.path} ended at $at, before $end bytes"))
+                else
+                  at += bytes.length
+                  writeBody(bytes, () => next(), error)
+              , error)
+            going = steps.decrementAndGet() != 0
+      next()
 
   /** The response's `Content-Length` as the application set it: 1 to 18 digits, or the commit fails (F-10), so that a
     * length such as `-1` never frames a response.

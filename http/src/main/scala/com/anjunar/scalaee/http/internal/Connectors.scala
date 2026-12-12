@@ -88,6 +88,9 @@ object HeadChecks:
   private[internal] def isHostChar(c: Char): Boolean =
     (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || Ascii.isDigit(c) || HostChars.indexOf(c.toInt) >= 0
 
+  /** Whether `v` has only characters a `Host` field may have. */
+  private[http] def isHost(v: String): Boolean = v.forall(isHostChar)
+
   /** `HTTP/x.y` to the version this server speaks: 1.0 and 1.1; a higher minor of 1 as 1.1 (RFC 9110 2.5); 505 else. */
   def version(v: String): String =
     if v == "HTTP/1.1" || v == "HTTP/1.0" then v

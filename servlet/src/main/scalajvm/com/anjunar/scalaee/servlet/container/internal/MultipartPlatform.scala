@@ -14,14 +14,19 @@ private[container] object MultipartPlatform:
     val temp = Path.of(System.getProperty("java.io.tmpdir"))
     if location.isEmpty then temp else temp.resolve(location)
 
+  /** An absolute name as it is, a relative one below the location, which it may not leave (8.8): `..` or, on Windows, a
+    * name that starts with a backslash would.
+    */
   private def target(location: String, fileName: String): Path =
     val p = Path.of(fileName)
     if p.isAbsolute then p
     else
+      val dir = directory(location).toAbsolutePath.normalize
+      val to  = dir.resolve(p).normalize
+      if !to.startsWith(dir) || to == dir then throw new IOException(s"'$fileName' is not below the multipart location")
       // The location is the container's to keep: it is created when the first part is stored in it.
-      val dir = directory(location)
       Files.createDirectories(dir)
-      dir.resolve(p)
+      to
 
   def spill(location: String): Option[Multipart.SpillFile] =
     val dir = directory(location)

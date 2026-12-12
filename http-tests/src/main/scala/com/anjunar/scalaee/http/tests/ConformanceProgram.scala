@@ -95,6 +95,9 @@ object Core:
       throws("CR in a value")(h.put("X-B", "a\r\nSet-Cookie: evil=1"))
       throws("LF in a name")(h.put("X\nB", "a"))
       throws("NUL in a value")(h.add("X-B", "a\u0000"))
+      throws("another control character in a value")(h.put("X-B", "a\u001bb"))
+      throws("DEL in a value")(h.put("X-B", "a\u007f"))
+      check("a tab in a value stays", h.put("X-T", "a\tb").get("X-T").contains("a\tb"))
       throws("a name that is not a token")(h.put("X B", "a"))
     }
 

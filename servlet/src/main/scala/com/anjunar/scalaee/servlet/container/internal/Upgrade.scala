@@ -40,6 +40,9 @@ private[container] final class ContainerWebConnection(
     // A failed read, the idle time-out among them, reaches the read listener's onError (1.1, F-AS10).
     if !closed then connection.onData(bytes => input.arrived(bytes), () => input.ended(), t => input.failed(t))
 
+  /** Holds the client back, or lets it go on: the input has more than its listener has read. */
+  private[internal] def hold(on: Boolean): Unit = if on then connection.pause() else connection.resume()
+
   def close(): Unit =
     if !closed then
       closed = true
@@ -53,9 +56,14 @@ private[container] final class ContainerWebConnection(
 
   private[internal] def report(t: Throwable): Unit = exchange.reportError(t)
 
-/** What the client sends after the 101, in the order it arrives. */
+/** What the client sends after the 101, in the order it arrives. Above 64 KiB that the listener has not read the client
+  * is held back by the transport's flow control until it has read half of them, so that a client that sends faster
+  * than the handler reads does not fill the memory.
+  */
 private final class UpgradedInput(connection: ContainerWebConnection) extends ServletInputStream:
   private val parts                  = mutable.Queue.empty[Array[Byte]]
+  private var queued                 = 0 // bytes in `parts` that are not read
+  private var held                   = false
   private var at                     = 0
   private var end                    = false
   private var finished               = false
@@ -66,8 +74,13 @@ private final class UpgradedInput(connection: ContainerWebConnection) extends Se
   private def hasData: Boolean = parts.nonEmpty
 
   def arrived(bytes: Array[Byte]): Unit =
-    if bytes.nonEmpty then parts.enqueue(bytes)
+    if bytes.nonEmpty then
+      parts.enqueue(bytes)
+      queued += bytes.length
     tell()
+    if !held && queued > UpgradedInput.Most then
+      held = true
+      connection.hold(true)
 
   /** The client ended its side: the listener reads what is left, then the connection closes. */
   def ended(): Unit =
@@ -109,6 +122,10 @@ private final class UpgradedInput(connection: ContainerWebConnection) extends Se
       if at == part.length then
         parts.dequeue()
         at = 0
+      queued -= n
+      if held && queued <= UpgradedInput.Most / 2 then
+        held = false
+        connection.hold(false)
       n
     else if end then
       finished = true
@@ -130,6 +147,9 @@ private final class UpgradedInput(connection: ContainerWebConnection) extends Se
     if listener != null then throw new IllegalStateException("setReadListener was already called (non-blocking I/O)")
     listener = l
     tell()
+
+private object UpgradedInput:
+  final val Most = 64 * 1024
 
 /** Writes straight to the upgraded connection. */
 private final class UpgradedOutput(connection: ContainerWebConnection, raw: UpgradedConnection) extends ServletOutputStream:

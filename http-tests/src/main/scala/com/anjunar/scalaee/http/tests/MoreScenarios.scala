@@ -229,6 +229,7 @@ object HandlerScenarios:
       s("If-Range not matching", get("/static/data.bin", "Range" -> "bytes=0-1", "If-Range" -> "\"old\""))
       s("empty file", get("/static/empty.txt"))
       s("directory without slash", get("/static/docs?x=1"))
+      s("the same by a path that names another host: one slash in front (the security review's SV-2)", get("//evil.example/../static/docs?x=1"))
       s("directory with slash, no welcome file", get("/static/docs/"))
       s("root, welcome file", get("/static/"))
       s("missing", get("/static/missing.txt"))

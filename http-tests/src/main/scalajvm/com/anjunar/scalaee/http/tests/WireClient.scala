@@ -481,6 +481,29 @@ object WireClient:
       s"wire/upgrade: $status [${hs.mkString("; ")}] then '${esc(echoed)}'"
     finally s.close()
 
+  /** The security review's SV-7: a client that resets the connection after a request whose socket Node hands over, one
+    * for an upgrade or a CONNECT, whatever it was answered. Until 1.0.1 the first one ended Node's process.
+    */
+  private def resets(port: Int): String =
+    val name = "wire/reset-after-an-upgrade-request"
+    val asks = Seq(
+      r("GET /nowhere HTTP/1.1", "Host: a", "Upgrade: websocket", "Connection: Upgrade"),
+      r("GET /%zz HTTP/1.1", "Host: a", "Upgrade: websocket", "Connection: Upgrade"),
+      r("CONNECT a:1 HTTP/1.1", "Host: a:1")
+    )
+    try
+      for ask <- asks; delay <- Seq(0, 20, 60) do
+        val s = connect(port)
+        s.getOutputStream.write(ask)
+        s.getOutputStream.flush()
+        Thread.sleep(delay)
+        s.setSoLinger(true, 0)
+        s.close()
+      Thread.sleep(200)
+      val (rs, _) = parseAll(talk(port, r("GET /nowhere HTTP/1.1", "Host: a", "Connection: close"), 400, false).bytes, false)
+      s"$name: the next request is answered ${rs.headOption.fold("not at all")(_.status.toString)}"
+    catch case NonFatal(t) => s"$name: failed ${t.getClass.getSimpleName}"
+
   /** F-AS10 (1.1): a conversation on /seam, the upgrade seam on the server's engine; `steps` is the case's result. */
   private def seam(port: Int, name: String)(steps: Socket => String): String =
     val s = connect(port)
@@ -546,6 +569,7 @@ object WireClient:
     functional.foreach(e => println(line(port, e)))
     println(expectContinue(port))
     println(upgrade(port))
+    println(resets(port))
     seamCases(port).foreach(println)
     println(stalledBody(port))
     println(maxConnections(port))

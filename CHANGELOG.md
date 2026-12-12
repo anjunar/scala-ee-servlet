@@ -2,6 +2,27 @@
 
 ## Unreleased (1.1.0-SNAPSHOT)
 
+* Security (the family's review of 2026-12-12; `docs/ARCHITECTURE.md` 5.4, E-S25), in 1.0.1 too unless a point says
+  otherwise:
+  * Fixed on Node.js: a client that sent an upgrade or `CONNECT` request, whatever the answer, and reset the connection
+    ended the server's process. Update a server on Node.js that 1.0.0 runs.
+  * `ProxyPeerAddressHandler` believes only the fields that the deployment says its proxy writes, the new `ProxyFields`:
+    `XForwarded` (`X-Forwarded-For` and `-Proto`, the default), `XForwardedWithHost` or `Forwarded`, and takes the
+    others from the request. Before, it read `Forwarded` first, so a client behind a proxy that writes `X-Forwarded-*`
+    chose its own address, scheme and host. **Behind a proxy that writes `Forwarded`, or that sends the public name in
+    `X-Forwarded-Host`, name the fields now.**
+  * The redirects that add a slash to a directory or a context root start with one slash: `GET //evil.example/../docs`
+    was answered with `Location: //evil.example/../docs/`, another host.
+  * A response header's value with any control character but a tab is refused, as in a request.
+  * A resource that is compressed is read in pieces of 64 KiB instead of whole.
+  * Fixed: on Node.js, a compressed response sent in several parts was one gzip member per part, of which Chromium reads
+    only the first: the page ended early. It is one member now.
+  * `Part.write` refuses a relative name that leaves the multipart location.
+  * Only in 1.1: an upgraded connection whose `HttpUpgradeHandler` reads slower than the client sends holds the client
+    back above 64 KiB, and on Node.js nothing more is read from a client that does not take its answers, above 1 MiB.
+    `UpgradedConnection.close` never waits, and the new `writeBlocks` says whether a write does.
+* New: `AllowedOrigins` in `scala-ee-http`, whose pages may make a browser send a request the server acts on: the
+  request's own origin, those an application names, or any. Scala EE WebSocket checks its handshakes with it.
 * A request body limit that a handler in front of a servlet deployment sets on the exchange (`maxEntitySize`) is kept,
   also when it is above the deployment's; before, the deployment cut it back to its own limit (A-S1 of the Anjunar
   stack plan, which raises it for audio and e-book uploads). Without such a handler nothing changes: the smaller of the

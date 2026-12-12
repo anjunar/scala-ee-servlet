@@ -59,22 +59,60 @@ private final class NodeFileResource(val path: String, file: String, stat: js.Dy
   val lastModified: Option[Long] = Some(stat.mtimeMs.asInstanceOf[Double].toLong)
   override def filePath: Option[String] = if isDirectory then None else Some(file)
   def read(offset: Long, length: Long, onData: Array[Byte] => Unit, onError: Throwable => Unit): Unit =
-    NodeFs.readFile(file, (err: js.Any, data: Uint8Array) =>
-      if err != null && !js.isUndefined(err) then onError(js.JavaScriptException(err))
-      else onData(Bytes.toScala(data.subarray(offset.toInt, (offset + length).toInt)))
+    def failed(err: js.Any): Boolean = err != null && !js.isUndefined(err)
+    NodeFs.open(file, "r", (err: js.Any, fd: Int) =>
+      if failed(err) then onError(js.JavaScriptException(err))
+      else
+        val buffer = new Uint8Array(length.toInt)
+        // A read may give less than it was asked for; nothing at all is the end of a file that became shorter.
+        def more(at: Int): Unit =
+          if at == buffer.length then close(at)
+          else
+            NodeFs.read(fd, buffer, at, buffer.length - at, offset.toDouble + at, (err: js.Any, n: Int, _: js.Any) =>
+              if failed(err) then
+                NodeFs.close(fd, (_: js.Any) => ())
+                onError(js.JavaScriptException(err))
+              else if n == 0 then close(at)
+              else more(at + n)
+            )
+        def close(n: Int): Unit =
+          NodeFs.close(fd, (_: js.Any) => ())
+          onData(Bytes.toScala(if n == buffer.length then buffer else buffer.subarray(0, n)))
+        more(0)
     )
 
 @js.native
 @JSImport("node:zlib", JSImport.Namespace)
 private object NodeZlib extends js.Object:
-  def gzipSync(buffer: Uint8Array): Uint8Array = js.native
+  def deflateRawSync(buffer: Uint8Array, options: js.Object): Uint8Array = js.native
+  def crc32(data: Uint8Array, value: Double): Double                     = js.native
+  val constants: js.Dynamic                                              = js.native
 
-/** gzip through `node:zlib`: Node's synchronous deflater has no stream that outlives a call, so each part is a gzip
-  * member of its own, as RFC 1952 2.2 allows; a decoder reads the members as one body.
+/** gzip through `node:zlib`, one member for the whole body. Node's synchronous deflater has no stream that outlives a
+  * call, so each part is deflated on its own and flushed to a byte boundary, as `pigz` does it: the blocks of the parts
+  * follow each other, then an empty last block, the checksum and the length. A member per part, which RFC 1952 2.2
+  * allows and 1.0 wrote, is not read by every client: Chromium stops after the first.
   */
 private[http] final class NodeGzip extends Compressor:
-  private var any = false
+  private val flushed = js.Dynamic.literal(finishFlush = NodeZlib.constants.Z_SYNC_FLUSH)
+  private var header  = true
+  private var crc     = 0.0
+  private var size    = 0.0
+
+  private def start(body: Array[Byte]): Array[Byte] =
+    if header then
+      header = false
+      Array[Byte](0x1f, 0x8b.toByte, 8, 0, 0, 0, 0, 0, 0, 0xff.toByte) ++ body
+    else body
+
   def part(bytes: Array[Byte]): Array[Byte] =
-    any = true
-    Bytes.toScala(NodeZlib.gzipSync(Bytes.toJS(bytes)))
-  def end(): Array[Byte] = if any then Array.emptyByteArray else Bytes.toScala(NodeZlib.gzipSync(Bytes.toJS(Array.emptyByteArray)))
+    val data = Bytes.toJS(bytes)
+    crc = NodeZlib.crc32(data, crc)
+    size += bytes.length
+    start(Bytes.toScala(NodeZlib.deflateRawSync(data, flushed)))
+
+  def end(): Array[Byte] =
+    def little(v: Double): Array[Byte] =
+      val n = (v % 4294967296.0).toLong
+      Array.tabulate(4)(i => ((n >>> (8 * i)) & 0xff).toByte)
+    start(Array[Byte](3, 0) ++ little(crc) ++ little(size))

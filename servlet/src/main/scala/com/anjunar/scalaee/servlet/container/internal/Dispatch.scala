@@ -39,6 +39,13 @@ private[container] object Paths:
     val trailing = segments.lastOption.exists(s => s == "." || s == "..")
     if !ok then None else Some("/" + out.mkString("/") + (if trailing && out.nonEmpty then "/" else ""))
 
+  /** The target of a redirect that adds the slash a context root or a directory lacks: the path as the client sent it,
+    * with one slash in front. A `Location` that starts with two names another host (the core's `Redirects`).
+    */
+  def withSlash(requestURI: String): String =
+    val rest = requestURI.dropWhile(_ == '/')
+    if rest.isEmpty then "/" else "/" + rest + "/"
+
   private def hex(c: Char): Int =
     if c >= '0' && c <= '9' then c - '0'
     else if c >= 'a' && c <= 'f' then c - 'a' + 10
@@ -347,7 +354,7 @@ private[container] final class ServletInitialHandler(manager: DeploymentManager,
     val relative = exchange.relativePath
     if relative.isEmpty && info.contextPath.nonEmpty then
       exchange.statusCode = 302
-      exchange.responseHeaders.put("Location", exchange.requestURI + "/" + (if exchange.queryString.isEmpty then "" else "?" + exchange.queryString))
+      exchange.responseHeaders.put("Location", Paths.withSlash(exchange.requestURI) + (if exchange.queryString.isEmpty then "" else "?" + exchange.queryString))
       exchange.endExchange()
     else
       val matched   = manager.runtime.mapping(if relative.isEmpty then "/" else relative)

@@ -38,6 +38,7 @@ wire/static-missing: 404 [Content-Length: 0] | open
 wire/session: 200 [Set-Cookie: JSESSIONID=wire-1; Path=/; HttpOnly; SameSite=Lax; Content-Length: 10] 'wire-1 n=1' || 200 [Content-Length: 10] 'wire-1 n=2' | open
 wire/expect-continue: before the body 'HTTP/1.1 100 Continue<d><a><d><a>' || after 200 [Content-Length: 1] '4'
 wire/upgrade: HTTP/1.1 101 Switching Protocols [Upgrade: echo; Connection: Upgrade] then 'echo:ping'
+wire/reset-after-an-upgrade-request: the next request is answered 200
 wire/seam-write-done: 'x;done;'
 wire/seam-pause: 'paused;' then 'resumed;echo:after;'
 wire/seam-echo-then-end: 'echo:hi;' then 'end;' | closed

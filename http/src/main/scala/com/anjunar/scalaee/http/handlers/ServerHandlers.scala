@@ -5,7 +5,7 @@ import java.util.concurrent.atomic.{AtomicInteger, AtomicReference}
 import scala.concurrent.{Future, Promise}
 
 import com.anjunar.scalaee.http.*
-import com.anjunar.scalaee.http.internal.{Ascii, Compressor, Platform}
+import com.anjunar.scalaee.http.internal.{Ascii, Compressor, HeadChecks, Platform}
 
 /** Response compression with gzip (docs/ARCHITECTURE.md 5.4), through the platform's deflater: `java.util.zip` on the
   * JVM, `node:zlib` on Node.js. A response is compressed when the client accepts gzip, its status has a body (not
@@ -65,15 +65,33 @@ object EncodingHandler:
     def part(bytes: Array[Byte]): Array[Byte] = if bytes.length == 0 then bytes else compressor.part(bytes)
     def end(): Array[Byte]                    = compressor.end()
 
-/** The client's address and scheme as a trusted proxy saw them (5.4): from `Forwarded` (RFC 7239), else from
-  * `X-Forwarded-For`, `-Proto`, `-Host` and `-Port`, into `sourceAddress`, `requestScheme` and `Host`. Only when the
-  * connection's peer is trusted; trusting is explicit and by address. Of a list, the **last** element counts, the one
-  * the trusted proxy itself appended; the ones before it are the client's to write and are not believed. A value that
-  * is no address (`unknown`, an obfuscated `_name`) leaves the address as it is.
+/** The fields in which a deployment's proxy says where a request came from (5.4). A proxy writes the fields it is
+  * configured for and passes every other one on as the client sent it, so only the fields it writes may be believed.
   */
-final class ProxyPeerAddressHandler(next: HttpHandler, trusted: SocketAddress => Boolean) extends HttpHandler:
+enum ProxyFields:
+  /** `X-Forwarded-For` and `X-Forwarded-Proto`, what the usual nginx configuration sets. */
+  case XForwarded
+  /** As [[XForwarded]], with `X-Forwarded-Host` and `X-Forwarded-Port`: only for a proxy that sets them on every
+    * request, as Apache's `mod_proxy_http`, Caddy and Traefik do.
+    */
+  case XForwardedWithHost
+  /** `Forwarded` (RFC 7239) with `for`, `proto` and `host`. */
+  case Forwarded
+
+/** The client's address and scheme as a trusted proxy saw them (5.4), from the fields that proxy writes
+  * ([[ProxyFields]], by default `X-Forwarded-For` and `X-Forwarded-Proto`), into `sourceAddress`, `requestScheme` and
+  * `Host`. Only when the connection's peer is trusted; trusting is explicit and by address. The other fields of both
+  * families are the client's: they are not believed, and they are taken from the request, so that nothing behind this
+  * handler believes them either. Of a list, the **last** element counts, the one the trusted proxy itself appended; the
+  * ones before it are the client's to write. A value that is no address (`unknown`, an obfuscated `_name`) leaves the
+  * address as it is, and a host with a character that a `Host` field may not have leaves `Host`.
+  */
+final class ProxyPeerAddressHandler(next: HttpHandler, trusted: SocketAddress => Boolean, fields: ProxyFields) extends HttpHandler:
+  /** For a proxy that writes `X-Forwarded-For` and `X-Forwarded-Proto`. */
+  def this(next: HttpHandler, trusted: SocketAddress => Boolean) = this(next, trusted, ProxyFields.XForwarded)
+
   def handleRequest(exchange: HttpServerExchange): Unit =
-    if trusted(exchange.sourceAddress) then ProxyPeerAddressHandler.apply(exchange)
+    if trusted(exchange.sourceAddress) then ProxyPeerAddressHandler.apply(exchange, fields)
     next.handleRequest(exchange)
 
 object ProxyPeerAddressHandler:
@@ -110,24 +128,35 @@ object ProxyPeerAddressHandler:
     val l = Ascii.lower(unquote(s.trim))
     if l == "http" || l == "https" then Some(l) else None
 
-  private def apply(exchange: HttpServerExchange): Unit =
+  private val XForwardedPort = "X-Forwarded-Port"
+
+  private def host(h: HeaderMap, value: String): Unit =
+    if value.nonEmpty && HeadChecks.isHost(value) then h.put(Headers.Host, value)
+
+  private def apply(exchange: HttpServerExchange, fields: ProxyFields): Unit =
     val h = exchange.requestHeaders
-    last(h.getAll(Headers.Forwarded)) match
-      case Some(element) =>
+    if fields == ProxyFields.Forwarded then
+      Seq(Headers.XForwardedFor, Headers.XForwardedProto, Headers.XForwardedHost, XForwardedPort).foreach(h.remove)
+      last(h.getAll(Headers.Forwarded)).foreach { element =>
         val pairs = element.split(';').flatMap { p =>
           val eq = p.indexOf('=')
           if eq <= 0 then None else Some(Ascii.lower(p.substring(0, eq).trim) -> p.substring(eq + 1).trim)
         }.toMap
         pairs.get("proto").flatMap(scheme).foreach(exchange.requestScheme = _)
         pairs.get("for").flatMap(node(_, 0)).foreach(exchange.sourceAddress = _)
-        pairs.get("host").map(unquote).filter(_.nonEmpty).foreach(v => h.put(Headers.Host, v))
-      case None =>
-        last(h.getAll(Headers.XForwardedProto)).flatMap(scheme).foreach(exchange.requestScheme = _)
-        val port = last(h.getAll("X-Forwarded-Port")).flatMap(_.toIntOption).filter(p => p > 0 && p < 65536)
-        last(h.getAll(Headers.XForwardedFor)).flatMap(node(_, port.getOrElse(0))).foreach(exchange.sourceAddress = _)
-        last(h.getAll(Headers.XForwardedHost)).foreach { host =>
-          h.put(Headers.Host, port.fold(host)(p => if host.contains(':') && !host.endsWith("]") then host else s"$host:$p"))
-        }
+        pairs.get("host").map(unquote).foreach(host(h, _))
+      }
+    else
+      h.remove(Headers.Forwarded)
+      if fields == ProxyFields.XForwarded then
+        h.remove(Headers.XForwardedHost)
+        h.remove(XForwardedPort)
+      last(h.getAll(Headers.XForwardedProto)).flatMap(scheme).foreach(exchange.requestScheme = _)
+      val port = last(h.getAll(XForwardedPort)).flatMap(_.toIntOption).filter(p => p > 0 && p < 65536)
+      last(h.getAll(Headers.XForwardedFor)).flatMap(node(_, port.getOrElse(0))).foreach(exchange.sourceAddress = _)
+      last(h.getAll(Headers.XForwardedHost)).foreach { v =>
+        host(h, port.fold(v)(p => if v.contains(':') && !v.endsWith("]") then v else s"$v:$p"))
+      }
 
 /** Graceful shutdown (5.4, 5.5): while it is shut down, new exchanges are refused with 503 and `Connection: close`;
   * `awaitShutdown` completes when the exchanges that were running have ended. `start` opens it again. Put it first

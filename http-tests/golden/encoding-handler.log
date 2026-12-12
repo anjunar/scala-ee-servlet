@@ -54,6 +54,16 @@
   status 200; length=0; ended true
   headers Content-Type: text/plain; Vary: Accept-Encoding
   body ''
+  a large resource is read and compressed in pieces (the security review's SV-4)
+  status 200; chunked; ended true
+  headers Content-Type: text/plain; Vary: Accept-Encoding; Content-Encoding: gzip
+  decoded body 300000 bytes, The quick brown fox <2026>
+  decodes to the resource: ok
+  one gzip member, whose trailer counts the whole body: Chromium reads no second one: ok
+  reads 0+65536 65536+65536 131072+65536 196608+65536 262144+37856
+  a resource that became shorter: the response is aborted, not ended as if it were whole
+  error listener: EOFException: /large.txt ended at 100000, before 300000 bytes
+  ended false; reads 0+65536 65536+65536 100000+65536
   a resource
   status 200; chunked; ended true
   headers Content-Type: text/plain; Vary: Accept-Encoding; Content-Encoding: gzip

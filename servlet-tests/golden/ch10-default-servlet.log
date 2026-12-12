@@ -39,3 +39,10 @@
   status 200; events head 200 length=13 | body 13 | end
   headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8
   body '<h1>root</h1>'
+  a path that names another host: the redirect has one slash in front (the security review's SV-2)
+  status 302; events head 302 length=0 | end
+  headers Location: /ctx/docs/?x=1
+  status 302; events head 302 length=0 | end
+  headers Location: /evil.example/../ctx/
+  status 302; events head 302 length=0 | end
+  headers Location: /ctx/

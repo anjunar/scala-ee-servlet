@@ -1,11 +1,15 @@
   nothing forwarded: source=192.0.2.1:40000 scheme=http secure=false host=localhost
-  untrusted peer: source=192.0.2.1:40000 scheme=http secure=false host=localhost
-  Forwarded: source=203.0.113.5:0 scheme=https secure=true host=example.com
-  Forwarded, the last element counts: source=2001:db8::1:4711 scheme=https secure=true host=localhost
-  Forwarded, unknown: source=192.0.2.1:40000 scheme=https secure=true host=localhost
-  Forwarded, obfuscated: source=192.0.2.1:40000 scheme=http secure=false host=localhost
-  Forwarded wins over X-Forwarded: source=203.0.113.5:0 scheme=http secure=false host=localhost
-  X-Forwarded-*: source=203.0.113.9:8443 scheme=https secure=true host=example.org:8443
-  X-Forwarded-For IPv6: source=2001:db8::2:0 scheme=http secure=false host=localhost
-  X-Forwarded-Proto not a scheme: source=192.0.2.1:40000 scheme=http secure=false host=localhost
-  a bad port: source=192.0.2.1:40000 scheme=http secure=false host=localhost
+  untrusted peer: source=192.0.2.1:40000 scheme=http secure=false host=localhost left=Forwarded,X-Forwarded-For
+  Forwarded: source=203.0.113.5:0 scheme=https secure=true host=example.com left=Forwarded
+  Forwarded, the last element counts: source=2001:db8::1:4711 scheme=https secure=true host=localhost left=Forwarded
+  Forwarded, unknown: source=192.0.2.1:40000 scheme=https secure=true host=localhost left=Forwarded
+  Forwarded, obfuscated: source=192.0.2.1:40000 scheme=http secure=false host=localhost left=Forwarded
+  X-Forwarded-*: source=203.0.113.9:8443 scheme=https secure=true host=example.org:8443 left=X-Forwarded-For,X-Forwarded-Proto,X-Forwarded-Host,X-Forwarded-Port
+  X-Forwarded-For IPv6: source=2001:db8::2:0 scheme=http secure=false host=localhost left=X-Forwarded-For
+  X-Forwarded-Proto not a scheme: source=192.0.2.1:40000 scheme=http secure=false host=localhost left=X-Forwarded-Proto
+  a bad port: source=192.0.2.1:40000 scheme=http secure=false host=localhost left=Forwarded
+  -- the security review's SV-1: the fields the proxy does not write are the client's
+  by default, a client's Forwarded: source=203.0.113.7:0 scheme=http secure=false host=localhost left=X-Forwarded-For,X-Forwarded-Proto
+  by default, a client's X-Forwarded-Host: source=203.0.113.7:0 scheme=http secure=false host=localhost left=X-Forwarded-For
+  behind a proxy that writes Forwarded, a client's X-Forwarded-*: source=203.0.113.7:0 scheme=http secure=false host=localhost left=Forwarded
+  a host with characters no Host field has: source=192.0.2.1:40000 scheme=http secure=false host=localhost left=X-Forwarded-Host

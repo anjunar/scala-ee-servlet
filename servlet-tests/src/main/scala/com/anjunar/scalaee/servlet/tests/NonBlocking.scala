@@ -229,6 +229,18 @@ object NonBlocking:
       val r = echo.send(TestRequest("GET", "/switch", switching, "hello".getBytes(UTF_8)))
       echo.engine.clientFails(r, new java.io.IOException("connection reset"))
       show(r)
+      say("-- a handler that does not read holds the client back (the security review's SV-6)")
+      val slow = deploy(Servlets.deployment
+        .addServlet(Servlets.servlet("slow", fn { (rq, _) => rq.upgrade(com.anjunar.scalaee.reflection.Reflection.of[upgraded.Slow]) }).addMapping("/slow")))
+      slow.engine.keepUpgradedOpen = true
+      val s = slow.send(TestRequest("GET", "/slow", switching))
+      def flow = s.events.filter(e => e == "paused" || e == "resumed").mkString("[", ", ", "]")
+      slow.engine.clientSends(s, new Array[Byte](60000))
+      say(s"60,000 bytes unread: $flow")
+      slow.engine.clientSends(s, new Array[Byte](60000))
+      say(s"120,000 bytes unread: $flow")
+      upgraded.Slow.read()
+      say(s"read: $flow")
       say("-- and so does ServerOptions.UpgradeIdleTimeout")
       val idle = echo.send(TestRequest("GET", "/switch", switching))
       echo.engine.scheduler.advance(1000)

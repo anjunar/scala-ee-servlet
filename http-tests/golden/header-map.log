@@ -7,4 +7,7 @@
   LF in a name: throws IllegalArgumentException (illegal header name 'X
 B')
   NUL in a value: throws IllegalArgumentException (illegal character in the value of header 'X-B')
+  another control character in a value: throws IllegalArgumentException (illegal character in the value of header 'X-B')
+  DEL in a value: throws IllegalArgumentException (illegal character in the value of header 'X-B')
+  a tab in a value stays: ok
   a name that is not a token: throws IllegalArgumentException (illegal header name 'X B')

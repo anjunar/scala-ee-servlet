@@ -69,6 +69,9 @@
   directory without slash
   status 302; events head 302 length=0 | end
   headers Location: /static/docs/?x=1; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  the same by a path that names another host: one slash in front (the security review's SV-2)
+  status 302; events head 302 length=0 | end
+  headers Location: /evil.example/../static/docs/?x=1; Date: Sun, 06 Dec 2026 00:00:00 GMT
   directory with slash, no welcome file
   status 403; events head 403 length=0 | end
   headers Date: Sun, 06 Dec 2026 00:00:00 GMT

@@ -3,7 +3,7 @@ package com.anjunar.scalaee.http.handlers
 import scala.collection.mutable
 
 import com.anjunar.scalaee.http.*
-import com.anjunar.scalaee.http.internal.{Ascii, UrlCoding}
+import com.anjunar.scalaee.http.internal.{Ascii, Redirects, UrlCoding}
 
 /** Longest prefix or exact path to a handler; sets `relativePath` (docs/ARCHITECTURE.md 5.4, Undertow's `PathHandler`).
   * Paths are matched against the decoded, normalised path. Built before the server starts; not changed while it runs.
@@ -188,7 +188,7 @@ final class ResourceHandler(
           if !path.endsWith("/") then
             val q = if exchange.queryString.isEmpty then "" else "?" + exchange.queryString
             exchange.statusCode = StatusCodes.Found
-            exchange.responseHeaders.put(Headers.Location, exchange.requestURI + "/" + q)
+            exchange.responseHeaders.put(Headers.Location, Redirects.withSlash(exchange.requestURI) + q)
             exchange.endExchange()
           else
             welcomeFiles.iterator.map(w => manager.getResource(path + w)).collectFirst { case Some(w) if !w.isDirectory => w } match

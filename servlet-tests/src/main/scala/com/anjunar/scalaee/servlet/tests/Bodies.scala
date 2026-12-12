@@ -90,7 +90,16 @@ object Bodies:
         say(s"and no parameters from the body: ${rq.parameterMap.toSeq.sortBy(_._1)}")
       }
       val forwarder = fn((rq, rs) => rq.getRequestDispatcher("/upload").get.forward(rq, rs))
+      val stores = fn { (rq, rs) =>
+        rq.parts.foreach { p =>
+          for name <- Seq("../escaped.txt", "a/../../escaped.txt", "..", ".") do
+            say(s"${p.name} written to '$name': ${try { p.write(name); "written" } catch case e: java.io.IOException => e.getMessage}")
+          p.write("kept.txt")
+        }
+        say("both stay below the location")
+      }
       contracts(Servlets.deployment
+        .addServlet(Servlets.servlet("stores", stores).addMapping("/stores").setMultipartConfig(MultipartConfigElement(location = "scala-ee-servlet-tests", fileSizeThreshold = 16)))
         .addServlet(Servlets.servlet("upload", probe).addMapping("/upload").setMultipartConfig(MultipartConfigElement(fileSizeThreshold = 16)))
         .addServlet(Servlets.servlet("plain", plain).addMapping("/plain"))
         .addServlet(Servlets.servlet("forwarder", forwarder).addMapping("/forwarder"))) { d =>
@@ -109,6 +118,8 @@ object Bodies:
         show(d.send(upload("/plain?q=1", body)))
         show(d.send(TestRequest.post("/upload", "a=1", Form)))
         show(d.send(upload("/forwarder", multipart("XyZ", field("a", "1")))))
+        say("Part.write below the location only (the security review's SV-5)")
+        show(d.send(upload("/stores", multipart("XyZ", file("small", "s", "text/plain", "x"), file("spilled", "s", "text/plain", "x" * 100)))))
       }
     }
 

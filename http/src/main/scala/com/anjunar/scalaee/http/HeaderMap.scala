@@ -5,8 +5,9 @@ import scala.collection.mutable
 import com.anjunar.scalaee.http.internal.Ascii
 
 /** Header names to one or more values (docs/ARCHITECTURE.md 5.2): names compare without case, insertion order is kept,
-  * and a name is written as it was first given. Values are checked when they are set: a carriage return, a line feed or
-  * a NUL throws, so that response splitting is refused at this one place (14).
+  * and a name is written as it was first given. Values are checked when they are set: a control character other than a
+  * tab throws, as the parser refuses it in a request (RFC 9110 5.5), so that response splitting is refused at this one
+  * place (14).
   *
   * A map belongs to its exchange and is not thread-safe (5.1, rule 4). Once the response has started, the response's
   * map is frozen and every change throws (5.1, rule 3).
@@ -34,7 +35,7 @@ final class HeaderMap:
     var i = 0
     while i < value.length do
       val c = value.charAt(i)
-      if c == '\r' || c == '\n' || c == '\u0000' then
+      if (c < ' ' && c != '\t') || c == '\u007f' then
         throw new IllegalArgumentException(s"illegal character in the value of header '$name'")
       i += 1
 

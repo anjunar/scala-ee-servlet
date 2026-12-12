@@ -44,6 +44,10 @@ object Chapter10:
       d.show("/ctx/docs?x=1")
       d.show("/ctx/docs/")
       d.show("/ctx/")
+      say("a path that names another host: the redirect has one slash in front (the security review's SV-2)")
+      d.show("//evil.example/../ctx/docs?x=1")
+      d.show("//evil.example/../ctx")
+      d.show("//ctx")
     }
 
     scenario("ch10-welcome-files") {

@@ -72,6 +72,28 @@ object ServerScenarios:
       }.send(get("/", "Accept-Encoding" -> "gzip")))
       say("an empty body")
       showDecoded(gz(x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.endExchange() }).send(get("/", "Accept-Encoding" -> "gzip")))
+      say("a large resource is read and compressed in pieces (the security review's SV-4)")
+      val large = (text1000 * 300).getBytes(UTF_8)
+      val reads = scala.collection.mutable.ArrayBuffer.empty[String]
+      def piecewise(short: Boolean) = new Resource:
+        def path: String               = "/large.txt"
+        def isDirectory: Boolean       = false
+        def contentLength: Long        = large.length.toLong
+        def lastModified: Option[Long] = None
+        def read(offset: Long, length: Long, onData: Array[Byte] => Unit, onError: Throwable => Unit): Unit =
+          reads += s"$offset+$length"
+          val end = math.min(offset + length, if short then 100000L else large.length.toLong)
+          onData(if offset >= end then Array.emptyByteArray else java.util.Arrays.copyOfRange(large, offset.toInt, end.toInt))
+      val whole = gz(x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.responseSender.send(piecewise(short = false)) }).send(get("/", "Accept-Encoding" -> "gzip"))
+      showDecoded(whole)
+      check("decodes to the resource", java.util.Arrays.equals(PlatformTests.gunzip(whole.bytes), large))
+      check("one gzip member, whose trailer counts the whole body: Chromium reads no second one",
+        whole.bytes.takeRight(4).zipWithIndex.map((b, i) => (b & 0xff) << (8 * i)).sum == large.length)
+      say(s"reads ${reads.mkString(" ")}")
+      reads.clear()
+      say("a resource that became shorter: the response is aborted, not ended as if it were whole")
+      val cut = gz(x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.responseSender.send(piecewise(short = true)) }).send(get("/", "Accept-Encoding" -> "gzip"))
+      say(s"ended ${cut.complete}; reads ${reads.mkString(" ")}")
       say("a resource")
       val resources = ResourceManager.inMemory(Map("/r.txt" -> text1000.getBytes(UTF_8)), Start)
       showDecoded(gz(x => { x.responseHeaders.put(Headers.ContentType, "text/plain"); x.responseSender.send(resources.getResource("/r.txt").get) })
@@ -83,11 +105,15 @@ object ServerScenarios:
 
     scenario("proxy-peer-address") {
       val trusting = ProxyPeerAddressHandler.trusting("192.0.2.1")
-      def peer(trusted: SocketAddress => Boolean) = server(new ProxyPeerAddressHandler(
-        x => x.responseSender.send(s"source=${x.sourceAddress.host}:${x.sourceAddress.port} scheme=${x.requestScheme} secure=${x.isSecure} host=${x.requestHeaders.get(Headers.Host).getOrElse("-")}"),
-        trusted))
-      val trusted   = peer(trusting)
-      val untrusted = peer(ProxyPeerAddressHandler.trusting("10.0.0.1"))
+      val told: HttpHandler = x =>
+        val rest = x.requestHeaders.names.filter(n => n.startsWith("X-Forwarded") || n == Headers.Forwarded)
+        x.responseSender.send(s"source=${x.sourceAddress.host}:${x.sourceAddress.port} scheme=${x.requestScheme} secure=${x.isSecure} host=${x.requestHeaders.get(Headers.Host).getOrElse("-")}" +
+          (if rest.isEmpty then "" else rest.mkString(" left=", ",", "")))
+      def peer(trusted: SocketAddress => Boolean, fields: ProxyFields) = server(new ProxyPeerAddressHandler(told, trusted, fields))
+      val trusted   = peer(trusting, ProxyFields.Forwarded)
+      val withHost  = peer(trusting, ProxyFields.XForwardedWithHost)
+      val usual     = server(new ProxyPeerAddressHandler(told, trusting))
+      val untrusted = peer(ProxyPeerAddressHandler.trusting("10.0.0.1"), ProxyFields.Forwarded)
       def ask(label: String, e: InMemoryEngine, headers: (String, String)*): Unit =
         say(s"$label: ${e.send(get("/", headers*)).text}")
       ask("nothing forwarded", trusted)
@@ -96,11 +122,54 @@ object ServerScenarios:
       ask("Forwarded, the last element counts", trusted, "Forwarded" -> "for=1.1.1.1;proto=http", "Forwarded" -> "for=198.51.100.7, for=\"[2001:db8::1]:4711\";proto=https")
       ask("Forwarded, unknown", trusted, "Forwarded" -> "for=unknown;proto=https")
       ask("Forwarded, obfuscated", trusted, "Forwarded" -> "for=_hidden")
-      ask("Forwarded wins over X-Forwarded", trusted, "Forwarded" -> "for=203.0.113.5", "X-Forwarded-For" -> "198.51.100.7")
-      ask("X-Forwarded-*", trusted, "X-Forwarded-For" -> "1.1.1.1, 203.0.113.9", "X-Forwarded-Proto" -> "https", "X-Forwarded-Host" -> "example.org", "X-Forwarded-Port" -> "8443")
-      ask("X-Forwarded-For IPv6", trusted, "X-Forwarded-For" -> "2001:db8::2")
-      ask("X-Forwarded-Proto not a scheme", trusted, "X-Forwarded-Proto" -> "gopher")
+      ask("X-Forwarded-*", withHost, "X-Forwarded-For" -> "1.1.1.1, 203.0.113.9", "X-Forwarded-Proto" -> "https", "X-Forwarded-Host" -> "example.org", "X-Forwarded-Port" -> "8443")
+      ask("X-Forwarded-For IPv6", usual, "X-Forwarded-For" -> "2001:db8::2")
+      ask("X-Forwarded-Proto not a scheme", usual, "X-Forwarded-Proto" -> "gopher")
       ask("a bad port", trusted, "Forwarded" -> "for=\"203.0.113.5:99999\"")
+      say("-- the security review's SV-1: the fields the proxy does not write are the client's")
+      ask("by default, a client's Forwarded", usual, "Forwarded" -> "for=6.6.6.6;proto=https;host=evil.example", "X-Forwarded-For" -> "203.0.113.7", "X-Forwarded-Proto" -> "http")
+      ask("by default, a client's X-Forwarded-Host", usual, "X-Forwarded-For" -> "203.0.113.7", "X-Forwarded-Host" -> "evil.example", "X-Forwarded-Port" -> "1")
+      ask("behind a proxy that writes Forwarded, a client's X-Forwarded-*", trusted, "Forwarded" -> "for=203.0.113.7;proto=http", "X-Forwarded-For" -> "6.6.6.6", "X-Forwarded-Proto" -> "https", "X-Forwarded-Host" -> "evil.example")
+      ask("a host with characters no Host field has", withHost, "X-Forwarded-Host" -> "example.org/evil")
+    }
+
+    scenario("allowed-origins") {
+      // The security review's WS-1 and SE-1: whose pages may make a browser send a request the server acts on.
+      val own   = AllowedOrigins.own
+      val named = own.and("https://app.example.org", "http://LOCALHOST:5173")
+      say(s"$own; $named; ${AllowedOrigins.any}")
+      def o(origins: AllowedOrigins, origin: String, host: String): Unit =
+        say(s"Origin ${if origin == null then "absent" else origin}, Host $host: ${origins.allows(Option(origin), Option(host))}")
+      for (origin, host) <- Seq(
+          (null, "shop.example"), ("https://shop.example", "shop.example"), ("http://shop.example", "shop.example"),
+          ("https://SHOP.example", "shop.Example"), ("https://shop.example", "shop.example:443"), ("https://shop.example:8443", "shop.example:8443"),
+          ("https://[2001:db8::1]:8443", "[2001:DB8::1]:8443"), ("https://[2001:db8::1]", "[2001:db8::1]"),
+          ("https://shop.example", "shop.example:80"), ("https://shop.example:8443", "shop.example"), ("https://evil.example", "shop.example"),
+          ("https://shop.example.evil.example", "shop.example"), ("https://blog.shop.example", "shop.example"), ("null", "shop.example"),
+          ("", "shop.example"), ("https://", "shop.example"), ("https://shop.example/", "shop.example"), ("https://shop.example https://evil.example", "shop.example"),
+          ("https://evil.example@shop.example", "shop.example"), ("https://shop.example", null))
+      do o(own, origin, host)
+      say("-- named origins")
+      for origin <- Seq("https://app.example.org", "https://app.example.org:443", "http://app.example.org", "http://localhost:5173", "http://localhost:5174") do
+        o(named, origin, "shop.example")
+      o(AllowedOrigins.any, "https://evil.example", "shop.example")
+      throws("a path is no origin")(own.and("https://app.example.org/x"))
+      throws("a wildcard is no origin")(own.and("https://*.example.org"))
+      say("-- requests that change something")
+      def r(origins: AllowedOrigins, method: String, fields: (String, String)*): Unit =
+        val all = fields.toMap + ("Host" -> "shop.example")
+        say(s"$method ${fields.map((n, v) => s"$n: $v").mkString(", ")}: ${origins.allowsRequest(method, all.get)}")
+      r(own, "GET", "Sec-Fetch-Site" -> "cross-site", "Origin" -> "https://evil.example")
+      r(own, "POST")
+      r(own, "POST", "Sec-Fetch-Site" -> "same-origin")
+      r(own, "POST", "Sec-Fetch-Site" -> "none")
+      r(own, "POST", "Sec-Fetch-Site" -> "same-site", "Origin" -> "https://blog.shop.example")
+      r(own, "POST", "Sec-Fetch-Site" -> "cross-site", "Origin" -> "https://evil.example")
+      r(own, "POST", "Sec-Fetch-Site" -> "cross-site")
+      r(named, "POST", "Sec-Fetch-Site" -> "cross-site", "Origin" -> "https://app.example.org")
+      r(own, "DELETE", "Origin" -> "https://shop.example")
+      r(own, "DELETE", "Origin" -> "https://evil.example")
+      r(AllowedOrigins.any, "DELETE", "Origin" -> "https://evil.example")
     }
 
     scenario("graceful-shutdown") {
