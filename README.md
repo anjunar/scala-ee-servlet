@@ -16,7 +16,7 @@ connections are upgraded from it.
 
 ```scala
 // build.sbt
-libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % "1.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % "1.1.0"
 ```
 
 `scala-ee-servlet` brings `scala-ee-http` and the API. A servlet registered as an instance needs nothing else.
@@ -25,7 +25,7 @@ uses it enables Reflection's plug-in:
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.0.1")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")
 
 // build.sbt
 enablePlugins(ScalaEeReflectionPlugin)
@@ -34,8 +34,8 @@ reflectionScope := ReflectionScope.Annotated
 
 It needs Scala 3.9.0 or later, and sbt 2.1 for the plug-in; the family is built and checked on JDK 25.
 
-1.0.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds 1.1.0-SNAPSHOT, which
-is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
+1.1.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds the next version's
+snapshot, which is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
 
 ## A first example
 
