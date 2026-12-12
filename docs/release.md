@@ -7,8 +7,7 @@ signs, uploads, tags or pushes.
 
 The owner's plan (2026-12-05): the Scala EE family is published to Maven Central **together, once every member is at
 1.0**. This repository, which was not a member then, is part of that release: the owner decided Q-S12 so on 2026-12-08
-(`ARCHITECTURE.md` 17.3, E-S3), and its 1.0.0 is on Maven Central with the family's. `master` builds 1.1.0-SNAPSHOT on
-the released siblings.
+(`ARCHITECTURE.md` 17.3, E-S3), and its 1.0.0 is on Maven Central with the family's. 1.1.0 followed on 2026-12-13.
 
 ## 1. What 1.0 contains
 
@@ -89,3 +88,10 @@ pwsh -File scripts/publish-central.ps1 -SkipPublishSigned -PublishingType USER_M
 
 and publish the deployment in the Portal's web interface. Central may stay in PUBLISHING longer than the script polls;
 a timeout is not a failed release, so check the deployment's state and never upload twice.
+
+## 1.1.0, released on 2026-12-13
+
+The twelve members of the family were published together, on the owner's word: in a release clone the branch `1.1.x`,
+the release commit and the tag `v1.1.0`, the signed bundle from that tag, the upload as `USER_MANAGED`, and the Portal's
+release of each member after the ones it depends on. Every sibling and plug-in is named at 1.1.0. `1.1.x` goes on as
+1.1.1-SNAPSHOT and `master` as 1.2.0-SNAPSHOT, both on the siblings' releases from Maven Central; the API is compared with 1.1.0 from here on.
