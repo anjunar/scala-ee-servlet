@@ -55,7 +55,7 @@ WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
 [info] - known alias hosts redirect browser navigation to the tenant's public origin
 [info] - behind a trusted proxy the forwarded host chooses the site and an alias is redirected
 [info] - a request target that starts with // answers 404 and is never redirected
-[info] - JayCan's previous public host redirects to the renamed public address
+[info] - Ada's previous public host redirects to the renamed public address
 [info] - the SSR runtime's loopback calls are served even when loopback is one of the tenant's hosts
 [info] TenantHandlerSpec:
 [info] - the edge publishes tenant, origin, site name, features and whether it is the operator's site
