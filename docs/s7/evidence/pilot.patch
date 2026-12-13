@@ -1786,7 +1786,7 @@ index 9ae7245..3be5b8f 100644
 +      Await.result(server.stop(), 10.seconds)
    }
  
-   test("JayCan's previous public host redirects to the renamed public address") {
+   test("Ada's previous public host redirects to the renamed public address") {
 diff --git original/src/test/scala/com/anjunar/stack/backend/http/SsrPageHandlerSpec.scala pilot/program/src/test/scala/com/anjunar/stack/backend/http/SsrPageHandlerSpec.scala
 index 2af55d7..bbed7d7 100644
 --- original/src/test/scala/com/anjunar/stack/backend/http/SsrPageHandlerSpec.scala
