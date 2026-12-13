@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* Fixed on Node.js 26.9 and later: the part of a response that a handler had sent before it failed in the same turn was
+  lost, and the client saw a connection closed without a byte. Node keeps the chunks of a turn in the response since
+  then; the engine now hands them to the socket before it closes.
+
 ## 1.1.0 (2026-12-13)
 
 * Security (the family's review of 2026-12-12; `docs/ARCHITECTURE.md` 5.4, E-S25), in 1.0.1 too unless a point says

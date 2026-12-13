@@ -89,6 +89,9 @@ private[internal] trait ServerResponse extends NodeEmitter:
   val destroyed: Boolean                           = js.native
   val writableEnded: Boolean                       = js.native
   val headersSent: Boolean                         = js.native
+  /** How often the response is corked: what is written meanwhile stays in it. */
+  val writableCorked: Int                          = js.native
+  def uncork(): Unit                               = js.native
 
 @js.native
 trait NodeSocket extends NodeEmitter:
@@ -517,7 +520,11 @@ private final class NodeExchangeConnection(engine: NodeEngine, req: IncomingMess
     req.on("close", () => end())
     req.resume()
   // What was written leaves first, then the connection closes (FIN), as on the JVM: the client sees a cut response.
-  def abort(cause: Throwable): Unit        = req.socket.asInstanceOf[js.Dynamic].destroySoon()
+  // Since 26.9 Node keeps the chunks of one turn in the response, corked, until the turn ends; before, in the socket,
+  // whose end sends them. Without `uncork` a handler that fails in the turn it wrote in would close without a byte.
+  def abort(cause: Throwable): Unit =
+    try while res.writableCorked > 0 do res.uncork()
+    finally req.socket.asInstanceOf[js.Dynamic].destroySoon()
   /** Under direct style every later turn may suspend as well (7.1). */
   def execute(task: () => Unit): Unit =
     if engine.directStyle then Later(() => DirectStyle.turn(task, t => engine.report(t)))
