@@ -8,8 +8,8 @@
 
 ## 1.1.0 (2026-12-13)
 
-* Security (the family's review of 2026-12-12; `docs/ARCHITECTURE.md` 5.4, E-S25), in 1.0.1 too unless a point says
-  otherwise:
+* Security (the family's review of 2026-12-12; `docs/ARCHITECTURE.md` 5.4, E-S25). 1.0.0 is affected, and there is no
+  1.0.1: update to this release.
   * Fixed on Node.js: a client that sent an upgrade or `CONNECT` request, whatever the answer, and reset the connection
     ended the server's process. Update a server on Node.js that 1.0.0 runs.
   * `ProxyPeerAddressHandler` believes only the fields that the deployment says its proxy writes, the new `ProxyFields`:
@@ -24,8 +24,8 @@
   * Fixed: on Node.js, a compressed response sent in several parts was one gzip member per part, of which Chromium reads
     only the first: the page ended early. It is one member now.
   * `Part.write` refuses a relative name that leaves the multipart location.
-  * Only in 1.1: an upgraded connection whose `HttpUpgradeHandler` reads slower than the client sends holds the client
-    back above 64 KiB, and on Node.js nothing more is read from a client that does not take its answers, above 1 MiB.
+  * An upgraded connection whose `HttpUpgradeHandler` reads slower than the client sends holds the client back above
+    64 KiB, and on Node.js nothing more is read from a client that does not take its answers, above 1 MiB.
     `UpgradedConnection.close` never waits, and the new `writeBlocks` says whether a write does.
 * New: `AllowedOrigins` in `scala-ee-http`, whose pages may make a browser send a request the server acts on: the
   request's own origin, those an application names, or any. Scala EE WebSocket checks its handshakes with it.
@@ -65,7 +65,7 @@
   after gzip, for `%b`.
 * Fixed: on the JVM, `HttpServer.stop()` called from a handler could let the process end at once, without waiting for
   the running exchanges, because its thread inherited the daemon status of the handler's virtual thread. The wire
-  case `wire/shutdown-waits-for-a-running-exchange` checks it. This fix and the next two are in 1.0.1 too.
+  case `wire/shutdown-waits-for-a-running-exchange` checks it.
 * Fixed: on Node.js, `stop()` could close a connection before the response that had just ended was sent (seen over
   TLS); it now also waits until each response is handed to the system.
 * Fixed: on Node.js, an upgrade request over TLS reported `isSecure` false and the scheme `http` (A-S6 of the plan).
