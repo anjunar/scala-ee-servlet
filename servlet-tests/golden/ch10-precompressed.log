@@ -1,0 +1,17 @@
+  the default servlet sends the compressed file that lies beside the one asked for
+  status 200; events head 200 length=17 | body 17 | end
+  headers Vary: Accept-Encoding; ETag: "11-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: br
+  body 'br of the program'
+  status 200; events head 200 length=11 | body 11 | end
+  headers Vary: Accept-Encoding; ETag: "b-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8
+  body 'the program'
+  status 200; events head 200 length=11 | body 11 | end
+  headers Vary: Accept-Encoding; ETag: "b-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8
+  body 'the program'
+  status 200; events head 200 length=14 | body 14 | end
+  headers Vary: Accept-Encoding; ETag: "e-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8; Content-Encoding: gzip
+  body 'gz of the page'
+  and into a forward
+  status 200; events head 200 length=17 | body 17 | end
+  headers Vary: Accept-Encoding; ETag: "11-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: br
+  body 'br of the program'

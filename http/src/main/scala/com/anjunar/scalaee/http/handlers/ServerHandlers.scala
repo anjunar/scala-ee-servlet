@@ -29,17 +29,7 @@ object EncodingHandler:
       t.endsWith("+json") || t.endsWith("+xml") || t == "image/svg+xml"
 
   /** Whether `Accept-Encoding` admits gzip: `gzip` or `*` with a weight above zero, and gzip not refused by name. */
-  def acceptsGzip(values: Seq[String]): Boolean =
-    val codings = values.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty).map { c =>
-      val parts = c.split(';').map(_.trim)
-      val q = parts.drop(1).collectFirst {
-        case p if p.length > 2 && Ascii.equalsIgnoreCase(p.substring(0, 2), "q=") => p.substring(2).toDoubleOption.getOrElse(0.0)
-      }.getOrElse(1.0)
-      Ascii.lower(parts(0)) -> q
-    }
-    codings.find(_._1 == "gzip") match
-      case Some((_, q)) => q > 0
-      case None         => codings.exists((c, q) => c == "*" && q > 0)
+  def acceptsGzip(values: Seq[String]): Boolean = ContentCodings.weight(ContentCodings.parse(values), "gzip") > 0
 
   private final class Gzip(accepted: Boolean, minimumSize: Long, compressible: String => Boolean) extends BodyTransform:
     private var compressor: Compressor = null
@@ -53,8 +43,7 @@ object EncodingHandler:
           tpe.exists(compressible)
       if !eligible then false
       else
-        if !h.getAll(Headers.Vary).exists(v => v.split(',').exists(p => Ascii.equalsIgnoreCase(p.trim, Headers.AcceptEncoding) || p.trim == "*")) then
-          h.add(Headers.Vary, Headers.AcceptEncoding)
+        ContentCodings.vary(h)
         if !accepted || contentLength.exists(_ < minimumSize) then false
         else
           h.put(Headers.ContentEncoding, "gzip")
@@ -64,6 +53,37 @@ object EncodingHandler:
 
     def part(bytes: Array[Byte]): Array[Byte] = if bytes.length == 0 then bytes else compressor.part(bytes)
     def end(): Array[Byte]                    = compressor.end()
+
+/** `Accept-Encoding` (RFC 9110 12.5.3), for `EncodingHandler` and for a resource with codings prepared ahead. */
+private[handlers] object ContentCodings:
+  /** The codings named, in lower case, each with its weight. */
+  def parse(values: Seq[String]): Seq[(String, Double)] =
+    values.flatMap(_.split(',')).map(_.trim).filter(_.nonEmpty).map { c =>
+      val parts = c.split(';').map(_.trim)
+      val q = parts.drop(1).collectFirst {
+        case p if p.length > 2 && Ascii.equalsIgnoreCase(p.substring(0, 2), "q=") => p.substring(2).toDoubleOption.getOrElse(0.0)
+      }.getOrElse(1.0)
+      Ascii.lower(parts(0)) -> q
+    }
+
+  /** The weight of `coding`: its own, else that of `*`, else zero. */
+  def weight(accepted: Seq[(String, Double)], coding: String): Double =
+    accepted.find(_._1 == coding).orElse(accepted.find(_._1 == "*")).fold(0.0)(_._2)
+
+  /** The one of `offered` the client gives the highest weight, the first of several; `None` if it accepts none of them,
+    * or gives the content as it is, `identity`, a higher one by name.
+    */
+  def preferred(values: Seq[String], offered: Seq[String]): Option[String] =
+    if offered.isEmpty || values.isEmpty then None
+    else
+      val accepted = parse(values)
+      val plain    = accepted.find(_._1 == "identity").fold(0.0)(_._2)
+      offered.map(c => c -> weight(accepted, c)).filter((_, q) => q > 0 && q >= plain).maxByOption(_._2).map(_._1)
+
+  /** Says that the response depends on `Accept-Encoding`, once. */
+  def vary(h: HeaderMap): Unit =
+    if !h.getAll(Headers.Vary).exists(v => v.split(',').exists(p => Ascii.equalsIgnoreCase(p.trim, Headers.AcceptEncoding) || p.trim == "*")) then
+      h.add(Headers.Vary, Headers.AcceptEncoding)
 
 /** The fields in which a deployment's proxy says where a request came from (5.4). A proxy writes the fields it is
   * configured for and passes every other one on as the client sent it, so only the fields it writes may be believed.

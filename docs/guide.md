@@ -72,6 +72,27 @@ The handlers of 5.4: `PathHandler`, `RoutingHandler`, `ResourceHandler` with `Re
 `ResponseCodeHandler`, `RedirectHandler`, `SessionHandler`, `EncodingHandler` (gzip), `ProxyPeerAddressHandler`,
 `GracefulShutdownHandler` and, since 1.1, `AccessLogHandler`.
 
+### Compression
+
+Two parts, for what a build knows and for what a request makes (both also in a deployment, chapter 3):
+
+```scala
+// Files: the compressed form a build left beside each, main.js.br or main.js.gz, for a client that accepts it.
+ResourceManager.directory("dist").precompressed
+
+// Answers made on request, pages and JSON: gzip on their way out.
+builder.wrapHandler(next => new EncodingHandler(next))
+```
+
+`precompressed` (since 1.2) compresses nothing itself: `sbt client/bundle` of
+[Scala EE Dev](https://github.com/anjunar/scala-ee-dev), or any tool that writes `.br` and `.gz`, does it once. A
+compressed file more than two seconds older than its file is not used, so copy both with their times. Do not call it for
+a directory that users write to: whoever stores `report.txt.gz` there decides what is sent for `report.txt`.
+
+The length of a compressed answer can give a secret away that stands in it beside words of the request (the attack
+BREACH). Do not wrap `EncodingHandler` around answers that hold both, such as a page with a CSRF token that repeats a
+search term.
+
 Behind a proxy, `ProxyPeerAddressHandler` takes the client's address and scheme from what the proxy writes, and only
 from a peer you trust by address. Name the fields your proxy sets on every request; it passes every other one on as the
 client sent it:
@@ -132,7 +153,7 @@ well (11.2). A servlet registered by instance needs no description.
 
 `addInitialHandlerChainWrapper` puts a handler of the core in front of the deployment, which is where an application
 routes between its servlets and its own handlers, as with Undertow. Error pages (`addErrorPage`), welcome files, the
-default servlet for static resources (`setResourceManager`), forms and multipart with their limits (`setMaxParameters`,
+default servlet for static resources (`setResourceManager`, with `precompressed` as in chapter 2), forms and multipart with their limits (`setMaxParameters`,
 `setMaxParts`, `@MultipartConfig`) are as in the specification (8.7, 8.8).
 
 ## 4. Asynchronous requests

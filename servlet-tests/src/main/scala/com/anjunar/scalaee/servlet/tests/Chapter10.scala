@@ -50,6 +50,24 @@ object Chapter10:
       d.show("//ctx")
     }
 
+    scenario("ch10-precompressed") {
+      val files = ResourceManager.inMemory(Map(
+        "/index.html"    -> "<h1>root</h1>",
+        "/index.html.gz" -> "gz of the page",
+        "/js/main.js"    -> "the program",
+        "/js/main.js.br" -> "br of the program"
+      ).view.mapValues(_.getBytes(UTF_8)).toMap, Start - 86400000L)
+      val d = deploy(Servlets.deployment.setResourceManager(files.precompressed)
+        .addServlet(Servlets.servlet("forward", fn((rq, rs) => rq.getRequestDispatcher("/js/main.js").get.forward(rq, rs))).addMapping("/forward")))
+      say("the default servlet sends the compressed file that lies beside the one asked for")
+      d.show("/js/main.js", "Accept-Encoding" -> "gzip, br")
+      d.show("/js/main.js", "Accept-Encoding" -> "gzip")
+      d.show("/js/main.js")
+      d.show("/", "Accept-Encoding" -> "gzip, br")
+      say("and into a forward")
+      d.show("/forward", "Accept-Encoding" -> "br")
+    }
+
     scenario("ch10-welcome-files") {
       val welcome = fn { (rq, rs) =>
         say(s"welcome servlet: ${rq.dispatcherType}; servlet path ${rq.servletPath}; forwarded from ${rq.getAttribute(RequestDispatcher.ForwardRequestUri)}")

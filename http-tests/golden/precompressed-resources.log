@@ -1,0 +1,85 @@
+  what a browser accepts over TLS: Brotli, the type of the file
+  status 200; events head 200 length=6 | body 6 | end
+  headers Vary: Accept-Encoding; ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: br; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'brotli'
+  without TLS: gzip
+  status 200; events head 200 length=13 | body 13 | end
+  headers Vary: Accept-Encoding; ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: gzip; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'a gzip member'
+  no Accept-Encoding: the file, which a cache may not give to the others
+  status 200; events head 200 length=11 | body 11 | end
+  headers Vary: Accept-Encoding; ETag: "b-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'the program'
+  neither of the two
+  status 200; events head 200 length=11 | body 11 | end
+  headers Vary: Accept-Encoding; ETag: "b-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'the program'
+  the client's weights before the server's order
+  status 200; events head 200 length=13 | body 13 | end
+  headers Vary: Accept-Encoding; ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: gzip; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'a gzip member'
+  anything but Brotli
+  status 200; events head 200 length=13 | body 13 | end
+  headers Vary: Accept-Encoding; ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: gzip; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'a gzip member'
+  rather as it is
+  status 200; events head 200 length=11 | body 11 | end
+  headers Vary: Accept-Encoding; ETag: "b-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'the program'
+  HEAD
+  status 200; events head 200 length=6 | body 6 dropped | end
+  headers Vary: Accept-Encoding; ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: br; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  each coding has its own validator
+  status 304; events head 304 length=0 | end
+  headers Vary: Accept-Encoding; ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  which is not that of another
+  status 200; events head 200 length=13 | body 13 | end
+  headers Vary: Accept-Encoding; ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: gzip; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'a gzip member'
+  a range is one of the bytes sent
+  status 206; events head 206 length=3 | body 3 | end
+  headers Vary: Accept-Encoding; ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: br; Content-Range: bytes 1-3/6; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'rot'
+  and has their length for its limit
+  status 416; events head 416 length=0 | end
+  headers Vary: Accept-Encoding; ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Range: bytes */6; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  only one coding is there
+  status 200; events head 200 length=7 | body 7 | end
+  headers Vary: Accept-Encoding; ETag: "7-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Content-Encoding: gzip; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'gz text'
+  none is there
+  status 200; events head 200 length=5 | body 5 | end
+  headers ETag: "5-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'alone'
+  a welcome file
+  status 200; events head 200 length=7 | body 7 | end
+  headers Vary: Accept-Encoding; ETag: "7-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/html; charset=UTF-8; Content-Encoding: br; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'br page'
+  an empty compressed file is none
+  status 200; events head 200 length=9 | body 9 | end
+  headers ETag: "9-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'not empty'
+  two seconds older than its file
+  status 200; events head 200 length=9 | body 9 | end
+  headers Vary: Accept-Encoding; ETag: "9-1a243801830"; Last-Modified: Fri, 04 Dec 2026 23:59:58 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Content-Encoding: gzip; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'gz copied'
+  older than that: of an earlier version
+  status 200; events head 200 length=11 | body 11 | end
+  headers ETag: "b-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'new content'
+  a compressed file by its own name
+  status 200; events head 200 length=13 | body 13 | end
+  headers ETag: "d-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: application/octet-stream; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'a gzip member'
+  not asked for by the deployment
+  status 200; events head 200 length=11 | body 11 | end
+  headers ETag: "b-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'the program'
+  inside EncodingHandler: what is prepared goes out as it is, the rest is compressed on the way
+  status 200; events head 200 length=6 | body 6 | end
+  headers Vary: Accept-Encoding; ETag: "6-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/javascript; charset=UTF-8; Content-Encoding: br; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'brotli'
+  status 200; events head 200 length=4 | body 4 | end
+  headers Vary: Accept-Encoding; ETag: "4-1a243802000"; Last-Modified: Sat, 05 Dec 2026 00:00:00 GMT; Accept-Ranges: bytes; Content-Type: text/plain; charset=UTF-8; Date: Sun, 06 Dec 2026 00:00:00 GMT
+  body 'text'
+  the rest: Some(gzip)

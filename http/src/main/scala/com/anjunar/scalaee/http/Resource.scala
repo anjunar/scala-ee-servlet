@@ -27,6 +27,12 @@ trait Resource:
     */
   def filePath: Option[String] = scala.None
 
+  /** The same content in content codings prepared ahead, such as `"br"` and `"gzip"`, the one to prefer first. Only the
+    * handler that answers a request asks for it: a `ResourceHandler` sends the one the client accepts.
+    * `ResourceManager.precompressed` finds them beside the file.
+    */
+  def encodings: Seq[(String, Resource)] = Nil
+
   /** Reads `length` bytes from `offset` and gives them to `onData` once, or calls `onError`. */
   def read(offset: Long, length: Long, onData: Array[Byte] => Unit, onError: Throwable => Unit): Unit
 
@@ -36,6 +42,16 @@ trait Resource:
 trait ResourceManager:
   /** The resource at `path` (decoded, normalised, with a leading slash), if there is one. */
   def getResource(path: String): Option[Resource]
+
+  /** These resources, each file with the compressed ones a build left beside it: `main.js.br` (Brotli) and `main.js.gz`
+    * (gzip) are sent for `main.js` to a client that accepts them, so that no request pays for the compression, and none
+    * waits for it.
+    *
+    * Not by default, because it gives the two suffixes a meaning: in a directory that others write to, whoever stores
+    * `report.txt.gz` would say what a browser gets for `report.txt`. A compressed file more than two seconds older than
+    * its file is of an earlier version and is left alone; that much a copy or an archive may move the times.
+    */
+  def precompressed: ResourceManager = new ResourceManager.Precompressed(this)
 
 object ResourceManager:
   /** Resources from bytes in memory, for tests and for small embedded content. */
@@ -65,3 +81,30 @@ object ResourceManager:
     def lastModified: Option[Long] = Some(modified)
     def read(offset: Long, length: Long, onData: Array[Byte] => Unit, onError: Throwable => Unit): Unit =
       onError(new java.io.IOException(s"$path is a directory"))
+
+  /** `precompressed`: the lookups happen when a request asks for the codings, not for every resource that is found. */
+  private final class Precompressed(resources: ResourceManager) extends ResourceManager:
+    def getResource(path: String): Option[Resource] = resources.getResource(path).map(r => if r.isDirectory then r else new WithEncodings(r))
+    override def precompressed: ResourceManager     = this
+
+    private final class WithEncodings(file: Resource) extends Resource:
+      def path: String                      = file.path
+      override def name: String             = file.name
+      def isDirectory: Boolean              = false
+      def contentLength: Long               = file.contentLength
+      def lastModified: Option[Long]        = file.lastModified
+      override def eTag: Option[String]     = file.eTag
+      override def filePath: Option[String] = file.filePath
+      def read(offset: Long, length: Long, onData: Array[Byte] => Unit, onError: Throwable => Unit): Unit =
+        file.read(offset, length, onData, onError)
+
+      override def encodings: Seq[(String, Resource)] =
+        Precompressed.Suffixes.flatMap((coding, suffix) => resources.getResource(file.path + suffix).filter(current).map(coding -> _))
+
+      private def current(r: Resource): Boolean =
+        !r.isDirectory && r.contentLength > 0 && r.lastModified.forall(m => file.lastModified.forall(_ - m <= Precompressed.Tolerance))
+
+  private object Precompressed:
+    /** Brotli first: of the same text it is the smaller one. */
+    val Suffixes: Seq[(String, String)] = Seq("br" -> ".br", "gzip" -> ".gz")
+    val Tolerance: Long                 = 2000L

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+* New: `ResourceManager.precompressed`, files that a build compressed ahead. `ResourceManager.directory("dist").precompressed`
+  sends `main.js.br` (Brotli) or `main.js.gz` for `main.js` to a client that accepts it, through `ResourceHandler` and
+  the container's default servlet alike, with an `ETag` for each and `Vary: Accept-Encoding`. No request pays for the
+  compression. The plug-in `sbt-scala-ee-dev` writes such files (`sbt client/bundle`).
 * Fixed on Node.js 26.9 and later: the part of a response that a handler had sent before it failed in the same turn was
   lost, and the client saw a connection closed without a byte. Node keeps the chunks of a turn in the response since
   then; the engine now hands them to the socket before it closes.

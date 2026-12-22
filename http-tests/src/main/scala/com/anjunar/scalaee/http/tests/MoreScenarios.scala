@@ -237,6 +237,48 @@ object HandlerScenarios:
       say(s"content types: ${Seq("a.html", "b.JS", "c.woff2", "d", "e.unknown").map(MimeMappings.forName(_))}")
     }
 
+    scenario("precompressed-resources") {
+      val modified = Start - 86400000L
+      def files(at: Long, entries: (String, String)*) = ResourceManager.inMemory(entries.map((p, t) => p -> t.getBytes(UTF_8)).toMap, at)
+      val first = files(modified, "/app.js" -> "the program", "/app.js.br" -> "brotli", "/app.js.gz" -> "a gzip member",
+        "/text.txt" -> "text", "/text.txt.gz" -> "gz text", "/alone.txt" -> "alone", "/index.html" -> "page", "/index.html.br" -> "br page",
+        "/empty.txt" -> "not empty", "/empty.txt.gz" -> "")
+      // Compressed files that are older than their file: by two seconds, which an archive may take from a time, and by more.
+      val copied  = files(modified, "/copied.txt" -> "copied", "/old.txt" -> "new content")
+      val rounded = files(modified - 2000, "/copied.txt.gz" -> "gz copied")
+      val old     = files(modified - 2001, "/old.txt.gz" -> "gz of the old content")
+      val all: ResourceManager = p => Seq(first, copied, rounded, old).iterator.map(_.getResource(p)).collectFirst { case Some(r) if p != "/" => r }.orElse(first.getResource(p))
+      val e = server(new PathHandler().addPrefixPath("/static", new ResourceHandler(all.precompressed)).addPrefixPath("/plain", new ResourceHandler(all)))
+      def s(label: String, r: TestRequest): Unit = { say(label); show(e.send(r)) }
+      def js(accept: String)                     = get("/static/app.js", "Accept-Encoding" -> accept)
+      s("what a browser accepts over TLS: Brotli, the type of the file", js("gzip, deflate, br, zstd"))
+      s("without TLS: gzip", js("gzip, deflate"))
+      s("no Accept-Encoding: the file, which a cache may not give to the others", get("/static/app.js"))
+      s("neither of the two", js("zstd"))
+      s("the client's weights before the server's order", js("br;q=0.5, gzip;q=0.8"))
+      s("anything but Brotli", js("br;q=0, *;q=0.1"))
+      s("rather as it is", js("identity, br;q=0.5"))
+      s("HEAD", TestRequest(Methods.Head, "/static/app.js", Seq("Host" -> "a", "Accept-Encoding" -> "br")))
+      val etag = all.getResource("/app.js.br").get.eTag.get
+      s("each coding has its own validator", get("/static/app.js", "Accept-Encoding" -> "br", "If-None-Match" -> etag))
+      s("which is not that of another", get("/static/app.js", "Accept-Encoding" -> "gzip", "If-None-Match" -> etag))
+      s("a range is one of the bytes sent", get("/static/app.js", "Accept-Encoding" -> "br", "Range" -> "bytes=1-3"))
+      s("and has their length for its limit", get("/static/app.js", "Accept-Encoding" -> "br", "Range" -> "bytes=6-"))
+      s("only one coding is there", get("/static/text.txt", "Accept-Encoding" -> "br, gzip"))
+      s("none is there", get("/static/alone.txt", "Accept-Encoding" -> "br, gzip"))
+      s("a welcome file", get("/static/", "Accept-Encoding" -> "br"))
+      s("an empty compressed file is none", get("/static/empty.txt", "Accept-Encoding" -> "gzip"))
+      s("two seconds older than its file", get("/static/copied.txt", "Accept-Encoding" -> "gzip"))
+      s("older than that: of an earlier version", get("/static/old.txt", "Accept-Encoding" -> "gzip"))
+      s("a compressed file by its own name", get("/static/app.js.gz", "Accept-Encoding" -> "gzip"))
+      s("not asked for by the deployment", get("/plain/app.js", "Accept-Encoding" -> "br, gzip"))
+      say("inside EncodingHandler: what is prepared goes out as it is, the rest is compressed on the way")
+      val both = server(new EncodingHandler(new ResourceHandler(all.precompressed), minimumSize = 1))
+      show(both.send(get("/app.js", "Accept-Encoding" -> "br, gzip")))
+      show(both.send(get("/text.txt", "Accept-Encoding" -> "br")))
+      say(s"the rest: ${both.send(get("/alone.txt", "Accept-Encoding" -> "br, gzip")).header(Headers.ContentEncoding)}")
+    }
+
 /** Sessions (5.6, 9.3). */
 object SessionScenarios:
   import ConformanceProgram.*

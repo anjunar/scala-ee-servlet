@@ -198,15 +198,21 @@ final class ResourceHandler(
                 exchange.endExchange()
         case Some(r) => serve(exchange, r)
 
-  /** Answers with `r`: validators, the conditional requests, one range, the content type. Public for a caller that
-    * found the resource itself (the servlet container's default servlet, 8.4).
+  /** Answers with `r`, or with the one of its `encodings` the client prefers: validators, the conditional requests, one
+    * range, the content type. Each coding is a representation of its own, with its own `ETag` and length; a range counts
+    * the bytes that are sent. Public for a caller that found the resource itself (the servlet container's default
+    * servlet, 8.4).
     */
   def serve(exchange: HttpServerExchange, r: Resource): Unit =
-    val h        = exchange.requestHeaders
-    val etag     = r.eTag
-    val modified = r.lastModified.map(m => m - m % 1000)
-    val length   = r.contentLength
-    val out      = exchange.responseHeaders
+    val h         = exchange.requestHeaders
+    val encodings = r.encodings
+    val coding    = ContentCodings.preferred(h.getAll(Headers.AcceptEncoding), encodings.map(_._1))
+    val sent      = coding.flatMap(c => encodings.collectFirst { case (`c`, encoded) => encoded }).getOrElse(r)
+    val etag      = sent.eTag
+    val modified  = sent.lastModified.map(m => m - m % 1000)
+    val length    = sent.contentLength
+    val out       = exchange.responseHeaders
+    if encodings.nonEmpty then ContentCodings.vary(out)
     etag.foreach(out.put(Headers.ETag, _))
     modified.foreach(m => out.put(Headers.LastModified, HttpDate.format(m)))
     out.put(Headers.AcceptRanges, "bytes")
@@ -228,6 +234,7 @@ final class ResourceHandler(
       done(exchange, StatusCodes.NotModified)
     else
       out.put(Headers.ContentType, MimeMappings.forName(r.name, mimeMappings))
+      coding.foreach(out.put(Headers.ContentEncoding, _))
       val ifRangeHolds = h.get(Headers.IfRange) match
         case None => true
         case Some(v) if v.startsWith("\"") => etag.contains(v)
@@ -236,12 +243,13 @@ final class ResourceHandler(
         case Some(Right((from, to))) if ifRangeHolds =>
           exchange.statusCode = StatusCodes.PartialContent
           out.put(Headers.ContentRange, s"bytes $from-$to/$length")
-          exchange.responseSender.send(r, from, to - from + 1)
+          exchange.responseSender.send(sent, from, to - from + 1)
         case Some(Left(())) if ifRangeHolds =>
           out.remove(Headers.ContentType)
+          out.remove(Headers.ContentEncoding)
           out.put(Headers.ContentRange, s"bytes */$length")
           done(exchange, StatusCodes.RangeNotSatisfiable)
-        case _ => exchange.responseSender.send(r)
+        case _ => exchange.responseSender.send(sent)
 
   private def done(exchange: HttpServerExchange, status: Int): Unit =
     exchange.statusCode = status
