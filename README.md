@@ -12,6 +12,8 @@ connections are upgraded from it.
 
 **Documentation: [docs.anjunar.com/en/guides/servlet](https://docs.anjunar.com/en/guides/servlet)**
 
+The family's entry on GitHub, with a link to every library: [anjunar/scala-ee](https://github.com/anjunar/scala-ee)
+
 ## Adding it to a build
 
 ```scala
