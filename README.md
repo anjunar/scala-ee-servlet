@@ -61,6 +61,9 @@ server.start()   // a Future of the listeners; stop() likewise
 
 `http://127.0.0.1:8080/hello?name=Ada` answers `Hello, Ada!`.
 
+From 1.2 on, which is not released yet, `ResourceManager.directory("dist").precompressed` sends the files that a build
+compressed ahead, `main.js.br` or `main.js.gz` for `main.js`, to a client that accepts them.
+
 ## Modules
 
 | Artifact | Contents |
@@ -76,7 +79,8 @@ All are published for the JVM and Scala.js.
 
 ## Documentation
 
-The family's documentation is one site, [docs.anjunar.com](https://docs.anjunar.com/en). It describes the 1.1 line.
+The family's documentation is one site, [docs.anjunar.com](https://docs.anjunar.com/en). It describes the 1.1 line and
+[marks what comes with 1.2](https://github.com/anjunar/scala-ee-docs/blob/master/content/en/start/next.md).
 
 * [Servlet guide](https://docs.anjunar.com/en/guides/servlet): a servlet, the server, asynchronous requests, sessions,
   JSON, testing, the container under CDI, recipes.
