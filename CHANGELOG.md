@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.2 (2026-12-23)
 
 * Fixed on Windows: a large response could stand still, until `WriteTimeout` closed its connection after 30 seconds, when
   another thread read from the same connection meanwhile. That is so for every asynchronous response, for a response that
