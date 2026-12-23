@@ -2,15 +2,18 @@
 
 ## Unreleased
 
+* New: `ResourceManager.precompressed`, files that a build compressed ahead. `ResourceManager.directory("dist").precompressed`
+  sends `main.js.br` (Brotli) or `main.js.gz` for `main.js` to a client that accepts it, through `ResourceHandler` and
+  the container's default servlet alike, with an `ETag` for each and `Vary: Accept-Encoding`. No request pays for the
+  compression. The plug-in `sbt-scala-ee-dev` writes such files (`sbt client/bundle`).
+
+## 1.1.2 (2026-12-23)
+
 * Fixed on Windows: a large response could stand still, until `WriteTimeout` closed its connection after 30 seconds, when
   another thread read from the same connection meanwhile. That is so for every asynchronous response, for a response that
   begins before the request's body has been read, and for an upgraded connection such as a WebSocket's. Windows does not
   always wake a virtual thread that waits to write while another one waits to read (JDK-8334574), so on Windows the
   threads that read connections are platform threads now. 1.0.0 to 1.1.1 are affected on Windows, not on Linux.
-* New: `ResourceManager.precompressed`, files that a build compressed ahead. `ResourceManager.directory("dist").precompressed`
-  sends `main.js.br` (Brotli) or `main.js.gz` for `main.js` to a client that accepts it, through `ResourceHandler` and
-  the container's default servlet alike, with an `ETag` for each and `Vary: Accept-Encoding`. No request pays for the
-  compression. The plug-in `sbt-scala-ee-dev` writes such files (`sbt client/bundle`).
 
 ## 1.1.1 (2026-12-23)
 
