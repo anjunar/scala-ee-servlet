@@ -27,6 +27,10 @@ object WireServer:
     */
   val WriteTimeoutMillis = 1000
 
+  /** More than the sockets of a loopback connection hold, so that a write waits for the client. */
+  val Much = 2000000
+  private lazy val much = Array.tabulate[Byte](Much)(i => ('a' + i % 26).toByte)
+
   def handler(stop: () => Unit, maxEntity: Long): HttpHandler =
     val resources = ResourceManager.inMemory(
       Map("/index.html" -> "<h1>home</h1>".getBytes(UTF_8), "/data.bin" -> Array.tabulate[Byte](1000)(i => (i % 256).toByte)),
@@ -128,6 +132,9 @@ object WireServer:
                 val _ = x.scheduler.schedule(300)(() => { tell("resumed;"); c.resume() })
               case "done?" => c.write("x;".getBytes(UTF_8), () => tell("done;"), (_: Throwable) => ())
               case "idle"  => c.setIdleTimeout(300)
+              // The same from elsewhere, while the connection waits for the client without a time-out (E-S27).
+              case "idle-later" =>
+                val _ = x.scheduler.schedule(200)(() => c.setIdleTimeout(300))
               case "scheme" => tell(s"scheme=${x.requestScheme} secure=${x.isSecure};")
               case "boom"  => throw new IllegalStateException("broken")
               case "hook"  => c.onShutdown(() => { tell("bye;"); c.close() }); tell("hooked;")
@@ -146,6 +153,21 @@ object WireServer:
           () => { seamLast = "end"; tell("end;") },
           t => { seamLast = "error"; tell(s"error:${t.getClass.getSimpleName};") }
         )
+      })
+      // 1.1.2: one thread writes to a connection while another one reads from it, the engine's that waits for the client's
+      // end or the one that reads the body. On Windows the write was not always woken again (JDK-8334574).
+      .addExactPath("/both-ways", { x =>
+        x.dispatch()
+        PlatformTests.elsewhere(() => x.responseSender.send(much))
+      })
+      .addExactPath("/both-ways-body", { x =>
+        x.dispatch()
+        PlatformTests.elsewhere(() => x.responseSender.send(much))
+        x.requestReceiver.receiveFullBytes((_: Array[Byte]) => (), (_: Throwable) => ())
+      })
+      .addExactPath("/both-ways-upgraded", x => x.upgrade("much") { c =>
+        c.onData(_ => (), () => c.close())
+        PlatformTests.elsewhere(() => c.write(much))
       })
       .addExactPath("/seam-last", x => x.responseSender.send(seamLast))
       .addExactPath("/expect", x => { x.statusCode = 417; x.endExchange() })

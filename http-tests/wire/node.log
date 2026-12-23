@@ -43,9 +43,13 @@ wire/seam-write-done: 'x;done;'
 wire/seam-pause: 'paused;' then 'resumed;echo:after;'
 wire/seam-echo-then-end: 'echo:hi;' then 'end;' | closed
 wire/seam-idle-timeout: 'error:UpgradeIdleTimeoutException;' | closed
+wire/seam-idle-timeout-set-later: 'error:UpgradeIdleTimeoutException;' | closed
 wire/seam-callback-throws: 'error:IllegalStateException;' | closed
 wire/seam-close-while-the-client-sends: 65536 bytes | closed
 wire/seam-reset-by-the-client: 'echo:hi;' then the server's read ended with error
+wire/both-ways: every answer came whole
+wire/both-ways-body: every answer came whole
+wire/both-ways-upgraded: every answer came whole
 wire/F1-f-stalled-body: 503 [Content-Length: 0] | closed
 wire/max-connections: first 200 [Content-Length: 7] 'limited' | open || second no response | closed || first again 200 [Content-Length: 7] 'limited' | open
 wire/write-timeout: the server's write heard 'WriteTimeoutException: the client did not take the response for 1000 ms'; the connection ended

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* Fixed on Windows: a large response could stand still, until `WriteTimeout` closed its connection after 30 seconds, when
+  another thread read from the same connection meanwhile. That is so for every asynchronous response, for a response that
+  begins before the request's body has been read, and for an upgraded connection such as a WebSocket's. Windows does not
+  always wake a virtual thread that waits to write while another one waits to read (JDK-8334574), so on Windows the
+  threads that read connections are platform threads now. 1.0.0 to 1.1.1 are affected on Windows, not on Linux.
+
 ## 1.1.1 (2026-12-23)
 
 * Fixed: with `scala-ee-servlet-cdi`, every request left about 730 bytes behind until the server ended, 700 MiB after a

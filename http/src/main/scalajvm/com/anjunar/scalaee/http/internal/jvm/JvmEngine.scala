@@ -31,10 +31,26 @@ final class JvmScheduler extends Scheduler:
     val f = executor.schedule((() => try task() catch case NonFatal(_) => ()): Runnable, delayMillis, TimeUnit.MILLISECONDS)
     () => { f.cancel(false); () }
 
+/** The threads that read connections: virtual ones, but on Windows platform threads. Windows does not always tell the JDK
+  * that a socket can be written again while a virtual thread waits to read from it, and a virtual thread that waits to
+  * write then waits for ever (JDK-8334574, open in JDK 25). One of the two on a platform thread is enough, and the
+  * engine cannot choose who writes: a handler may write on any thread. What a platform thread does there while it waits
+  * on a socket: closing the socket wakes it, shutting the socket's input or output on another thread does not.
+  */
+private object ReadingThreads:
+  val virtual: Boolean = !System.getProperty("os.name", "").startsWith("Windows")
+
+  /** The thread that runs `task`, or null if the system has none left. */
+  def start(name: String)(task: => Unit): Thread =
+    // A daemon as every virtual thread is, whatever thread starts it.
+    val threads = if virtual then Thread.ofVirtual() else Thread.ofPlatform().daemon()
+    try threads.name(name).start(() => task)
+    catch case _: OutOfMemoryError if !virtual => null
+
 /** The JVM's engine (docs/ARCHITECTURE.md 6.2): `ServerSocket` and `Socket`, a platform thread that accepts per
-  * listener, a virtual thread per connection that reads a request, runs the handler chain, writes the response and
-  * loops. HTTP/1.1 as RFC 9112 defines it, strictly where the RFC lets a recipient choose (14). Ported from S0's
-  * experiment 2 onto the seam of `scala-ee-http`.
+  * listener, a virtual thread per connection (on Windows a platform thread, `ReadingThreads`) that reads a request, runs
+  * the handler chain, writes the response and loops. HTTP/1.1 as RFC 9112 defines it, strictly where the RFC lets a
+  * recipient choose (14). Ported from S0's experiment 2 onto the seam of `scala-ee-http`.
   */
 final class JvmEngine extends Engine:
   val scheduler: Scheduler                  = new JvmScheduler
@@ -85,7 +101,11 @@ final class JvmEngine extends Engine:
           open.incrementAndGet()
           val loop = new ConnectionLoop(s, this)
           connections.add(loop)
-          Thread.ofVirtual().name("scala-ee-http-connection").start(() => try loop.run() finally open.decrementAndGet())
+          if ReadingThreads.start("scala-ee-http-connection")(try loop.run() finally open.decrementAndGet()) == null then
+            // As one more than MaxConnections: closed at once, and the next one is accepted.
+            open.decrementAndGet()
+            connections.remove(loop)
+            loop.closeQuietly()
       catch case NonFatal(_) => ()
 
   /** Stops accepting, closes idle connections at once and waits up to the shutdown timeout for running exchanges. */
@@ -132,6 +152,10 @@ private object Connections:
     * connection may wait after an open exchange ended before it reads the next request, if none came.
     */
   val WatchPoll = 100
+  /** Milliseconds an upgraded connection without an idle time-out reads at a time where nothing but its end wakes the
+    * thread that reads (`ReadingThreads` on Windows), before it looks whether it has one meanwhile.
+    */
+  val IdleLook = 1000
   /** Milliseconds an upgraded connection that this side closed keeps reading and dropping what the client still sends
     * (F-AS10), so that closing does not reset what the client has not read yet.
     */
@@ -483,7 +507,7 @@ private object Wire:
   val Continue: Array[Byte]  = "HTTP/1.1 100 Continue\r\n\r\n".getBytes(ISO_8859_1)
   val Wake: () => Unit       = () => ()
 
-/** One request's side of the seam (6.1). Reads block on the connection's virtual thread; writes block on whichever
+/** One request's side of the seam (6.1). Reads block on the connection's thread; writes block on whichever
   * thread writes, serialised by the connection's lock.
   */
 private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) extends ExchangeConnection:
@@ -675,8 +699,9 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
 
   def execute(task: () => Unit): Unit = tasks.offer(task)
 
-  // XR-RS1 point 10: a virtual thread reads ahead on the idle connection of an open exchange whose body was read. Data
-  // (the next request) ends the watch and stays in the input; the end of the stream or an error is the client gone.
+  // XR-RS1 point 10: a thread of its own (`ReadingThreads`) reads ahead on the idle connection of an open exchange whose
+  // body was read. Data (the next request) ends the watch and stays in the input; the end of the stream or an error is
+  // the client gone.
   @volatile var gone: () => Unit = null
   @volatile var watcher: Thread  = null
 
@@ -684,9 +709,10 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
     gone = onGone
     startWatcher()
 
+  /** Without a thread for it nobody watches: the handler hears that the client is gone when it writes. */
   private def startWatcher(): Unit =
     if gone != null && watcher == null && !finished && (!head.hasBody || bodyRead) && !conn.input.hasBuffered then
-      watcher = Thread.ofVirtual().name("scala-ee-http-client-watch").start(() => conn.watch(this))
+      watcher = ReadingThreads.start("scala-ee-http-client-watch")(conn.watch(this))
 
   def canBlock: Boolean               = true
 
@@ -721,7 +747,7 @@ private final class JvmExchangeConnection(conn: ConnectionLoop, val head: Head) 
   def secure: Boolean                   = conn.secure
   def scheduler: Scheduler              = conn.engine.scheduler
 
-/** A connection's virtual thread: request after request until the connection is closed or not reusable. */
+/** A connection's thread: request after request until the connection is closed or not reusable. */
 private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extends Runnable:
   val config: EngineConfig      = engine.config
   val options: ServerOptions    = config.options
@@ -752,8 +778,13 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
       val since = t.since
       if since != 0L && now - since > timeout * 1000000L then
         t.expired = true
-        // Linger 0: the close resets, and an SSL socket does not wait for the lock that the stuck write holds.
-        try socket.setSoLinger(true, 0) catch case NonFatal(_) => ()
+        // Linger 0: the close resets, and an SSL socket does not wait for the lock that the stuck write holds. No read
+        // time-out: with one, an SSL socket that closes waits that long for a last byte from the client, and on Windows
+        // a stuck write on a platform thread (`ReadingThreads`) ends only when the socket is closed after that.
+        try
+          socket.setSoLinger(true, 0)
+          socket.setSoTimeout(0)
+        catch case NonFatal(_) => ()
         val _ = Thread.ofVirtual().name("scala-ee-http-write-timeout").start(() => closeQuietly())
 
   /** The write time-out ended this connection. */
@@ -820,7 +851,7 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
           engine.activeExchanges.incrementAndGet()
           try
             Connectors.serve(config, exchange)
-            // A dispatched exchange parks this virtual thread until whoever completes it wakes it (6.2).
+            // A dispatched exchange parks this thread until whoever completes it wakes it (6.2).
             while !c.finished do
               val task = c.tasks.take()
               exchange.guard(task())
@@ -1000,6 +1031,8 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
       val buf                = new Array[Byte](8192)
       var failure: Throwable = null
       var going              = true
+      // `nudgeAfter` ends a read by shutting the input, or by closing the socket (TLS).
+      val look               = if ReadingThreads.virtual || secure then 0 else Connections.IdleLook
       while going do
         try
           pauseLock.synchronized {
@@ -1010,8 +1043,8 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
           val left = remaining()
           if closed then socket.setSoTimeout(Connections.RawLinger)
           else if left <= 0 then throw new UpgradeIdleTimeoutException(idle)
-          else socket.setSoTimeout(if left == Long.MaxValue then 0 else math.min(left, Int.MaxValue.toLong).toInt)
-          unbounded = !closed && left == Long.MaxValue
+          else socket.setSoTimeout(if left == Long.MaxValue then look else math.min(left, Int.MaxValue.toLong).toInt)
+          unbounded = !closed && left == Long.MaxValue && look == 0
           val n =
             try input.read(buf, 0, buf.length)
             finally unbounded = false
@@ -1037,7 +1070,7 @@ private final class ConnectionLoop(socket: Socket, val engine: JvmEngine) extend
           finally close()
       finally done = true
 
-  /** The client watcher of `c` (XR-RS1 point 10), on its own virtual thread while the connection thread is parked: reads
+  /** The client watcher of `c` (XR-RS1 point 10), on its own thread while the connection thread is parked: reads
     * ahead until data comes, the stream ends or fails, or the exchange ended. The connection thread joins it before it
     * reads again; it sets its own timeouts then. The end of the stream is the client gone unless
     * `ServerOptions.AllowHalfOpen` (XR-RS1 point 6): then it is a half-close, the response is still written, and the

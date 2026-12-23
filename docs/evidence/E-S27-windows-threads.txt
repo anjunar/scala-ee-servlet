@@ -1,0 +1,74 @@
+E-S27: two threads on one socket on Windows (draft 0.24, 2026-12-23)
+
+Source: a flaky upload in Scala EE Dev's proxy on Windows (sbt-scala-ee-dev 1.2.0, 1 of 200 runs), whose cause this engine
+shares. Windows 11 Pro 26200, GraalVM for JDK 25.0.4.1, loopback. The machine had other work, so all of it ran on the 16
+E-cores of a hybrid processor: compare the numbers with each other only.
+
+The JDK alone
+
+One java.net.Socket: a thread reads from it, another one writes 3 MB to it, the other side takes everything. A write that
+has not ended after 5 s and moves nothing in the last one of them counts as standing still. It never went on, not when the
+reader was woken by a byte either.
+
+  reader            writer      rounds    stood still
+  virtual           virtual        971    16
+  virtual           virtual        122    18    (three such programs at once)
+  virtual, 5 ms     virtual        188    17    (the reader's time-out runs out again and again)
+  virtual           virtual         85    18    (a byte for the reader every 0.2 ms)
+  platform          virtual     15,073     0
+  platform, 5 ms    virtual      1,677     0
+  virtual           platform     1,671     0
+  virtual, 5 ms     platform     1,661     0
+  platform          platform     3,088     0
+  one virtual thread, whose read runs into its time-out before it writes    2,728 rounds, 0
+
+The same report from others: "Potential lost write IO notifications in Windows when using virtual threads", loom-dev,
+February 2026 (https://mail.openjdk.org/pipermail/loom-dev/2026-February/008294.html), seen on Windows Server 2016 to
+2022 with JDK 25 and 27, not on Linux. The JDK's team names JDK-8334574, "Socket operations never complete when run on a
+virtual thread", open and without a fix version on 2026-12-23, and suspects Windows' socket driver where one socket is
+polled through two completion ports, as the JDK does for reads and writes.
+
+The engine, before and after
+
+The wire server's routes /both-ways (an asynchronous response, the client watcher reads), /both-ways-body (the body still
+arrives) and /both-ways-upgraded: 2 MB written on a virtual thread to a client with a receive buffer of 16 KiB, eight at
+once, 160 of each unless three stood still.
+
+                          before              after
+  both-ways               8 of 68             0 of 160
+  both-ways-body          9 of 29             0 of 160
+  both-ways-upgraded      8 of 15             0 of 160
+
+Endurance after it, 50 s each, all six at once, a server each:
+
+                          plain               TLS
+  both-ways               0 of 5,151          0 of 4,727
+  both-ways-body          0 of 5,175          0 of 4,633
+  both-ways-upgraded      0 of 5,199          0 of 4,624
+
+How a platform thread that waits on a socket is woken there
+
+A thread reads, another one ends the read after 300 ms (the JDK alone, read time-out none or 4 s):
+
+                    shutdownInput                       close
+  virtual           after 300 ms                        after 300 ms
+  platform          never, or when the time-out ends    after 300 ms
+
+Three places of the engine needed that:
+
+  the write time-out over TLS       SSLSocket.close shuts the output, which wakes a virtual writer only, and then waits
+                                    for a last byte as long as the read time-out: 15 of 15 stuck writes had not ended
+                                    after 9 s. Without a read time-out at the close: 32 of 32 ended after 1.1 to 1.4 s,
+                                    as on virtual threads.
+  an idle time-out set while an     ended by shutdownInput: never. With a look every second: after 1.0 s (0.3 s on a
+  upgraded connection waits         virtual thread). wire/seam-idle-timeout-set-later.
+  no thread left                    a server whose memory was limited to 40 MB more than it used: 1,500 connections, of
+                                    which 371 were answered and 1,129 closed at once; it accepted the next ones again.
+
+What platform threads cost there
+
+                                                        before       after
+  2,000 new connections, one request each, per one      543-576 us   732-907 us
+  a request on a kept-alive connection                  85-90 us     60-66 us
+  memory of the process with 2,000 open connections     352 MB       557 MB     (private bytes; 313 and 317 MB without)
+  its threads                                           46           2,028
