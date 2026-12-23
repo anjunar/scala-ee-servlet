@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* Fixed: with `scala-ee-servlet-cdi`, every request left about 730 bytes behind until the server ended, 700 MiB after a
+  million of them: the `RequestContextController` that begins its request context is a dependent instance, which the
+  container holds until it is destroyed. 1.0.0 and 1.1.0 are affected.
 * Fixed on Node.js 26.9 and later: the part of a response that a handler had sent before it failed in the same turn was
   lost, and the client saw a connection closed without a byte. Node keeps the chunks of a turn in the response since
   then; the engine now hands them to the socket before it closes.
