@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 (2026-12-23)
 
 * Fixed: with `scala-ee-servlet-cdi`, every request left about 730 bytes behind until the server ended, 700 MiB after a
   million of them: the `RequestContextController` that begins its request context is a dependent instance, which the
