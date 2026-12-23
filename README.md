@@ -18,7 +18,7 @@ The family's entry on GitHub, with a link to every library: [anjunar/scala-ee](h
 
 ```scala
 // build.sbt
-libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % "1.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % "1.1.1"
 ```
 
 `scala-ee-servlet` brings `scala-ee-http` and the API. A servlet registered as an instance needs nothing else.
@@ -36,7 +36,7 @@ reflectionScope := ReflectionScope.Annotated
 
 It needs Scala 3.9.0 or later, and sbt 2.1 for the plug-in; the family is built and checked on JDK 25.
 
-1.1.0 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds the next version's
+1.1.1 is the current release, on Maven Central under `com.anjunar`. The branch `master` builds the next version's
 snapshot, which is not published: `sbt publishAllLocal` puts it into the local Ivy repository.
 
 ## A first example
