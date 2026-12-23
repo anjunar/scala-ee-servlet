@@ -123,7 +123,13 @@ final class ServletCdi(val beanManager: BeanManager):
   private def endTurn(request: HttpServletRequestHandle): Unit =
     if request.ended then
       request.notes.remove(SnapshotKey)
-      try request.notes.remove(ControllerKey).foreach(_.asInstanceOf[RequestContextController].deactivate())
+      try
+        request.notes.remove(ControllerKey).foreach { key =>
+          val controller = key.asInstanceOf[RequestContextController]
+          // It is a dependent instance: `beans` holds it until it is destroyed.
+          try controller.deactivate()
+          finally beans.select[RequestContextController].destroy(controller)
+        }
       finally request.notes.remove(SessionKey).foreach(_.asInstanceOf[SessionRequest].leave())
     else request.notes.update(SnapshotKey, Contexts.snapshot())
 
