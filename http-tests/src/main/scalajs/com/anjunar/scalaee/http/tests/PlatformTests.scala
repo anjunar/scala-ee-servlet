@@ -29,5 +29,9 @@ object PlatformTests:
     val out = TestZlib.gunzipSync(new Uint8Array(bytes.toTypedArray.buffer))
     new Int8Array(out.buffer, out.byteOffset, out.length).toArray
 
+  /** Runs the task in a later turn; on the JVM on a virtual thread of its own. */
+  def elsewhere(task: () => Unit): Unit =
+    val _ = js.timers.setTimeout(0)(task())
+
   /** Prints and flushes at once: the wire check waits for the line that names the port. */
   def announce(line: String): Unit = js.Dynamic.global.process.stdout.write(line + "\n")

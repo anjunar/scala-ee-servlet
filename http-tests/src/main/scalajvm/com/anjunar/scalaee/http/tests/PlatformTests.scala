@@ -11,6 +11,10 @@ object PlatformTests:
   def gunzip(bytes: Array[Byte]): Array[Byte] =
     new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(bytes)).readAllBytes()
 
+  /** Runs the task on a virtual thread of its own; on Node.js in a later turn. */
+  def elsewhere(task: () => Unit): Unit =
+    val _ = Thread.ofVirtual().start(() => task())
+
   /** Prints and flushes at once: the wire check waits for the line that names the port. */
   def announce(line: String): Unit =
     System.out.println(line)

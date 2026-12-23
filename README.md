@@ -3,7 +3,7 @@
 An HTTP server and a servlet container for Scala 3: an HTTP core with handlers in the manner of Undertow's
 (`scala-ee-http`), and a container with the Jakarta Servlet 6.1 API in Scala types (`scala-ee-servlet`). The same
 servlets, filters and listeners run on the JVM (the project's own engine on the JDK's sockets, a virtual thread per
-request), in a GraalVM native image without metadata, and on Node.js (`node:http`), linked to JavaScript or to
+request, on Windows a platform thread), in a GraalVM native image without metadata, and on Node.js (`node:http`), linked to JavaScript or to
 WebAssembly.
 
 Servlet is a member of the [Scala EE family](https://docs.anjunar.com/en/start/family), Jakarta EE's concepts in

@@ -55,6 +55,9 @@ wire/F1-h-escape: accepted. As F1-h-catch, with the failure escaping the handler
 wire/block-without-completion: route. A blocking wait with no completion ends with the request timeout's 503 (S7, XR-RS1 point 4); Undertow has no request timeout, and its route leaves the exchange open, as /never does, rather than hold a worker for ever
 wire/body-limit-chunked: accepted. Beyond MaxEntitySize the engine answers 413 and drains; Undertow resets the connection
 wire/body-limit-declared: accepted. 413 for a declared length beyond the limit; Undertow answers 500
+wire/both-ways: route. Large responses written on one thread while another one reads the connection (E-S27), a fault of the JDK on Windows that the engine avoids; Undertow's core has no such route
+wire/both-ways-body: route. As both-ways
+wire/both-ways-upgraded: route. As both-ways
 wire/expect-continue: accepted. The engine sends 100 when the handler starts reading; Undertow's receiver does not send it before reading here. Both answer the request
 wire/handler-fails-after-start: route. Undertow's sender writes "partial" and ends the exchange before the handler throws; the engine's sends a part, so the failure aborts the response. Both report the exception
 wire/max-connections: route. The wire server starts a second server with MaxConnections 1 (F-11) and names it at /limited-port; the Undertow server of the comparison starts none, so its answer to /limited-port says nothing about the engines
@@ -63,6 +66,7 @@ wire/seam-callback-throws: route. The seam of 1.1 (F-AS10): UpgradedConnection's
 wire/seam-close-while-the-client-sends: route. As seam-callback-throws
 wire/seam-echo-then-end: route. As seam-callback-throws
 wire/seam-idle-timeout: route. As seam-callback-throws
+wire/seam-idle-timeout-set-later: route. As seam-callback-throws
 wire/seam-pause: route. As seam-callback-throws
 wire/seam-reset-by-the-client: route. As seam-callback-throws
 wire/seam-shutdown-hook: route. As seam-callback-throws; the hooked connection is opened before the wire server's shutdown, which Undertow's ends without a word

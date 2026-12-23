@@ -543,6 +543,7 @@ object WireClient:
       s"$first then ${reply(s)}"
     },
     seam(port, "seam-idle-timeout") { s => send(s, "idle"); reply(s, 1500) },
+    seam(port, "seam-idle-timeout-set-later") { s => send(s, "idle-later"); reply(s, 3000) },
     seam(port, "seam-callback-throws") { s => send(s, "boom"); reply(s) },
     // Closing after a write while the client still sends: the output is shut first, what comes is dropped, so the
     // client reads all 64 KiB and the end, not a reset.
@@ -564,6 +565,52 @@ object WireClient:
     }
   )
 
+  /** 1.1.2: many times a write on one thread while another one reads the same connection, eight at once, for a client that
+    * takes the answer slowly. `ask` starts it, `rest` is sent once all of it came. On Windows one of some fifty such
+    * writes never went on where both threads were virtual (JDK-8334574).
+    */
+  private def bothWays(port: Int, name: String, ask: Array[Byte], rest: Array[Byte] = Array.emptyByteArray): String =
+    val asked = 160
+    val whole = new java.util.concurrent.atomic.AtomicInteger
+    val stuck = new java.util.concurrent.atomic.AtomicInteger
+    val left  = new java.util.concurrent.atomic.AtomicInteger(asked)
+    def one(): Unit =
+      val s = new Socket()
+      try
+        s.setReceiveBufferSize(16 * 1024)
+        s.connect(new InetSocketAddress("127.0.0.1", port), 5000)
+        s.setSoTimeout(3000)
+        s.getOutputStream.write(ask)
+        s.getOutputStream.flush()
+        val buf  = new Array[Byte](4096)
+        var body = -4 // the bytes after the blank line; below 0 while it has not come
+        while body < WireServer.Much do
+          val n = s.getInputStream.read(buf)
+          if n < 0 then throw new EOFException
+          var i = 0
+          while body < 0 && i < n do
+            body = if buf(i) == (if body % 2 == 0 then '\r' else '\n') then body + 1 else if buf(i) == '\r' then -3 else -4
+            i += 1
+          if body >= 0 then body += n - i
+        if rest.nonEmpty then
+          s.getOutputStream.write(rest)
+          s.getOutputStream.flush()
+        whole.incrementAndGet()
+      catch case NonFatal(_) => stuck.incrementAndGet()
+      finally
+        // No port waits after a reset: these are many connections.
+        s.setSoLinger(true, 0)
+        s.close()
+    val threads = Seq.fill(8)(Thread.ofPlatform().start(() => while stuck.get < 3 && left.getAndDecrement() > 0 do one()))
+    threads.foreach(_.join())
+    s"wire/$name: ${if whole.get == asked then "every answer came whole" else s"${stuck.get} of ${whole.get + stuck.get} answers stood still"}"
+
+  private def bothWaysCases(port: Int): Seq[String] = Seq(
+    bothWays(port, "both-ways", r("GET /both-ways HTTP/1.1", "Host: a")),
+    bothWays(port, "both-ways-body", rb("ab", "POST /both-ways-body HTTP/1.1", "Host: a", "Content-Length: 4"), b("cd")),
+    bothWays(port, "both-ways-upgraded", r("GET /both-ways-upgraded HTTP/1.1", "Host: a", "Upgrade: much", "Connection: Upgrade"))
+  )
+
   def run(port: Int): Unit =
     println("=== wire")
     functional.foreach(e => println(line(port, e)))
@@ -571,6 +618,7 @@ object WireClient:
     println(upgrade(port))
     println(resets(port))
     seamCases(port).foreach(println)
+    bothWaysCases(port).foreach(println)
     println(stalledBody(port))
     println(maxConnections(port))
     println(s"wire/write-timeout: ${writeTimeout(() => connect(port), q =>
