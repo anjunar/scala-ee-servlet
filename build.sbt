@@ -151,7 +151,7 @@ lazy val servletTestkit = projectMatrix
   .jsPlatform(scalaVersions = Seq(scalaV), settings = nodeLinking)
 
 // scala-ee-json (4.4).
-lazy val jsonV = "1.1.0"
+lazy val jsonV = "2.0.0"
 
 lazy val servletJson = projectMatrix
   .in(file("servlet-json"))
@@ -163,7 +163,7 @@ lazy val servletJson = projectMatrix
 
 
 // S5 (12.2): the CDI integration on CDI's API.
-lazy val cdiV = "1.1.0"
+lazy val cdiV = "2.0.0"
 
 lazy val servletCdi = projectMatrix
   .in(file("servlet-cdi"))

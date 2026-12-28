@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 (2026-12-28)
+
+- Align the servlet container, HTTP interfaces and CDI integration with Scala EE 2.0.
 
 * New: `ResourceManager.precompressed`, files that a build compressed ahead. `ResourceManager.directory("dist").precompressed`
   sends `main.js.br` (Brotli) or `main.js.gz` for `main.js` to a client that accepts it, through `ResourceHandler` and
