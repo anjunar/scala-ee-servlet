@@ -18,7 +18,7 @@ The family's entry on GitHub, with a link to every library: [anjunar/scala-ee](h
 
 ```scala
 // build.sbt
-libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % "1.1.2"
+libraryDependencies += "com.anjunar" %% "scala-ee-servlet" % "2.0.0"
 ```
 
 `scala-ee-servlet` brings `scala-ee-http` and the API. A servlet registered as an instance needs nothing else.
@@ -27,7 +27,7 @@ uses it enables Reflection's plug-in:
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "1.1.0")
+addSbtPlugin("com.anjunar" % "sbt-scala-ee-reflection" % "2.0.0")
 
 // build.sbt
 enablePlugins(ScalaEeReflectionPlugin)
